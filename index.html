@@ -20,16 +20,16 @@
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://fortex66.github.io/" />
     <title>Eonsang Son — Manufacturing Software Engineer</title>
-    <link rel="icon" href="./assets/favicon.svg" type="image/svg+xml" />
-    <link rel="stylesheet" href="./main-bda5813065e0.css" />
+    <link rel="icon" href="./assets/factory.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="./main-77aae15a57c5.css" />
     <script defer src="./data-bc77902ec330.js"></script>
-    <script defer src="./main-2c3d2c958071.js"></script>
-    <script type="module" src="./scene-87418b69ee7c.js"></script>
+    <script defer src="./main-7f2a1f790066.js"></script>
+    <script type="module" src="./scene-a8e7756e517c.js"></script>
   </head>
   <body>
     <a class="skip-link" href="#list">Skip to project list</a>
     <header class="site-header">
-      <button class="wordmark" data-mode="road" aria-label="Eonsang Son, return to road">EONSANG SON<span>ENGINEER / DEVELOPER</span></button>
+      <button class="wordmark" data-mode="road" aria-label="Eonsang Son, return to road">EONSANG SON<span>MANUFACTURING SOFTWARE ENGINEER</span></button>
       <nav aria-label="Portfolio views" class="mode-nav">
         <button data-mode="road" aria-current="page">ROAD</button>
         <button data-mode="overview">OVERVIEW</button>
@@ -47,17 +47,16 @@
       </div>
       <div id="overview-markers" hidden aria-label="Factory project stations"></div>
       <section id="station-card" aria-labelledby="station-title">
-        <p><span id="station-number">01</span><span id="station-category">SL Corporation</span></p>
+        <p><span id="station-category">SL Corporation</span><span id="station-period">2025.07 — PRESENT</span></p>
         <h2 id="station-title">PLC AI Studio</h2>
-        <span id="station-period">2025.07 — PRESENT</span>
-        <button id="station-open">Explore project <span>→</span></button>
+        <button id="station-open">Explore project <svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 16 16 4M5 4h11v11" stroke="currentColor" fill="none" stroke-width="2"/></svg></button>
       </section>
       <section id="list-panel" class="content-panel" aria-labelledby="list-title" hidden>
         <div class="panel-heading"><h2 id="list-title">Selected work<span> / 11</span></h2><p>PRESENT → EARLIER WORK</p></div>
         <div id="project-list" tabindex="-1"></div>
       </section>
       <section id="about-panel" class="content-panel" aria-labelledby="about-title" hidden>
-        <div class="about-intro"><p class="eyebrow">ABOUT THE ENGINEER</p><h2 id="about-title">Eonsang<br>Son.</h2><p class="about-role">Software engineer.<br>Robotics. Automation. Applied AI.</p><p class="about-description">I build software with an understanding of the machines it runs on and the people who use it.</p></div>
+        <div class="about-intro"><p class="eyebrow">ABOUT THE ENGINEER</p><h2 id="about-title">Eonsang<br>Son.</h2><p class="about-role">Manufacturing software engineer</p><p class="about-description">I started with embedded controllers. Today I build tools that help engineers understand PLC code, align robots and monitor production lines.</p></div>
         <div class="about-details">
           <div class="career-row"><span>2025.07 — PRESENT</span><div><h3>SL Corporation</h3><p>Production Engineering Center</p></div></div>
           <div class="career-row"><span>2020.10 — 2023.06</span><div><h3>Industrial Automation Company</h3><p>Software Developer</p></div></div>
@@ -69,7 +68,12 @@
     </main>
     <footer class="road-footer">
       <span id="interaction-hint">Scroll back through time <span>↓</span></span>
-      <div class="road-scrubber"><span id="road-position">01 / 11</span><input id="road-progress" type="range" min="0" max="1000" value="0" aria-label="Position along the factory road" /></div>
+      <div class="road-scrubber">
+        <button id="road-prev" aria-label="Previous project" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg></button>
+        <button id="road-next" aria-label="Next project"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></button>
+        <span id="road-position">01 / 11</span>
+        <div class="track"><div id="ticks" aria-hidden="true"></div><input id="road-progress" type="range" min="0" max="1000" value="0" aria-label="Position along the factory road" /></div>
+      </div>
       <button id="motion-toggle" aria-pressed="false" aria-label="Pause ambient motion">Motion on <span>◌</span></button>
     </footer>
     <dialog id="project-dialog" aria-labelledby="dialog-title">

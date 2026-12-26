@@ -4,12 +4,12 @@ A Three.js portfolio built as one continuous conveyor route with straight projec
 
 ## Four views
 
-- **ROAD:** scroll or drag continuously along the conveyor. Small wheel deltas move the camera proportionally; there are no chapter thresholds or automatic jumps. A carrier follows the same path. Select equipment or the current project title action to read its story.
+- **ROAD** follows a small inspection robot along the conveyor. Scroll or drag to move continuously. The previous and next buttons and Page Up / Page Down move one station at a time, including across the longer career transitions. Select a machine or choose **Explore project** to read its story.
 - **OVERVIEW:** the same factory viewed from above, with eleven selectable station markers. Selecting one returns to its exact point on ROAD.
 - **LIST:** a direct, text-only index of every project. Open project details or use the adjacent road link to visit its station.
 - **ABOUT:** identity, professional experience, education, and contact links.
 
-The header is limited to these views and the name. ROAD shows only the current project title/action, a compact progress scrubber, and motion control. Arrow keys move along the route; Home/End reach its endpoints. Portrait layouts rotate the overview camera to fit the route vertically, with recent work at the top.
+The timeline marks each station at its actual distance along the conveyor. A cyan edge highlights the nearest platform. Arrow keys move along the route and Home/End reach its endpoints. Portrait layouts rotate the overview camera to fit the route vertically, with recent work at the top.
 
 ## Career sequence
 

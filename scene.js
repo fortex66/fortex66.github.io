@@ -12,16 +12,16 @@ try {
 function fail(error){console.warn('Factory view unavailable',error);window.dispatchEvent(new Event('factory-unavailable'));}
 
 function createFactory(){
-  const scene=new THREE.Scene();scene.fog=new THREE.FogExp2(0x111b27,.014);
+  const scene=new THREE.Scene();scene.fog=new THREE.FogExp2(0x091129,.029);
   const camera=new THREE.PerspectiveCamera(38,1,.1,500);
   renderer.outputColorSpace=THREE.SRGBColorSpace;
   renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.2;
   renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.shadowMap.autoUpdate=false;
   scene.add(new THREE.HemisphereLight(0xd8e6f2,0x162232,2.5));
-  const key=new THREE.DirectionalLight(0xfff1da,4);key.position.set(-10,20,14);key.castShadow=true;
+  const key=new THREE.DirectionalLight(0xf4f7ff,3.6);key.position.set(-10,20,14);key.castShadow=true;
   key.shadow.mapSize.set(1536,1536);Object.assign(key.shadow.camera,{left:-20,right:20,top:20,bottom:-20,near:1,far:65});key.shadow.normalBias=.035;key.shadow.bias=-.0001;
   scene.add(key,key.target);
-  const rim=new THREE.DirectionalLight(0x98c4eb,3);rim.position.set(10,7,-10);scene.add(rim);
+  const rim=new THREE.DirectionalLight(0x75bbff,3.6);rim.position.set(10,7,-10);scene.add(rim);
   const studio=new THREE.Scene();studio.background=new THREE.Color(0x47596b);
   for(const [x,y,z,w,h,power] of [[-8,8,4,4,12,4],[8,6,-2,3,13,3],[0,11,0,14,3,4],[0,2,9,7,3,2]]){
     const panel=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({color:new THREE.Color(power,power,power),side:THREE.DoubleSide}));panel.position.set(x,y,z);panel.lookAt(0,0,0);studio.add(panel);
@@ -94,15 +94,16 @@ function createFactory(){
   const positions=stationSpecs.map(s=>(s.u-begin)/(end-begin));
   // CurvePath.getPoint is already arc-length based across its component curves.
   function pose(t){const point=curve.getPoint(t),tangent=curve.getTangent(t);return{point,tangent,normal:new THREE.Vector3(-tangent.z,0,tangent.x).normalize()};}
-  const floorMap=texture((c,w,h)=>{c.fillStyle='#293540';c.fillRect(0,0,w,h);c.strokeStyle='#43505b';c.lineWidth=1;c.strokeRect(0,0,w,h);c.beginPath();c.moveTo(w/2,0);c.lineTo(w/2,h);c.moveTo(0,h/2);c.lineTo(w,h/2);c.stroke();},512,512);floorMap.wrapS=floorMap.wrapT=THREE.RepeatWrapping;floorMap.repeat.set(routeWidth/5,6);
-  const floor=mesh(scene,new THREE.PlaneGeometry(routeWidth+12,29),new THREE.MeshStandardMaterial({map:floorMap,color:0x43576a,roughness:.86,metalness:.12}),0,-.18,1);floor.rotation.x=-Math.PI/2;floor.castShadow=false;
-  const zoneMaterials=[standard(0x152433,.25,.72),standard(0x242c32,.25,.72),standard(0x1d2b36,.25,.72)];
-  const zoneAccents=[cobalt,amber,aluminum];
+  const floorMap=texture((c,w,h)=>{c.fillStyle='#101c36';c.fillRect(0,0,w,h);c.strokeStyle='#23365a';c.lineWidth=1.5;c.strokeRect(0,0,w,h);c.beginPath();c.moveTo(w/2,0);c.lineTo(w/2,h);c.moveTo(0,h/2);c.lineTo(w,h/2);c.stroke();},512,512);floorMap.wrapS=floorMap.wrapT=THREE.RepeatWrapping;floorMap.repeat.set(routeWidth/4,9);
+  const floor=mesh(scene,new THREE.PlaneGeometry(routeWidth+12,29),new THREE.MeshStandardMaterial({map:floorMap,color:0x617fbb,roughness:.86,metalness:.12}),0,-.18,1);floor.rotation.x=-Math.PI/2;floor.castShadow=false;
+  const zoneMaterials=[standard(0x101e39,.25,.72),standard(0x191831,.25,.72),standard(0x112c3d,.25,.72)];
+  const zoneAccents=[0x398dff,0xad7dff,0x44dbeb].map(color=>new THREE.MeshBasicMaterial({color,toneMapped:false}));
+  const guide=new THREE.MeshBasicMaterial({color:0x68dfff,toneMapped:false});
   zones.forEach((zone,i)=>{
     const cx=(zone.start+zone.end)/2-midpoint,width=zone.end-zone.start+6;
     rounded(scene,width,.13,7.5,zoneMaterials[i],cx,-.08,zone.z+2,.04);
-    box(scene,width,.012,.024,zoneAccents[i],cx,.005,zone.z-1.75);
-    box(scene,width,.012,.024,zoneAccents[i],cx,.005,zone.z+5.75);
+    box(scene,width,.012,.038,zoneAccents[i],cx,.005,zone.z-1.75);
+    box(scene,width,.012,.038,zoneAccents[i],cx,.005,zone.z+5.75);
     // Small entry lights mark the next space without adding interface clutter.
     for(const z of [-1.6,5.6]){const x=zone.start-midpoint-2.8;box(scene,.06,.65,.06,steel,x,.25,zone.z+z);box(scene,.1,.09,.1,glow,x,.62,zone.z+z);}
   });
@@ -116,6 +117,8 @@ function createFactory(){
   for(const side of [-1,1]){
     const railPoints=[];for(let i=0;i<=800;i++){const {point,normal}=pose(i/800);railPoints.push(point.clone().addScaledVector(normal,side*.96).add(new THREE.Vector3(0,.14,0)));}
     const railCurve=new THREE.CatmullRomCurve3(railPoints);mesh(scene,new THREE.TubeGeometry(railCurve,1000,.045,8,false),steel);
+    const lightStrip=mesh(scene,new THREE.TubeGeometry(railCurve,800,.018,5,false),guide,0,.04,0);
+    lightStrip.castShadow=false;
     const lower=railPoints.map(p=>p.clone().add(new THREE.Vector3(0,-.33,0)));mesh(scene,new THREE.TubeGeometry(new THREE.CatmullRomCurve3(lower),800,.065,6,false),graphite);
   }
   // A small carrier follows the visitor's actual scroll position, never auto-drives.
@@ -154,10 +157,18 @@ function createFactory(){
     wings.forEach((wing,i)=>wing.rotation.z=(i?1:-1)*(.12+Math.sin(t*1.8)*.06));
   });
 
+  // A light follows the carrier and picks out the nearest work cell.
+  const inspectionLight=new THREE.PointLight(0x52baff,14,6);
+  carrier.add(inspectionLight);inspectionLight.position.set(-1,1.45,0);
+  const activeEdge=new THREE.Group();
+  for(const side of [-1,1]){
+    box(activeEdge,4.48,.046,.036,guide,0,.12,side*1.7);
+    box(activeEdge,.036,.046,3.4,guide,side*2.25,.12,0);
+  }
   function platform(spec,index){
     const group=new THREE.Group();group.name=`station-${stops[index].id}`;group.userData.stopIndex=index;group.position.copy(spec.point).addScaledVector(spec.normal,3.25);group.position.y=.06;group.rotation.y=Math.atan2(-spec.normal.x,-spec.normal.z);scene.add(group);
     rounded(group,4.5,.18,3.4,graphite,0,.05,0,.07);
-    rounded(group,4.36,.025,3.26,standard(0x63717b,.5,.5),0,.15,0,.04);
+    rounded(group,4.36,.025,3.26,standard(0x435776,.52,.42),0,.15,0,.04);
     box(group,3.9,.014,.022,cobalt,0,.18,1.42);
     const digit=texture((c,w,h)=>{c.fillStyle='#d5dfe5';c.font='bold 170px Arial';c.fillText(String(index+1).padStart(2,'0'),12,176);},256,200);
     const m=mesh(group,new THREE.PlaneGeometry(.43,.34),new THREE.MeshBasicMaterial({map:digit,transparent:true,depthWrite:false}),-1.82,.18,1.28);m.rotation.x=-Math.PI/2;m.castShadow=false;
@@ -538,7 +549,23 @@ function createFactory(){
       screen(g,'SmartFarm','WEB / MARKETPLACE',1.05,.6,0,2.1,-.6);
     }else if(id==='plc-ai'){
       rearEquipment(g);
-      cabinet(g,-1,-.55,1.1);const graph=nodes(g,.65,-.3);screen(g,'PLC AI STUDIO','CONTEXT / RULES / REVIEW',2.1,.86,.35,1.02,.73);rounded(g,1.25,.14,1.25,steel,.7,.38,-.3);animations.push(t=>graph.rotation.y=Math.sin(t*.25)*.12);
+      cabinet(g,-1,-.55,1.1);const graph=nodes(g,.65,-.3);
+      dashboard(g,'logic-review','PLC AI STUDIO',(c,t)=>{
+        c.lineWidth=6;
+        c.strokeStyle='#5781ac';
+        for(const x of [70,755]){c.beginPath();c.moveTo(x,160);c.lineTo(x,650);c.stroke();}
+        for(let i=0;i<3;i++){
+          const y=235+i*165;
+          c.strokeStyle=i===1?'#af99ff':'#6cdff8';
+          c.beginPath();c.moveTo(70,y);c.lineTo(755,y);c.stroke();
+          for(const x of [200,410,640]){
+            c.fillStyle='#0d1b32';c.fillRect(x-38,y-35,76,70);c.strokeRect(x-38,y-35,76,70);
+          }
+          c.fillStyle='#e2faff';c.fillRect(80+((i*.34+t*.3)%1)*655,y-11,22,22);
+          c.font='36px monospace';c.fillText(['CONTEXT','RULES','REVIEW'][i],845,y+12);
+        }
+      },{x:.35,y:1.02,z:.73,w:2.1,h:.86});
+      rounded(g,1.25,.14,1.25,steel,.7,.38,-.3);animations.push(t=>graph.rotation.y=Math.sin(t*.25)*.12);
     }else if(id==='local-llm'){
       llmMonitoring(g);
     }else if(id==='journey'){
@@ -569,14 +596,18 @@ function createFactory(){
     overviewPos.set(0,mapHeight,mobile?1.65:mapHeight*.32+1.6);
     camPos.copy(roadPos).lerp(overviewPos,overviewMix);camTarget.copy(roadTarget).lerp(overviewTarget,overviewMix);
     if(!paused){camPos.x+=pointer.x*.15*(1-overviewMix);camPos.z+=pointer.y*.15*(1-overviewMix);}
-    scene.fog.density=THREE.MathUtils.lerp(.014,.003,overviewMix);
+    scene.fog.density=THREE.MathUtils.lerp(.029,.003,overviewMix);
     camera.position.copy(camPos);
     camera.up.set(overviewMix* (mobile?-1:0),1-overviewMix*(mobile?1:0),0).normalize();
     camera.lookAt(camTarget);camera.updateMatrixWorld();
     carrier.position.copy(point);carrier.rotation.y=Math.atan2(tangent.x,tangent.z);
     key.position.set(point.x-10,20,point.z+14);key.target.position.set(point.x,0,point.z);
     const n=positions.reduce((best,p,i)=>Math.abs(p-current)<Math.abs(positions[best]-current)?i:best,0);
-    stage.dataset.currentStation=String(n);stage.dataset.roadProgress=current.toFixed(5);
+    if(activeEdge.parent!==stations[n]){
+      stations[n].add(activeEdge);
+      stage.dataset.currentStation=String(n);
+    }
+    stage.dataset.roadProgress=current.toFixed(5);
   }
   function updateMarkers(){
     if(mode!=='overview')return;
