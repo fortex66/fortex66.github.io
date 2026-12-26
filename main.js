@@ -12,6 +12,9 @@ const dialog=document.querySelector('#project-dialog');
 const content=document.querySelector('#dialog-content');
 const card=document.querySelector('#station-card');
 const slider=document.querySelector('#road-progress');
+const previous=document.querySelector('#road-prev');
+const nextProject=document.querySelector('#road-next');
+const ticks=document.querySelector('#ticks');
 const markerContainer=document.querySelector('#overview-markers');
 const escapeHTML=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let mode='road',progress=0,active=0,ready=false,returnFocus=null;
@@ -34,15 +37,16 @@ markerContainer.innerHTML=stops.map(p=>`<button class="map-marker" data-stop="${
 document.querySelectorAll('[data-project]').forEach(b=>b.addEventListener('click',()=>openProject(b.dataset.project)));
 function setMode(next,updateHash=true){
   if(!['road','overview','list','about'].includes(next))return;
+  if(next==='overview'&&stage.classList.contains('scene-unavailable'))next='list';
   mode=next;portfolio.dataset.mode=mode;window.factoryState.mode=mode;
   document.querySelectorAll('.mode-nav [data-mode]').forEach(b=>{if(b.dataset.mode===mode)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});
   document.querySelector('#list-panel').hidden=mode!=='list';
   document.querySelector('#about-panel').hidden=mode!=='about';
   markerContainer.hidden=mode!=='overview'||!ready;
-  card.hidden=mode!=='road';
-  document.querySelector('.road-scrubber').hidden=mode!=='road';
+  card.hidden=mode!=='road'||!ready;
+  document.querySelector('.road-scrubber').hidden=mode!=='road'||!ready;
   document.querySelector('#motion-toggle').hidden=!ready||!['road','overview'].includes(mode);
-  document.querySelector('#interaction-hint').innerHTML=mode==='road'?'Scroll back through time <span>↓</span>':mode==='overview'?'Select a station to explore':'Eonsang Son / Selected work';
+  document.querySelector('#interaction-hint').innerHTML=mode==='road'?(ready?'Scroll back through time <span>↓</span>':''):mode==='overview'?'Select a station to explore':'Eonsang Son / Selected work';
   document.body.classList.toggle('content-mode',mode==='list'||mode==='about');
   if(updateHash)history.replaceState(null,'','#'+mode);
   window.dispatchEvent(new CustomEvent('factory-mode',{detail:mode}));
@@ -54,11 +58,13 @@ function setProgress(value){
   active=next;
   const p=stops[active];
   card.dataset.project=p.id;
-  document.querySelector('#station-number').textContent=String(active+1).padStart(2,'0');
+  previous.disabled=active===0;
+  nextProject.disabled=active===stops.length-1;
+  slider.parentElement.style.setProperty('--progress',progress*100+'%');
   document.querySelector('#station-category').textContent=p.eraTitle;
   document.querySelector('#station-period').textContent=p.projectPeriod||p.period;
   document.querySelector('#station-title').textContent=p.title;
-  document.querySelector('#road-position').textContent=`${String(active+1).padStart(2,'0')} / 11`;
+  document.querySelector('#road-position').textContent=`${String(active+1).padStart(2,'0')} / ${stops.length}`;
   slider.setAttribute('aria-valuetext',`${Math.round(progress*100)}%, near ${p.title}`);
   window.dispatchEvent(new CustomEvent('factory-progress',{detail:progress}));
 }
@@ -73,9 +79,20 @@ document.querySelectorAll('[data-mode]').forEach(b=>b.addEventListener('click',(
 document.querySelectorAll('[data-stop]').forEach(b=>b.addEventListener('click',()=>visit(+b.dataset.stop)));
 document.querySelector('#station-open').addEventListener('click',()=>openProject(stops[active].id));
 document.querySelector('.skip-link').addEventListener('click',e=>{e.preventDefault();setMode('list');document.querySelector('#project-list').focus();});
+// Step between actual stations, including the longer bends between career chapters.
+function step(direction){
+  const index=active+direction;
+  if(!stops[index])return;
+  setProgress(positions[index]);
+  document.querySelector('#road-status').textContent=stops[index].title;
+  if(previous.disabled)nextProject.focus({preventScroll:true});
+  if(nextProject.disabled)previous.focus({preventScroll:true});
+}
+previous.addEventListener('click',()=>step(-1));
+nextProject.addEventListener('click',()=>step(1));
 slider.addEventListener('input',()=>setProgress(+slider.value/1000));
 window.addEventListener('wheel',e=>{
-  if(mode!=='road'||dialog.open||e.ctrlKey)return;
+  if(!ready||mode!=='road'||dialog.open||e.ctrlKey)return;
   e.preventDefault();
   // Continuous travel: no threshold, snap, chapter lock, or automatic cruise.
   const unit=e.deltaMode===1?16:e.deltaMode===2?innerHeight:1;
@@ -84,13 +101,14 @@ window.addEventListener('wheel',e=>{
 window.addEventListener('keydown',e=>{
   if(dialog.open||e.ctrlKey||e.metaKey||e.altKey||e.target===slider)return;
   if(e.key==='Escape'&&mode!=='road'){setMode('road');document.querySelector('.mode-nav [data-mode="road"]').focus();return;}
-  if(mode!=='road')return;
-  const delta={ArrowDown:.012,ArrowRight:.012,ArrowUp:-.012,ArrowLeft:-.012,PageDown:.07,PageUp:-.07}[e.key];
+  if(mode!=='road'||!ready)return;
+  if(e.key==='PageDown'||e.key==='PageUp'){e.preventDefault();step(e.key==='PageDown'?1:-1);return;}
+  const delta={ArrowDown:.012,ArrowRight:.012,ArrowUp:-.012,ArrowLeft:-.012}[e.key];
   if(delta!==undefined||['Home','End'].includes(e.key)){e.preventDefault();setProgress(e.key==='Home'?0:e.key==='End'?1:progress+delta);}
   if(e.key==='Enter'&&e.target===document.body)openProject(stops[active].id);
 });
 const stage=document.querySelector('#scene-viewport');let drag=null;
-stage.addEventListener('pointerdown',e=>{if(e.button!==0||!['road','overview'].includes(mode))return;drag={x:e.clientX,y:e.clientY,lastX:e.clientX,lastY:e.clientY,moved:0};stage.setPointerCapture(e.pointerId);stage.classList.add('dragging');});
+stage.addEventListener('pointerdown',e=>{if(!ready||e.button!==0||!['road','overview'].includes(mode))return;drag={x:e.clientX,y:e.clientY,lastX:e.clientX,lastY:e.clientY,moved:0};stage.setPointerCapture(e.pointerId);stage.classList.add('dragging');});
 stage.addEventListener('pointermove',e=>{
   if(!drag||mode!=='road')return;
   const dx=drag.lastX-e.clientX,dy=drag.lastY-e.clientY;
@@ -104,14 +122,21 @@ stage.addEventListener('pointerup',e=>{
   drag=null;stage.classList.remove('dragging');if(stage.hasPointerCapture(e.pointerId))stage.releasePointerCapture(e.pointerId);
 });
 stage.addEventListener('pointercancel',()=>{drag=null;stage.classList.remove('dragging');});
-window.addEventListener('factory-ready',e=>{ready=true;positions=e.detail.positions;setProgress(progress);setMode(mode,false);});
+window.addEventListener('factory-ready',e=>{ready=true;
+  positions=e.detail.positions;
+  ticks.replaceChildren(...positions.map(value=>{
+    const tick=document.createElement('i');
+    tick.style.left=value*100+'%';
+    return tick;
+  }));
+  setProgress(progress);setMode(mode,false);});
 window.addEventListener('factory-visit',e=>visit(e.detail));
 window.addEventListener('factory-open',e=>{document.querySelector('#station-open').focus();openProject(e.detail);});
 window.addEventListener('factory-unavailable',()=>{
   ready=false;stage.classList.remove('webgl-ready');stage.classList.add('scene-unavailable');
   document.querySelector('.scene-loading').hidden=true;document.querySelector('.scene-fallback').hidden=false;
   markerContainer.hidden=true;document.querySelector('#motion-toggle').hidden=true;
-  if(mode==='overview')setMode('list');
+  if(mode==='overview')setMode('list');else setMode(mode,false);
 });
 function followHash(){const id=location.hash.slice(1);setMode(['projects','list'].includes(id)?'list':['identity','experience','contact','about'].includes(id)?'about':id==='overview'?'overview':'road',false);}
 window.addEventListener('hashchange',followHash);followHash();setProgress(0);

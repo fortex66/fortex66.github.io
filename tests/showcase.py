@@ -18,6 +18,11 @@ with sync_playwright() as p:
     assert page.locator('.mode-nav button').all_text_contents()==['ROAD','OVERVIEW','LIST','ABOUT']
     assert page.locator('#motion-toggle').get_attribute('aria-pressed')=='true'
     page.screenshot(path=str(out/'road.png'))
+    # A step crosses the full bend and preserves the station selected in List.
+    page.locator('#road-next').click()
+    assert page.locator('#station-title').inner_text()=='Local LLM × LabVIEW'
+    page.locator('#road-prev').click()
+    assert page.locator('#road-prev').is_disabled()
     # Small wheel deltas move immediately and proportionally in both directions.
     page.mouse.move(700,350)
     def position():return page.evaluate('window.factoryState.progress')
@@ -68,6 +73,10 @@ with sync_playwright() as p:
     page.locator('.locate-project[data-stop="5"]').click()
     assert page.locator('#station-title').inner_text()=='Water Treatment SCADA'
     page.screenshot(path=str(out/'water.png'))
+    page.keyboard.press('PageUp')
+    assert page.locator('#scene-viewport').get_attribute('data-current-station')=='4'
+    page.locator('#road-next').click()
+    assert page.locator('#station-title').inner_text()=='Water Treatment SCADA'
     page.locator('.mode-nav [data-mode="about"]').click()
     about=page.locator('#about-panel').inner_text()
     for phrase in ['SL Corporation','Production Engineering Center','Software Developer','Computer Science','2018.03 — 2025.02']:
