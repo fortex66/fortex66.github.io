@@ -1,9 +1,52 @@
-"""Factory Road: continuous travel, four modes, eleven project stations, and fallback."""
+"""Factory Road: travel, simulated signals, project notes, four views and fallback."""
 import os
 import re
 from hashlib import sha256
 from pathlib import Path
-from playwright.sync_api import sync_playwright
+from urllib.parse import urljoin
+from playwright.sync_api import expect, sync_playwright
+
+
+def check_signals(page, plc=False):
+    """Verify the three readouts and the leaders to their projected anchors."""
+    tags = page.locator('#signals .readout')
+    expect(page.locator('#signals')).to_be_visible()
+    expect(tags).to_have_count(3)
+    if plc:
+        expect(tags.locator('span')).to_have_text(['GRIPPER', 'PART SENSOR', 'PLC'])
+        expect(tags.locator('b')).to_have_text(['Open', 'Detected', 'Run'])
+    width, height = page.viewport_size['width'], page.viewport_size['height']
+    for tag in tags.all():
+        expect(tag).to_be_visible()
+        box = tag.bounding_box()
+        assert box['x'] >= 0 and box['x'] + box['width'] <= width + 1, (width, box)
+        assert box['y'] >= 0 and box['y'] + box['height'] <= height + 1, (height, box)
+        assert tag.locator('b').inner_text().strip()
+    assert page.locator('#signals svg').evaluate('''svg => {
+        const paths = svg.querySelectorAll('path'), pins = svg.querySelectorAll('circle');
+        return paths.length === 3 && pins.length === 3 && [...paths].every((path, i) => {
+            const end = path.getPointAtLength(path.getTotalLength());
+            const pin = pins[i];
+            return path.getTotalLength() > 0 &&
+                Math.hypot(end.x - pin.cx.baseVal.value, end.y - pin.cy.baseVal.value) < .1;
+        });
+    }''')
+
+
+def inspect_station(page, plc=False):
+    expect(page.locator('#station-open')).to_have_text('Explore project')
+    page.locator('#station-open').click()
+    expect(page.locator('#project-dialog')).to_be_hidden()
+    expect(page.locator('#station-summary')).to_be_visible()
+    expect(page.locator('#station-open')).to_have_text('Project notes')
+    expect(page.locator('#road-back')).to_be_visible()
+    check_signals(page, plc)
+
+
+def record_image(request):
+    image_url = request.url.split('?')[0]
+    if re.search(r'\.(gif|webp|png|jpe?g|avif)$', image_url, re.I):
+        images.append(image_url)
 
 out=Path(os.environ.get('SCREENSHOT_DIR','/tmp/factory-road-qa'));out.mkdir(parents=True,exist_ok=True)
 url=os.environ.get('PORTFOLIO_URL','http://localhost:4173')
@@ -13,11 +56,22 @@ with sync_playwright() as p:
     page.set_default_timeout(120000)  # Allow software WebGL shader compilation in CI.
     errors,images=[],[]
     page.on('pageerror',lambda e:errors.append(str(e)))
-    page.on('request',lambda r:images.append(r.url) if re.search(r'\.(gif|webp|png|jpg)(\?|$)',r.url) else None)
+    page.on('request',record_image)
     page.goto(url,wait_until='networkidle');page.wait_for_selector('.webgl-ready')
     assert page.locator('.mode-nav button').all_text_contents()==['ROAD','OVERVIEW','LIST','ABOUT']
     assert page.locator('#motion-toggle').get_attribute('aria-pressed')=='true'
     page.screenshot(path=str(out/'road.png'))
+    inspect_station(page, plc=True)
+    page.screenshot(path=str(out/'plc-detail.png'))
+    page.locator('#project-next').click()
+    expect(page.locator('#station-title')).to_have_text('Local LLM × LabVIEW')
+    expect(page.locator('#signals .readout span')).to_have_text(['LOCAL LLM','TOOL CALL','LABVIEW'])
+    check_signals(page)
+    page.locator('#road-back').click()
+    expect(page.locator('#station-open')).to_be_focused()
+    expect(page.locator('#station-open')).to_have_text('Explore project')
+    expect(page.locator('#signals')).to_be_hidden()
+    page.locator('#road-prev').click()
     # A step crosses the full bend and preserves the station selected in List.
     page.locator('#road-next').click()
     assert page.locator('#station-title').inner_text()=='Local LLM × LabVIEW'
@@ -46,11 +100,21 @@ with sync_playwright() as p:
         page.locator('.mode-nav [data-mode="overview"]').click()
         page.locator(f'.map-marker[data-stop="{i}"]').click()
         assert page.locator('#portfolio').get_attribute('data-mode')=='road'
-        assert page.locator('#scene-viewport').get_attribute('data-current-station')==str(i)
+        expect(page.locator('#scene-viewport')).to_have_attribute('data-current-station',str(i))
+        inspect_station(page, plc=i==0)
         page.locator('#station-open').click()
         assert page.locator('#project-dialog').evaluate('e=>e.open')
+        assert page.locator('#dialog-title').inner_text()==page.locator('#station-title').inner_text()
         page.keyboard.press('Escape')
-        assert page.locator('#station-open').evaluate('e=>e===document.activeElement')
+        expect(page.locator('#station-open')).to_be_focused()
+        expect(page.locator('#road-back')).to_be_visible()
+        if i==10:
+            page.locator('#project-next').click()
+            expect(page.locator('#station-title')).to_have_text('PLC AI Studio')
+            check_signals(page, plc=True)
+        page.keyboard.press('Escape')
+        expect(page.locator('#road-back')).to_be_hidden()
+        expect(page.locator('#station-open')).to_be_focused()
     # Index contains all projects, with direct detail and road-entry actions.
     page.locator('.mode-nav [data-mode="list"]').click()
     assert page.locator('.project-row').count()==11
@@ -95,6 +159,10 @@ with sync_playwright() as p:
             r=page.locator(selector).bounding_box()
             assert r['x']>=0 and r['y']>=0 and r['x']+r['width']<=w+1 and r['y']+r['height']<=h,(selector,w,r)
         page.screenshot(path=str(out/f'road-{w}.png'))
+        inspect_station(page, plc=True)
+        page.screenshot(path=str(out/f'plc-detail-{w}.png'))
+        page.locator('#road-back').click()
+        expect(page.locator('#station-open')).to_be_focused()
         page.locator('.mode-nav [data-mode="overview"]').click()
         assert page.locator('.map-marker:visible').count()==11,(w,page.locator('.map-marker:visible').count())
         page.screenshot(path=str(out/f'overview-{w}.png'))
@@ -109,11 +177,11 @@ with sync_playwright() as p:
     assert position()==0
     page.locator('#motion-toggle').click();page.wait_for_timeout(100);frozen=sha256(page.locator('canvas').screenshot()).hexdigest()
     page.wait_for_timeout(350);assert frozen==sha256(page.locator('canvas').screenshot()).hexdigest()
-    assert not images,images
     page.goto(url+'/#experience',wait_until='networkidle');assert page.locator('#about-panel').is_visible()
     page.close()
     fallback=browser.new_page(viewport={'width':390,'height':844})
     fallback.on('pageerror',lambda e:errors.append(str(e)))
+    fallback.on('request',record_image)
     fallback.add_init_script("const g=HTMLCanvasElement.prototype.getContext;HTMLCanvasElement.prototype.getContext=function(t,...a){return t.startsWith('webgl')?null:g.call(this,t,...a)}")
     fallback.goto(url,wait_until='networkidle');assert fallback.locator('.scene-fallback').is_visible()
     assert not fallback.locator('#motion-toggle').is_visible()
@@ -123,6 +191,8 @@ with sync_playwright() as p:
     fallback.keyboard.press('Escape');fallback.locator('.mode-nav [data-mode="about"]').click()
     assert not fallback.locator('.scene-fallback').is_visible()
     assert not re.search(r'[가-힣]',fallback.locator('body').inner_text())
+    allowed={urljoin(url.rstrip('/')+'/', 'assets/'+asset) for asset in ['hall.webp','line.webp','line-mobile.webp']}
+    assert not set(images)-allowed, set(images)-allowed
     assert not errors,errors
     browser.close()
-    print('PASS continuous proportional travel, drag/keyboard/slider, four modes, all 11 stations/projects, responsive overview, focus, motion/pause, no photos, deep links, WebGL fallback')
+    print('PASS continuous travel, drag/keyboard/slider, four modes, 11 projects, anchored signals, project notes, responsive overview, focus, motion/pause, no project photos, deep links, WebGL fallback')

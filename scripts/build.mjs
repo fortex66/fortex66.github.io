@@ -8,6 +8,7 @@ const files = [
   "main.js",
   "data.js",
   "scene.js",
+  "twin",
   "assets",
   "vendor",
   "imgs",
