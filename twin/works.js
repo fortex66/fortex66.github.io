@@ -80,21 +80,28 @@ export function buildWorks(root,kit,extra=0) {
   }
   for(const side of [-1,1]) {
     // Rolled stanchions, base shoes, steel cap plates and pale enamel webs.
-    for(const z of columns)for(const x of [6.15,15,22]){
-      if(extra&&z===10.5&&x===6.15&&side>0)continue;
+    // On ROAD, move the inner columns between the machines and support
+    // the runway from the outside so neither line is hidden from the aisle.
+    const inner=extra?8.38:6.15;
+    for(const z of columns)for(const x of [inner,15,22]){
       const cx=x*side;
       beam(.732,.17,.778,trim,cx,.088,z);
       beam(.588,.501,.577,slate,cx,.391,z);
-      beam(.452,8.33,.429,x===6.15?shell:zinc,cx,4.634,z);
+      beam(.452,8.33,.429,x===inner?shell:zinc,cx,4.634,z);
       for(const s of [-1,1])beam(.504,8.24,.034,zinc,cx,4.681,z+s*.224);
       beam(.654,.203,.633,slate,cx,8.551,z);
       beam(.053,7.82,.064,trim,cx-side*.231,4.565,z-.107);
-      if(x===6.15) {
+      if(x===inner) {
         beam(.062,4.53,.064,steel,cx-side*.24,2.896,z+.063);
         beam(.071,.442,.288,trim,cx-side*.261,1.46,z);
         beam(.078,.108,.248,orange,cx-side*.267,1.53,z);
-        beam(1.10,.174,.394,slate,cx+side*.383,4.886,z);
-        beam(.996,.133,.157,zinc,cx+side*.498,4.548,z).rotation.z=side*.645;
+        if(extra){
+          beam(2.01,.174,.394,slate,cx-side*.91,4.886,z);
+          beam(1.74,.133,.157,zinc,cx-side*.88,4.548,z).rotation.z=-side*.41;
+        }else{
+          beam(1.10,.174,.394,slate,cx+side*.383,4.886,z);
+          beam(.996,.133,.157,zinc,cx+side*.498,4.548,z).rotation.z=side*.645;
+        }
       }
     }
     // Blue motor runway and pneumatic supply lines over the fenced cells.

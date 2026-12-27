@@ -5,7 +5,7 @@ import {PerspectiveCamera,Vector3} from '../vendor/three.module.min.js';
 import {followRoad,frameRoad} from '../twin/road.js';
 
 const camera=new PerspectiveCamera(),point=new Vector3();
-const sizes=[[1440,900],[1920,1080],[1024,768],[768,1024],[390,844],[320,568],[844,390]];
+const sizes=[[2560,1080],[1440,900],[1920,1080],[1024,768],[768,1024],[390,844],[320,568],[844,390]];
 for(const hz of [30,60,120]){
   const dolly=followRoad(0,10);
   const dt=1/hz;
@@ -13,10 +13,22 @@ for(const hz of [30,60,120]){
     const moving=dolly.advance(goal,dt,false,false);
     for(const [w,h] of sizes){
       const centerZ=frameRoad(camera,dolly,w,h,h>w);
+      // Track the aisle cross section as it moves past the eleven paired bays.
+      // The two lines must flank the AMR while approaching and leaving a stop.
+      const bayZ=5-11*dolly.position;
+      for(const [x,z] of [[-9.14,bayZ-.84],[8.82,bayZ]]){
+        point.set(x,2,z).project(camera);
+        const side=point.x*Math.sign(x);
+        assert.ok(side>.3 && side<.93 && Math.abs(point.y)<.55 && point.z<1,
+          JSON.stringify({w,h,point,x,goal,at:dolly.position}));
+      }
+      point.set(1.23,1,centerZ).project(camera);
+      assert.ok(Math.abs(point.x)<.25 && point.y<0 && point.y>-.4,
+        JSON.stringify({w,h,point,goal,at:dolly.position}));
       // The full deck must stay on screen, even when reversing or crossing chapters.
       for(const x of [.05,2.41])for(const dz of [-2.46,2.46]){
         point.set(x,.1,centerZ+dz).project(camera);
-        assert.ok(Math.abs(point.x)<1 && Math.abs(point.y)<1 && point.z<1,
+        assert.ok(Math.abs(point.x)<1 && Math.abs(point.y)<.8 && point.z<1,
           JSON.stringify({w,h,point,goal,at:dolly.position}));
       }
     }
@@ -44,4 +56,4 @@ for(const hz of [30,60,120]){
   assert.equal(dolly.advance(5,0,true,false),false);
   assert.equal(dolly.position,5);
 }
-console.log('PASS continuous carrier framing, chapter transitions, reversals and reduced motion');
+console.log('PASS both production lines, continuous carrier framing, chapter transitions, reversals and reduced motion');

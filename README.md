@@ -22,7 +22,7 @@ The address bar stores the view. [Water Treatment SCADA](https://fortex66.github
 
 All models are illustrative. The browser simulates each signal locally and has no connection to factory networks. The gripper uses inverse kinematics to lift and release a workpiece. The part sensor, grip state and projected labels follow the same cycle. The water plant shows simulated measurements on its SCADA screen. The battery bench tracks charge, discharge and current direction.
 
-ROAD and OVERVIEW share a modular Three.js hall. On ROAD, the camera and carrier sample the same position along the aisle. The camera turns toward the stations and looks further ahead during travel. The renderer builds nearby machines as needed and reuses them in the inspection view.
+ROAD and OVERVIEW share a modular Three.js hall. On ROAD, the camera follows the carrier from above and behind. The assembly robots and inspection tunnels on the left stay in view alongside the project stations on the right as you scroll. The renderer builds nearby machines as needed and reuses them in the inspection view.
 
 OVERVIEW has its own ambient traffic. Four platforms carry unfinished vehicle bodies through the center aisle. Seven autonomous mobile robots transport parts past ten assembly cells and two optical inspection tunnels. The blue route markings and sensor projections illustrate the traffic flow.
 

@@ -4,6 +4,8 @@ const {clamp,lerp,smoothstep}=THREE.MathUtils;
 const pitch=11;
 const bayZ=i=>5-i*pitch;
 const bayX=8.82;
+const assemblyX=-9.14;
+const assemblyZ=i=>bayZ(i)-.84;
 const apron=9; // Extend the six-bay hall past the last stop to keep a long sight line.
 
 // Carrier and camera sample the same damped coordinate. Integrating the
@@ -34,20 +36,18 @@ export function followRoad(start,last){
   };
 }
 
-// In the opening shot the camera looks down the aisle. Further along it
-// tracks beside the load to show the machine face and the operator console.
+// Travel behind the carrier for the whole route. A small turn at each
+// stop favours the project on the right without losing the opposite line.
 export function frameRoad(camera,dolly,w,h,portrait){
   const {position:progress,travel:passing}=dolly;
-  const intro=1-smoothstep(progress,0,1);
-  const narrow=1-smoothstep(w/h,.52,1.5);
-  const side=1-intro;
-  const z=bayZ(progress)+lerp(2.6,-3.96,side);
-  const x=lerp(-2.98,-5.19,side)-.16*passing;
-  const height=lerp(3.18,2.91,side)+narrow*1.73+.17*passing;
-  const behind=lerp(7.86,10.82,side)+.66*passing+narrow*.54*intro;
-  const yaw=lerp(.502,.884,side)-.064*passing+narrow*(.107*intro-.021);
-  const tilt=lerp(.176,.115,side)+.017*passing+narrow*.145;
-  const focal=Math.min(w*(.855+(.04+.12*intro)*narrow),h*lerp(1.16,1.135,side))*(1-.035*passing);
+  const narrow=1-smoothstep(w/h,.55,1.5);
+  const z=bayZ(progress)+3.1;
+  const x=-1.78+.37*passing;
+  const height=4.72+narrow*1.43+.19*passing;
+  const behind=10.2-narrow*.3;
+  const yaw=.148-.045*passing;
+  const tilt=.221+.063*narrow+.008*passing;
+  const focal=Math.min(w*(.568+.05*narrow),h*1.12)*(1-.024*passing);
   camera.clearViewOffset();
   camera.aspect=w/h;
   camera.near=.16;camera.far=196;
@@ -98,6 +98,11 @@ function fitOut(hall,kit,stops){
       part(1.73,1.02,.106,navy,j*1.81,3.51,-2.935);
       part(1.32,.064,.154,light,j*1.81,3.91,-2.874);
     }
+    // Keep the back panels in place even beyond the live assembly cells.
+    const panels=bay.clone();
+    panels.position.set(assemblyX-1.25,0,assemblyZ(i));
+    panels.rotation.y=Math.PI/2;
+    fixed.add(panels);
     const cabinets=i===0?[]:stops[i]?.id==='water'?[-4.27]:[-4.27,4.27];
     for(const x of cabinets){
       part(.81,.145,.89,trim,x,.083,-.12);
@@ -114,8 +119,9 @@ function fitOut(hall,kit,stops){
     }
     const shade=mesh(bay,floor,shadow,0,.016,0);
     shade.scale.set(11.3,6.4,1);shade.rotation.x=-Math.PI/2;
-    const opposite=bay.clone();
-    opposite.position.x=-bayX;opposite.rotation.y=Math.PI/2;
+    const opposite=shade.clone();
+    opposite.position.set(assemblyX,.016,assemblyZ(i));
+    opposite.scale.set(8.75,9.76,1);
     fixed.add(opposite);
     if(i!==0){
       const span=3.79;
@@ -150,8 +156,34 @@ function fitOut(hall,kit,stops){
   return bays;
 }
 
+// Reuse the assembly and inspection fixtures from the overview on the
+// left. Only the nearest few bays need live robots, even on a long road.
+function assemblyLine(hall,kit,buildAssembly,body){
+  const cells=Array.from({length:4},(_,i)=>{
+    const cell=new THREE.Group();
+    cell.rotation.y=Math.PI;
+    hall.add(cell);
+    const car=body.clone();
+    car.rotation.y=-Math.PI/2;
+    const tick=buildAssembly(cell,kit,car,Number(i===2));
+    return {cell,tick};
+  });
+  return (progress,time)=>{
+    // Recycle the bay behind the camera only after it has left the frame.
+    const first=Math.round(progress)-1;
+    for(let i=first;i<first+cells.length;i++){
+      const {cell,tick}=cells[(i+cells.length)%cells.length];
+      cell.visible=i>=0;
+      if(cell.visible){
+        cell.position.set(assemblyX,0,assemblyZ(i));
+        tick(time+i*1.37);
+      }
+    }
+  };
+}
+
 export function buildRoad(renderer,kit,builders,stops){
-  const {buildWorks,buildTraffic,buildBody,buildAisle}=builders;
+  const {buildWorks,buildTraffic,buildBody,buildAisle,buildAssembly}=builders;
   const hall=new THREE.Scene();
   hall.background=new THREE.Color(0x40516a);
   hall.fog=new THREE.FogExp2(0x40516a,.009);
@@ -160,7 +192,9 @@ export function buildRoad(renderer,kit,builders,stops){
   sun.position.set(-4,9,7);hall.add(sun);
   buildWorks(hall,kit,apron);
   const vehicles=new THREE.Group();hall.add(vehicles);
-  const traffic=buildTraffic(vehicles,kit,buildBody(kit),apron);
+  const body=buildBody(kit);
+  const traffic=buildTraffic(vehicles,kit,body,apron);
+  const assemble=assemblyLine(hall,kit,buildAssembly,body);
   const reflect=buildAisle(renderer,hall,kit,vehicles,apron);
   const bays=fitOut(hall,kit,stops);
   function place(i,station){
@@ -180,6 +214,7 @@ export function buildRoad(renderer,kit,builders,stops){
     const progress=dolly.position;
     const z=frameRoad(camera,dolly,w,h,portrait);
     traffic.tick(time,z);
+    assemble(progress,time);
     const key=Math.round(progress);
     hall.userData.shadowZ=bayZ(key);
     if(!moving||Math.abs(lastMirror-progress)>.29){
