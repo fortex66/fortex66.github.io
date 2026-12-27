@@ -5,31 +5,28 @@ const eras = [
   {id:'automation', title:'Industrial Automation Company', period:'2020–2023 / CONTRACT 2024', projects:['water','embedded','viewer']},
   {id:'undergraduate', title:'University Years', period:'2018.03 — 2025.02', projects:['battery','journey','smartfarm']}
 ];
-const stops = eras.flatMap(era=>era.projects.map(id=>({...projects.find(p=>p.id===id),era:era.id,eraTitle:era.title,period:era.period}))).map((p,index)=>({...p,index}));
+const stops = eras.flatMap((era,zone)=>era.projects.map(id=>({...projects.find(p=>p.id===id),zone,era:era.id,eraTitle:era.title,period:era.period}))).map((p,index)=>({...p,index}));
 window.factoryStops = stops;
 const portfolio=document.querySelector('#portfolio');
 const dialog=document.querySelector('#project-dialog');
 const content=document.querySelector('#dialog-content');
 const card=document.querySelector('#station-card');
-const slider=document.querySelector('#road-progress');
-const previous=document.querySelector('#road-prev');
-const nextProject=document.querySelector('#road-next');
-const ticks=document.querySelector('#ticks');
-const markerContainer=document.querySelector('#overview-markers');
-const escapeHTML=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let mode='road',progress=0,active=0,ready=false,returnFocus=null,inspecting=false;
 const stage=document.querySelector('#scene-viewport');
-const summary=document.querySelector('#station-summary');
+const cellMap=document.querySelector('#cell-map');
+const cellPanel=document.querySelector('#cell-panel');
+const cellProjects=document.querySelector('#cell-projects');
+const back=document.querySelector('#factory-back');
+const motion=document.querySelector('#motion-toggle');
+const projectBack=document.querySelector('#project-back');
+const projectNext=document.querySelector('#project-next');
 const explore=document.querySelector('#station-open');
-const detailActions=document.querySelector('#detail-actions');
-const back=document.querySelector('#road-back');
-const nextDetail=document.querySelector('#project-next');
-const hint=document.querySelector('#interaction-hint');
 const zoneNav=document.querySelector('#zone-nav');
-const zoneButtons=[...zoneNav.querySelectorAll('button')];
-const zoneStarts=eras.map(era=>stops.findIndex(stop=>stop.era===era.id));
-zoneButtons.forEach((button,i)=>button.addEventListener('click',()=>visit(zoneStarts[i])));
 const number=i=>String(i+1).padStart(2,'0');
+const escapeHTML=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+let mode='factory',active=0,zone=0,ready=false,returnFocus=null;
+const letter=i=>'ABC'[i];
+const projectsOf=i=>stops.filter(p=>p.era===eras[i].id);
 const captions=[
   'AI-assisted PLC engineering.',
   'Natural language for LabVIEW tools.',
@@ -43,9 +40,6 @@ const captions=[
   'A shared space for planning trips.',
   'An online market for farm produce.'
 ];
-// The renderer supplies exact arc-length positions after constructing the road.
-let positions=stops.map((_,i)=>i/(stops.length-1));
-window.factoryState={mode,progress};
 function openProject(id){
   const p=stops.find(p=>p.id===id);if(!p)return;
   returnFocus=document.activeElement;
@@ -57,164 +51,172 @@ function openProject(id){
 dialog.querySelector('.dialog-close').addEventListener('click',()=>dialog.close());
 dialog.addEventListener('click',e=>{if(e.target===dialog){const r=dialog.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dialog.close();}});
 dialog.addEventListener('close',()=>{returnFocus?.focus({preventScroll:true});window.dispatchEvent(new Event('factory-resume'));});
-document.querySelector('#project-list').innerHTML=eras.map(era=>`<section class="career-projects" aria-label="${escapeHTML(era.title)}"><header class="era-heading"><h3>${escapeHTML(era.title)}</h3><span>${escapeHTML(era.period)}</span></header>${stops.filter(p=>p.era===era.id).map(p=>`<article class="project-row"><button class="project-name" data-project="${p.id}"><span class="list-number">${String(p.index+1).padStart(2,'0')}</span><h3>${escapeHTML(p.title)}</h3><span class="list-category">${escapeHTML(p.projectPeriod||p.category)}</span></button><button class="locate-project" data-stop="${p.index}" aria-label="Visit ${escapeHTML(p.title)} on the road"><span>On the road</span> →</button></article>`).join('')}</section>`).join('');
-markerContainer.innerHTML=stops.map(p=>`<button class="map-marker" data-stop="${p.index}" aria-label="Visit ${escapeHTML(p.title)}"><span>${String(p.index+1).padStart(2,'0')}</span><strong>${escapeHTML(p.title)}</strong></button>`).join('');
-document.querySelectorAll('[data-project]').forEach(b=>b.addEventListener('click',()=>openProject(b.dataset.project)));
-function refreshView(){
-  const road=mode==='road', overview=mode==='overview';
-  const staticView=stage.classList.contains('scene-unavailable');
-  card.hidden=!road;
-  markerContainer.hidden=!overview||!ready;
-  detailActions.hidden=!inspecting;
-  zoneNav.hidden=!road||inspecting||staticView;
-  portfolio.dataset.inspect=String(inspecting);
-  summary.hidden=!inspecting;
-  explore.firstChild.nodeValue=inspecting?'Project notes ':'Explore project ';
-  document.querySelector('.road-scrubber').hidden=!road||inspecting||staticView;
-  document.querySelector('#motion-toggle').hidden=!ready||(!road&&!overview);
-  hint.hidden=inspecting||(!road&&!overview)||staticView;
-  hint.textContent=overview?'Select a station':matchMedia('(pointer:coarse)').matches?'Swipe to explore ↑':'Scroll to explore ↓';
-  window.factoryState.inspecting=inspecting;
+document.querySelector('#project-list').innerHTML=eras.map(era=>`<section class="career-projects" aria-label="${escapeHTML(era.title)}"><header class="era-heading"><h3>${escapeHTML(era.title)}</h3><span>${escapeHTML(era.period)}</span></header>${stops.filter(p=>p.era===era.id).map(p=>`<article class="project-row"><button class="project-name" data-project="${p.id}"><span class="list-number">${String(p.index+1).padStart(2,'0')}</span><h3>${escapeHTML(p.title)}</h3><span class="list-category">${escapeHTML(p.projectPeriod||p.category)}</span></button><button class="locate-project" data-stop="${p.index}" aria-label="Inspect ${escapeHTML(p.title)}"><span>Inspect</span> →</button></article>`).join('')}</section>`).join('');
+const text=(id,s)=>{document.getElementById(id).textContent=s;};
+const zoneButtons=[...document.querySelectorAll('button[data-zone]')];
+const state=window.factoryState={mode,zone,active};
+const viewport=window.matchMedia('(max-aspect-ratio: 1/1), (max-width: 650px) and (min-height: 501px)');
+function frame(){
+  const w=stage.clientWidth,h=stage.clientHeight;
+  const portrait=viewport.matches;
+  const unit=portrait?Math.min(w/22.65,(h-138)/25):Math.min(w/30,(h-94)/17.7);
+  const mid=portrait?h*.5+29:h*.5+8;
+  Object.assign(state,{portrait,unit:Math.max(1,unit),mid});
+  portfolio.style.setProperty('--u',state.unit+'px');
+  portfolio.style.setProperty('--mid',mid+'px');
+  portfolio.classList.toggle('portrait',portrait);
 }
-function setMode(next,updateHash=true){
-  if(!['road','overview','list','about'].includes(next))return;
-  if(next==='overview'&&stage.classList.contains('scene-unavailable'))next='list';
-  inspecting=false;
-  mode=next;portfolio.dataset.mode=mode;window.factoryState.mode=mode;
-  document.querySelectorAll('.mode-nav [data-mode]').forEach(b=>{if(b.dataset.mode===mode)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});
+frame();
+window.addEventListener('resize',frame);
+
+function route(){
+  if(mode==='project')return 'project/'+stops[active].id;
+  if(mode==='cell')return 'cell/'+eras[zone].id;
+  return mode;
+}
+function show(next,index=0,push=true){
+  if(next==='cell')zone=index;
+  if(next==='project'){
+    active=index;
+    zone=stops[active].zone;
+  }
+  mode=next;
+  Object.assign(state,{mode,zone,active});
+  const factory=mode==='factory',cell=mode==='cell',detail=mode==='project';
+  const content=mode==='about'||mode==='list';
+  portfolio.dataset.mode=mode;
+  portfolio.dataset.zone=zone;
+  for(const b of document.querySelectorAll('.mode-nav button')){
+    if(b.dataset.mode===(content?mode:'factory'))b.setAttribute('aria-current','page');
+    else b.removeAttribute('aria-current');
+  }
+  for(const b of zoneNav.querySelectorAll('button')){
+    if(+b.dataset.zone===zone)b.setAttribute('aria-current','location');
+    else b.removeAttribute('aria-current');
+  }
+  cellMap.hidden=!factory;
+  cellPanel.hidden=!cell;
+  back.hidden=!cell&&!detail;
+  zoneNav.hidden=!cell;
+  motion.hidden=!ready||content;
+  card.hidden=!detail;
+  document.querySelector('#map-hint').hidden=!factory;
+  document.querySelector('#detail-actions').hidden=!detail;
   document.querySelector('#list-panel').hidden=mode!=='list';
   document.querySelector('#about-panel').hidden=mode!=='about';
-  refreshView();
-  document.body.classList.toggle('content-mode',mode==='list'||mode==='about');
-  if(updateHash)history.replaceState(null,'','#'+mode);
-  window.dispatchEvent(new CustomEvent('factory-mode',{detail:mode}));
-}
-function inspect(index){
-  if(!ready || (inspecting && index===active)){openProject(stops[index].id);return;}
-  inspecting=true;
-  setProgress(positions[index]);
-  refreshView();
-  window.dispatchEvent(new CustomEvent('factory-inspect',{detail:true}));
-  document.querySelector('#road-status').textContent=stops[index].title+'. Simulated signals. Select project notes for details.';
-}
-function leaveDetail(){
-  inspecting=false;refreshView();
-  window.dispatchEvent(new CustomEvent('factory-inspect',{detail:false}));
-  explore.focus({preventScroll:true});
-}
-back.addEventListener('click',leaveDetail);
-nextDetail.addEventListener('click',()=>inspect((active+1)%stops.length));
-function setProgress(value){
-  progress=Math.max(0,Math.min(1,value));window.factoryState.progress=progress;
-  slider.value=Math.round(progress*1000);
-  const next=positions.reduce((best,p,i)=>Math.abs(p-progress)<Math.abs(positions[best]-progress)?i:best,0);
-  active=next;
-  const p=stops[active];
-  if(card.dataset.project!==p.id){
+  document.body.classList.toggle('content-mode',content);
+  if(!detail)document.querySelector('#signals').hidden=true;
+  const era='Cell '+letter(zone);
+  if(cell){
+    text('cell-period',era+'  /  '+eras[zone].period);
+    text('cell-title',eras[zone].title);
+    cellProjects.innerHTML=projectsOf(zone).map(p=>`<button class="cell-project" data-stop="${p.index}"><small>${number(p.index)}</small><span>${escapeHTML(p.title)}</span><i aria-hidden="true"></i></button>`).join('');
+    cellPanel.scrollTop=0;
+  }
+  if(detail){
+    const p=stops[active];
     card.dataset.project=p.id;
-    portfolio.dataset.zone=p.era;
-    zoneButtons.forEach((button,i)=>{
-      if(eras[i].id===p.era)button.setAttribute('aria-current','location');
-      else button.removeAttribute('aria-current');
-    });
+    text('station-category',era+'  /  '+number(active)+'  /  '+p.eraTitle);
+    text('station-title',p.title);
+    text('station-summary',captions[active]);
+    projectBack.textContent='← Cell '+letter(zone);
+    projectNext.textContent=projectsOf(zone).at(-1).index===active?'First project →':'Next project →';
   }
-  previous.disabled=active===0;
-  nextProject.disabled=active===stops.length-1;
-  slider.parentElement.style.setProperty('--progress',progress*100+'%');
-  document.querySelector('#station-category').textContent='Cell '+String.fromCharCode(65+eras.findIndex(era=>era.id===p.era))+' / '+p.eraTitle;
-  summary.textContent=captions[active];
-  nextDetail.textContent=active===stops.length-1?'First project →':'Next project →';
-  document.querySelector('#station-title').textContent=p.title;
-  document.querySelector('#road-position').textContent=`${String(active+1).padStart(2,'0')} / ${stops.length}`;
-  slider.setAttribute('aria-valuetext',`${Math.round(progress*100)}%, near ${p.title}`);
-  window.dispatchEvent(new CustomEvent('factory-progress',{detail:progress}));
+  text('status',detail?stops[active].title:cell?eras[zone].title:mode);
+  if(push&&location.hash!=='#'+route())location.hash=route();
+  window.dispatchEvent(new CustomEvent('factory-mode',{detail:state}));
 }
-function visit(index){
-  if(stage.classList.contains('scene-unavailable')){openProject(stops[index].id);return;}
-  setProgress(positions[index]);
-  window.dispatchEvent(new CustomEvent('factory-jump',{detail:positions[index]}));
-  setMode('road');
-  document.querySelector('#station-open').focus({preventScroll:true});
-  document.querySelector('#road-status').textContent=`Station ${index+1}: ${stops[index].title}`;
+function followHash(){
+  const [page,id]=location.hash.slice(1).split('/');
+  const project=stops.findIndex(p=>p.id===id);
+  const area=eras.findIndex(e=>e.id===id);
+  if(page==='project'&&project>=0){
+    if(stage.classList.contains('scene-unavailable'))showNotesOnly(project);
+    else show('project',project,false);
+  }
+  else if(page==='cell'&&area>=0)show('cell',area,false);
+  else if(['projects','list'].includes(page))show('list',0,false);
+  else if(['about','identity','experience','contact'].includes(page))show('about',0,false);
+  else show('factory',0,false);
 }
-document.querySelectorAll('button[data-mode]').forEach(b=>b.addEventListener('click',()=>setMode(b.dataset.mode)));
-document.querySelectorAll('[data-stop]').forEach(b=>b.addEventListener('click',()=>visit(+b.dataset.stop)));
-explore.addEventListener('click',()=>inspect(active));
-document.querySelector('.skip-link').addEventListener('click',e=>{e.preventDefault();setMode('list');document.querySelector('#project-list').focus();});
-// Step between actual stations, including the longer bends between career chapters.
+const focus=el=>el?.focus({preventScroll:true});
+function chooseCell(i){
+  show('cell',i);
+  focus(cellPanel.querySelector('.cell-project'));
+}
+// A direct project link should also open its notes if WebGL failed on an earlier view.
+function showNotesOnly(i){
+  show('cell',stops[i].zone,false);
+  history.replaceState(null,'','#'+route());
+  focus(cellPanel.querySelector('[data-stop="'+i+'"]'));
+  openProject(stops[i].id);
+}
+function visit(i){
+  if(!stops[i])return;
+  if(stage.classList.contains('scene-unavailable')){openProject(stops[i].id);return;}
+  show('project',i);
+  focus(explore);
+}
 function step(direction){
-  const index=active+direction;
-  if(!stops[index])return;
-  setProgress(positions[index]);
-  document.querySelector('#road-status').textContent=stops[index].title;
-  if(previous.disabled)nextProject.focus({preventScroll:true});
-  if(nextProject.disabled)previous.focus({preventScroll:true});
+  const list=projectsOf(zone);
+  const pos=list.findIndex(p=>p.index===active);
+  visit(list[(pos+direction+list.length)%list.length].index);
 }
-previous.addEventListener('click',()=>step(-1));
-nextProject.addEventListener('click',()=>step(1));
-slider.addEventListener('input',()=>setProgress(+slider.value/1000));
-window.addEventListener('wheel',e=>{
-  if(!ready||inspecting||mode!=='road'||dialog.open||e.ctrlKey)return;
-  e.preventDefault();
-  // Continuous travel: no threshold, snap, chapter lock, or automatic cruise.
-  const unit=e.deltaMode===1?16:e.deltaMode===2?innerHeight:1;
-  setProgress(progress+e.deltaY*unit/8750);
-},{passive:false});
+function leaveProject(){
+  show('cell',zone);
+  focus(cellPanel.querySelector('[data-stop="'+active+'"]'));
+}
+function leaveCell(){
+  show('factory');
+  focus(cellMap.querySelector('[data-zone="'+zone+'"]'));
+}
+for(const b of zoneButtons)b.addEventListener('click',()=>chooseCell(+b.dataset.zone));
+for(const b of document.querySelectorAll('button[data-mode]'))b.addEventListener('click',()=>show(b.dataset.mode));
+document.querySelector('#project-list').addEventListener('click',e=>{
+  const button=e.target.closest('button');
+  if(!button)return;
+  if(button.dataset.project)openProject(button.dataset.project);
+  else visit(+button.dataset.stop);
+});
+cellPanel.addEventListener('click',e=>{
+  const b=e.target.closest('.cell-project');
+  if(b)visit(+b.dataset.stop);
+});
+back.addEventListener('click',leaveCell);
+projectBack.addEventListener('click',leaveProject);
+projectNext.addEventListener('click',()=>step(1));
+explore.addEventListener('click',()=>openProject(stops[active].id));
+document.querySelector('.skip-link').addEventListener('click',e=>{
+  e.preventDefault();show('list');focus(document.querySelector('#project-list'));
+});
 window.addEventListener('keydown',e=>{
-  if(dialog.open||e.ctrlKey||e.metaKey||e.altKey||e.target===slider)return;
-  if(inspecting){
-    if(e.key==='Escape')leaveDetail();
-    if(['ArrowRight','ArrowLeft'].includes(e.key))inspect((active+(e.key==='ArrowRight'?1:-1)+stops.length)%stops.length);
-    return;
+  if(dialog.open||e.ctrlKey||e.altKey||e.metaKey)return;
+  if(e.key==='Escape'){
+    if(mode==='project')leaveProject();
+    else if(mode!=='factory')leaveCell();
   }
-  if(e.key==='Escape'&&mode!=='road'){setMode('road');document.querySelector('.mode-nav [data-mode="road"]').focus();return;}
-  if(mode!=='road'||!ready)return;
-  if(e.key==='PageDown'||e.key==='PageUp'){e.preventDefault();step(e.key==='PageDown'?1:-1);return;}
-  const delta={ArrowDown:.012,ArrowRight:.012,ArrowUp:-.012,ArrowLeft:-.012}[e.key];
-  if(delta!==undefined||['Home','End'].includes(e.key)){e.preventDefault();setProgress(e.key==='Home'?0:e.key==='End'?1:progress+delta);}
-  if(e.key==='Enter'&&e.target===document.body)inspect(active);
+  if(mode==='project'&&['ArrowRight','ArrowLeft'].includes(e.key)){
+    e.preventDefault();step(e.key==='ArrowRight'?1:-1);
+  }
 });
-let drag=null;
-stage.addEventListener('pointerdown',e=>{if(!ready||inspecting||e.button!==0||!['road','overview'].includes(mode))return;drag={x:e.clientX,y:e.clientY,lastX:e.clientX,lastY:e.clientY,moved:0};stage.setPointerCapture(e.pointerId);stage.classList.add('dragging');});
-stage.addEventListener('pointermove',e=>{
-  if(!drag||mode!=='road')return;
-  const dx=drag.lastX-e.clientX,dy=drag.lastY-e.clientY;
-  drag.moved+=Math.abs(dx)+Math.abs(dy);drag.lastX=e.clientX;drag.lastY=e.clientY;
-  if(drag.moved>5)setProgress(progress+(Math.abs(dy)>=Math.abs(dx)?dy:dx)/Math.max(3350,innerHeight*5.4));
-});
-stage.addEventListener('pointerup',e=>{
-  if(!drag)return;
-  const distance=Math.hypot(e.clientX-drag.x,e.clientY-drag.y);
-  if(distance<7&&drag.moved<10)window.dispatchEvent(new CustomEvent('factory-pick',{detail:{x:e.clientX,y:e.clientY}}));
-  drag=null;stage.classList.remove('dragging');if(stage.hasPointerCapture(e.pointerId))stage.releasePointerCapture(e.pointerId);
-});
-stage.addEventListener('pointercancel',()=>{drag=null;stage.classList.remove('dragging');});
-window.addEventListener('factory-ready',e=>{ready=true;
-  positions=e.detail.positions;
-  ticks.replaceChildren(...positions.map(value=>{
-    const tick=document.createElement('i');
-    tick.style.left=value*100+'%';
-    return tick;
-  }));
-  setProgress(positions[active]);refreshView();});
+window.addEventListener('factory-ready',()=>{ready=true;motion.hidden=!['factory','cell','project'].includes(mode);});
 window.addEventListener('factory-visit',e=>visit(e.detail));
-window.addEventListener('factory-open',e=>{explore.focus({preventScroll:true});inspect(stops.findIndex(p=>p.id===e.detail));});
+window.addEventListener('factory-select',e=>chooseCell(e.detail));
 window.addEventListener('factory-unavailable',()=>{
-  ready=false;stage.classList.remove('webgl-ready');stage.classList.add('scene-unavailable');
-  document.querySelector('.scene-fallback').hidden=false;
-  document.querySelector('#signals').hidden=true;
-  setProgress(0);
-  document.querySelectorAll('.locate-project').forEach(button=>button.hidden=true);
-  markerContainer.hidden=true;document.querySelector('#motion-toggle').hidden=true;
-  if(mode==='overview')setMode('list');else setMode(mode,false);
+  ready=false;motion.hidden=true;
+  stage.classList.remove('webgl-ready');stage.classList.add('scene-unavailable');
+  if(mode==='project')showNotesOnly(active);
 });
-function followHash(){const id=location.hash.slice(1);setMode(['projects','list'].includes(id)?'list':['identity','experience','contact','about'].includes(id)?'about':id==='overview'?'overview':'road',false);}
-window.addEventListener('hashchange',followHash);followHash();setProgress(0);
-
+window.addEventListener('hashchange',()=>{
+  if(location.hash==='#'+route())return;
+  if(dialog.open)dialog.close();
+  followHash();
+});
+followHash();
 // Start with the static view, so the index, notes and navigation are usable
 // even on a slow connection. Direct visits to LIST or ABOUT don't load Three.
 async function loadScene(){
-  if(!['road','overview'].includes(mode))return;
+  if(!['factory','cell','project'].includes(mode))return;
   window.removeEventListener('factory-mode',loadScene);
   const poster=document.querySelector('#first-frame');
   await Promise.race([poster.decode().catch(()=>{}),new Promise(done=>setTimeout(done,300))]);

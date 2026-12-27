@@ -90,7 +90,7 @@ export function createReadouts() {
     if(!signals||opacity<.02){root.hidden=true;return;}
     root.hidden=false;
     root.style.opacity=opacity;
-    const w=innerWidth, h=innerHeight, compact=w<=650, short=h<501;
+    const w=innerWidth, h=innerHeight, short=h<501, compact=w<=650&&!short;
     const margin=compact?12:w*.032;
     for(const [i,{label,anchor,sample}] of signals.entries()){
       const {node,name,value}=tags[i];
@@ -106,22 +106,22 @@ export function createReadouts() {
       tag.y=(1-point.y)*h*.5;
     }
     const captionTop=card.getBoundingClientRect().top;
-    const minY=compact?(h<=660?82:120):short?48:Math.max(80,h*.12);
+    const minY=compact?(h<=660?110:150):short?62:Math.max(108,h*.12);
     const bottom=Math.max(minY+tags[0].node.offsetHeight*2+8,captionTop-10);
     let previousY=0;
     for(const [i,{node,pin,line,x,y}] of tags.entries()){
       const width=node.offsetWidth, height=node.offsetHeight;
       const right=i===2;
-      const dx=compact?20:Math.min(w*.075,145);
-      const left=MathUtils.clamp(x-width-dx*(right?.68:i===0?.95:1.13),margin,w-margin-width);
+      const dx=compact?30:Math.min(w*.11,175);
+      const left=MathUtils.clamp(right?x+dx:x-width-dx,margin,w-margin-width);
       const targetTop=y-height*.55-h*(right?.13:i===0?.112:.042);
       const lo=i===1?previousY+8:minY;
       const reserved=i===0?tags[1].node.offsetHeight+8:0;
       const top=MathUtils.clamp(targetTop,lo,Math.max(lo,bottom-height-reserved));
       previousY=top+height;
       node.style.transform='translate('+Math.round(left)+'px,'+Math.round(top)+'px)';
-      const sx=MathUtils.clamp(x,left+width*.18,left+width);
-      const sy=sx===left+width?top+height*.58:top+height;
+      const sx=MathUtils.clamp(x,left,left+width);
+      const sy=sx===left+width||sx===left?top+height*.58:top+height;
       const knee=sx+(x-sx)*.45;
       line.setAttribute('d','M'+sx+' '+sy+' H'+knee+' L'+x+' '+y);
       pin.setAttribute('cx',x);

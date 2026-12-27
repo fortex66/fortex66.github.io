@@ -1,8 +1,10 @@
 import * as THREE from './vendor/three.module.min.js';
 
 import {buildServices} from './twin/services.js';
-import {transferBay} from './twin/transfer.js';
-import {buildHall, dressCell} from './twin/hall.js';
+import {buildDeck,buildStudio,automationFixtures} from './twin/campus.js';
+import {buildLab} from './twin/lab.js';
+import {buildWaterworks} from './twin/waterworks.js';
+import {dressCell} from './twin/hall.js';
 import {optics} from './twin/optics.js';
 import {studioPaint} from './twin/lighting.js';
 import {buildArm} from './twin/arm.js';
@@ -22,7 +24,7 @@ try {
 function fail(error){console.warn('Factory view unavailable',error);window.dispatchEvent(new Event('factory-unavailable'));}
 
 function createFactory(){
-  const scene=new THREE.Scene();scene.fog=new THREE.FogExp2(0x1a2d3d,.04);
+  const scene=new THREE.Scene();
   const camera=new THREE.PerspectiveCamera(38,1,.1,500);
   renderer.outputColorSpace=THREE.SRGBColorSpace;
   renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.03;
@@ -38,10 +40,10 @@ function createFactory(){
   const glow=new THREE.MeshStandardMaterial({color:0xa4d5ef,emissive:0x669fbd,emissiveIntensity:.8,roughness:.4});
   const geometryCache=new Map();
   const renderTags=createReadouts(),readouts=[];
-  let arm,signals,focus=0,inspecting=false;
-  const animations=[],stations=[],pickables=[];
-  let mode=window.factoryState?.mode||'road',desired=window.factoryState?.progress||0,current=desired;
-  let overviewMix=mode==='overview'?1:0,paused=reduced.matches,raf=0,last=0,time=0,disposed=false,portrait=false;
+  let arm,signals;
+  const animations=[],stations=[],stops=window.factoryStops;
+  const state=window.factoryState;
+  let paused=reduced.matches,raf=0,last=0,time=0,disposed=false;
   const pointer=new THREE.Vector2(),pointerTarget=new THREE.Vector2();
   function geom(key,build){if(!geometryCache.has(key))geometryCache.set(key,build());return geometryCache.get(key);}
   function mesh(parent,geometry,material,x=0,y=0,z=0){const m=new THREE.Mesh(geometry,material);m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;parent.add(m);return m;}
@@ -65,114 +67,32 @@ function createFactory(){
   function bolts(parent,w,h,z){for(const x of [-w/2,w/2])for(const y of [-h/2,h/2]){const b=cylinder(parent,.035,.025,steel,x,y,z);b.rotation.x=Math.PI/2;}}
 
   const kit={mesh,geom,box,cylinder,rounded,ring,sphere,tube,standard,texture,white,steel,black,aluminum,graphite,rubber,cobalt,amber,glow};
-  // Straight exhibition lanes joined by tangent-continuous, gentle bends.
-  // All stations remain on straight sections; only career transitions turn.
-  const stops=window.factoryStops,stationSpecs=[],zones=[];
-  const laneOffsets=[-1.5,1,-1.5];
-  let distance=0;
-  stops.forEach((stop,i)=>{
-    if(i)distance+=stop.era!==stops[i-1].era?12.8:6.6;
-    let zone=zones.at(-1);
-    if(!zone||zone.id!==stop.era){zone={id:stop.era,title:stop.eraTitle,period:stop.period,start:distance,end:distance,z:laneOffsets[zones.length],specs:[]};zones.push(zone);}
-    zone.end=distance;
-    const spec={point:new THREE.Vector3(distance,1,zone.z),normal:new THREE.Vector3(0,0,1)};
-    stationSpecs.push(spec);zone.specs.push(spec);
-  });
-  const midpoint=distance/2,routeWidth=distance+6;
-  stationSpecs.forEach(spec=>spec.point.x-=midpoint);
-  const curve=new THREE.CurvePath();
-  zones.forEach((zone,i)=>{
-    const start=new THREE.Vector3(zone.start-midpoint-3,1,zone.z);
-    const end=new THREE.Vector3(zone.end-midpoint+3,1,zone.z);
-    if(i){
-      const previous=zones[i-1],from=new THREE.Vector3(previous.end-midpoint+3,1,previous.z);
-      const handle=(start.x-from.x)/3;
-      const bend=new THREE.CubicBezierCurve3(from,from.clone().add(new THREE.Vector3(handle,0,0)),start.clone().sub(new THREE.Vector3(handle,0,0)),start);
-      bend.arcLengthDivisions=300;curve.add(bend);
-    }
-    const offset=curve.curves.length?curve.getLength():0;
-    zone.specs.forEach(spec=>spec.distance=offset+spec.point.x-start.x);
-    curve.add(new THREE.LineCurve3(start,end));
-  });
-  const routeLength=curve.getLength();
-  stationSpecs.forEach(spec=>spec.u=spec.distance/routeLength);
-  const begin=stationSpecs[0].u,end=stationSpecs.at(-1).u;
-  const positions=stationSpecs.map(s=>(s.u-begin)/(end-begin));
-  // CurvePath.getPoint is already arc-length based across its component curves.
-  function pose(t){const point=curve.getPoint(t),tangent=curve.getTangent(t);return{point,tangent,normal:new THREE.Vector3(-tangent.z,0,tangent.x).normalize()};}
-  const hall=buildHall(scene,kit,zones,midpoint,batchStatic);
 
-  zones.slice(1).forEach((zone,index)=>{
-    const midpoint=(zones[index].specs.at(-1).u+zone.specs[0].u)/2;
-    const {point,tangent}=pose(midpoint);
-    const bay=new THREE.Group();
-    bay.position.set(point.x,0,point.z);
-    bay.rotation.y=Math.PI-Math.atan2(tangent.z,tangent.x);
-    scene.add(bay);
-    transferBay(bay,kit,index);
-    batchStatic(bay);
+  buildStudio(scene,kit);
+  const pods=Array.from({length:3},(_,i)=>{
+    const root=new THREE.Group(),feature=new THREE.Group();
+    root.name='Cell '+'ABC'[i];
+    scene.add(root);root.add(feature);
+    buildDeck(root,kit,i,batchStatic);
+    const fixed=new THREE.Group();
+    feature.add(fixed);
+    const update=[automationFixtures,buildWaterworks,buildLab][i](fixed,kit,feature);
+    batchStatic(fixed);
+    if(update)animations.push(t=>{if(root.visible&&feature.visible)update(t);});
+    return {root,feature};
   });
-  // Instanced slats and support legs keep the entire route inexpensive to draw.
-  const length=curve.getLength(),count=Math.ceil(length/.24),dummy=new THREE.Object3D();
-  const slats=new THREE.InstancedMesh(new THREE.BoxGeometry(1.72,.08,.228),steel,count);slats.receiveShadow=true;scene.add(slats);
-  for(let i=0;i<count;i++){const {point,tangent}=pose(i/(count-1));dummy.position.copy(point);dummy.rotation.set(0,Math.atan2(tangent.x,tangent.z),0);dummy.updateMatrix();slats.setMatrixAt(i,dummy.matrix);slats.setColorAt(i,new THREE.Color(i%12===0?0x3f535f:0x8494a4));}
-  const legsCount=Math.floor(length/1.8),legs=new THREE.InstancedMesh(new THREE.BoxGeometry(.1,1,.1),graphite,legsCount*2);scene.add(legs);
-  for(let i=0;i<legsCount;i++){const {point,tangent,normal}=pose(i/(legsCount-1));for(let j=0;j<2;j++){dummy.position.copy(point).addScaledVector(normal,j?-.8:.8);dummy.position.y=point.y/2-.05;dummy.scale.set(1,point.y-.12,1);dummy.rotation.set(0,Math.atan2(tangent.x,tangent.z),0);dummy.updateMatrix();legs.setMatrixAt(i*2+j,dummy.matrix);}}
-  for(const side of [-1,1]){
-    const railPoints=[];for(let i=0;i<=800;i++){const {point,normal}=pose(i/800);railPoints.push(point.clone().addScaledVector(normal,side*.96).add(new THREE.Vector3(0,.14,0)));}
-    const railCurve=new THREE.CatmullRomCurve3(railPoints);mesh(scene,new THREE.TubeGeometry(railCurve,1000,.045,8,false),steel);
-    const lower=railPoints.map(p=>p.clone().add(new THREE.Vector3(0,-.33,0)));mesh(scene,new THREE.TubeGeometry(new THREE.CatmullRomCurve3(lower),800,.065,6,false),graphite);
-  }
-  // A small carrier follows the visitor's actual scroll position, never auto-drives.
-  const carrier=new THREE.Group();carrier.name='road-carrier';scene.add(carrier);
-  rounded(carrier,.8,.12,.72,graphite,0,.13,0);
-  rounded(carrier,.68,.025,.6,cobalt,0,.205,0);
-  // An original duck-like inspection companion rides along with the visitor.
-  const companion=new THREE.Group();companion.name='road-companion';companion.rotation.y=Math.PI*.72;carrier.add(companion);
-  companion.scale.setScalar(.88);companion.position.y=.028;
-  const beakMaterial=standard(0xe6a34b,.25,.4);
-  for(const x of [-.14,.14])rounded(companion,.2,.09,.29,beakMaterial,x,.26,.07,.04);
-  const body=new THREE.Group();body.position.y=.52;companion.add(body);
-  sphere(body,.28,white).scale.set(1,.94,.86);
-  rounded(body,.21,.16,.045,cobalt,0,.015,.225,.035);
-  rounded(body,.09,.026,.02,glow,0,.03,.254,.009);
-  const wings=[];
-  for(const side of [-1,1]){
-    const wing=new THREE.Group();wing.position.set(side*.27,.06,0);body.add(wing);wings.push(wing);
-    sphere(wing,.065,graphite);
-    sphere(wing,.13,white,side*.015,-.105,0).scale.set(.55,1.2,.8);
-  }
-  const head=new THREE.Group();head.name='companion-head';head.position.y=.33;body.add(head);
-  sphere(head,.32,white).scale.set(1,.83,.85);
-  rounded(head,.47,.22,.105,black,0,.025,.23,.07);
-  const eyes=[];
-  for(const x of [-.105,.105]){
-    const eye=rounded(head,.065,.105,.018,glow,x,.035,.293,.02);eyes.push(eye);
-  }
-  sphere(head,.12,beakMaterial,0,-.105,.3).scale.set(1,.4,1.05);
-  cylinder(head,.024,.11,steel,0,.29,-.04);
-  sphere(head,.044,glow,0,.36,-.04);
-  animations.push(t=>{
-    body.position.y=.52+Math.sin(t*1.8)*.012;
-    head.rotation.y=Math.sin(t*.65)*.13;head.rotation.z=Math.sin(t*.9)*.045;
-    const blink=Math.max(.08,Math.min(1,Math.abs((t%5.2)-4.8)/.1));
-    eyes.forEach(eye=>eye.scale.y=blink);
-    wings.forEach((wing,i)=>wing.rotation.z=(i?1:-1)*(.12+Math.sin(t*1.8)*.06));
-  });
-
-  function platform(spec,index){
+  function platform(stop,index){
     const group=new THREE.Group();
-    group.name='station-'+stops[index].id;
+    group.name='station-'+stop.id;
     group.userData.stopIndex=index;
-    group.position.copy(spec.point).addScaledVector(spec.normal,3.05);
     group.position.y=.005;
-    group.rotation.y=Math.PI;
-    scene.add(group);
+    group.visible=false;
+    pods[stop.zone].root.add(group);
     if(index){
       rounded(group,4.56,.14,3.4,graphite,0,.086,0,.07);
       rounded(group,4.45,.03,3.3,standard(0x6a8192,.46,.43),0,.163,0,.03);
     }
-    stations.push(group);pickables.push({group,index,id:stops[index].id});return group;
+    stations.push(group);
   }
   function column(parent,x,y,z,height=2.6){box(parent,.1,height,.1,aluminum,x,y+height/2,z);box(parent,.3,.035,.3,steel,x,y,z);}
   function cabinet(parent,x,z,width=1.5){
@@ -287,13 +207,13 @@ function createFactory(){
     batchStatic(monitor);
     for(let i=0;i<3;i++){
       const signal=sphere(monitor,.026,glow,0,1.98+2.16*(.5-742/900),-.442);
-      animations.push(t=>signal.position.x=-1.65+((t*.18+i/3)%1)*3.3);
+      animateStation(parent,t=>signal.position.x=-1.65+((t*.18+i/3)%1)*3.3);
     }
     tube(monitor,[[-1.35,.45,-.75],[-1.35,.31,-.1],[1.2,.31,-.1],[1.2,.52,.43]],.028,black);
   }
-  // Update only nearby stations in Road mode. Texture redraws are capped at 10 Hz.
+  // Project monitors and actuators only run in the visible inspection.
   function animateStation(station,update){
-    animations.push(t=>{if(mode!=='overview'&&Math.abs(current-positions[station.userData.stopIndex])<.065)update(t);});
+    animations.push(t=>{if(station.visible)update(t);});
   }
   function statusMaterial(color){return new THREE.MeshStandardMaterial({color,emissive:color,emissiveIntensity:.7,roughness:.35});}
   const aqua=statusMaterial(0x59cbdc),green=statusMaterial(0x6dcca3),copper=standard(0xbd8054,.7,.3);
@@ -514,7 +434,7 @@ function createFactory(){
     fade.addColorStop(0,'#fff');fade.addColorStop(.2,'#fff9');fade.addColorStop(.45,'#fff3');fade.addColorStop(1,'#fff0');
     ctx.fillStyle=fade;ctx.fillRect(0,0,w,h);
   },64,64);
-  stationSpecs.forEach(platform);
+  stops.forEach(platform);
   function populate(i){
     const g=stations[i],id=stops[i].id;
     if(readouts[i])return;
@@ -575,118 +495,97 @@ function createFactory(){
 
   }
 
-  const eraMarkers=zones.map(zone=>{
-    const element=document.createElement('div');element.className='map-era';
-    const title=document.createElement('strong'),period=document.createElement('span');title.textContent=zone.title;period.textContent=zone.period;element.append(title,period);document.querySelector('#overview-markers').append(element);
-    return {point:new THREE.Vector3((zone.start+zone.end)/2-midpoint,0,zone.z-2.3),element};
-  });
-  const markers=stations.map((group,i)=>({group,element:document.querySelector(`#overview-markers [data-stop="${i}"]`)}));
-  const camPos=new THREE.Vector3(),camTarget=new THREE.Vector3(),roadPos=new THREE.Vector3(),roadTarget=new THREE.Vector3();
-  const overviewPos=new THREE.Vector3(),overviewTarget=new THREE.Vector3(0,0,0);
-  const tooltip=document.querySelector('#object-tooltip');
-  function cameraPose(){
-    const u=begin+(end-begin)*current,{point,tangent}=pose(u);
-    const mobile=portrait;
-    const n=positions.reduce((best,p,i)=>Math.abs(p-current)<Math.abs(positions[best]-current)?i:best,0);
-    // A fixed height and heading keep the far end of the line in view.
-    // Track across the bends with the conveyor. Only inspection moves in.
+  // Lay out the cells in the camera's horizontal plane. The same equipment
+  // stacks in a staggered formation on narrow displays.
+  const heading=.61;
+  const focusPoint=new THREE.Vector3();
+  let revision=0,zone=state.zone,zoom=state.mode==='factory'?0:1;
+  let detail=Number(state.mode==='project'),highlight=-1;
+  const visible3D=()=>!['list','about'].includes(state.mode);
+  function layout(){
+    const coords=state.portrait?[[-4,-13.6],[4,0],[-3.25,11.6]]:[[0,4.65],[-8.15,-4.65],[8.15,-4.65]];
+    coords.forEach(([h,d],i)=>{
+      const x=h*Math.cos(heading)+d*Math.sin(heading);
+      const z=-h*Math.sin(heading)+d*Math.cos(heading);
+      pods[i].root.position.set(x,0,z);
+    });
+    revision++;
+  }
+  function select(){
+    const project=state.mode==='project',map=state.mode==='factory';
+    zone=state.zone;
+    hover(-1);
+    if(visible3D()){
+      const index=project?state.active:0;
+      if(project||map||zone===0)populate(index);
+      stations.forEach((g,i)=>{g.visible=i===index&&(project||map||zone===0);});
+      pods.forEach(({root,feature},i)=>{
+        root.visible=map||zone===i;
+        feature.visible=!project;
+      });
+      stage.dataset.currentStation=project?String(index):'';
+      revision++;
+    }
+    wake();
+  }
+  function positionCamera(){
+    const {portrait,unit,mid}=state;
     const mix=THREE.MathUtils.lerp;
-    const fit=Math.max(1,1.53/camera.aspect);
-    const width=mobile?Math.max(1.03,fit*.64):fit;
-    const wide=mobile?Math.max(16,10.85/camera.aspect):18.35*fit;
-    const angle=mix(mobile?.94:.835,mobile?.26:.42,focus);
-    const elevation=mix(mobile?.62:.485,.27,focus);
-    const range=mix(wide,8.9*width,focus);
-    // Bias slightly ahead at the first machine and behind at the last.
-    const lookAhead=1-THREE.MathUtils.smoothstep(current,0,positions[2])
-      -THREE.MathUtils.smoothstep(current,positions.at(-3),1);
-    const lead=(mobile?.75:1.85)*lookAhead+(mobile?0:.5);
-    roadTarget.set(point.x+mix(lead,0,focus),mix(1.18,1.73,focus),point.z+mix(2.44,3.05,focus));
-    roadPos.set(-Math.sin(angle)*Math.cos(elevation),Math.sin(elevation),-Math.cos(angle)*Math.cos(elevation))
-      .multiplyScalar(range).add(roadTarget);
-    // Fit the long line to the usable viewport, including compact landscape screens.
-    const halfFov=Math.tan(THREE.MathUtils.degToRad(camera.fov/2));
-    const usableHeight=Math.max(.4,(stage.clientHeight-220)/stage.clientHeight);
-    const mapHeight=mobile?(routeWidth+6)/(2*halfFov*usableHeight):Math.max((routeWidth+6)/(2*halfFov*camera.aspect*.86),29/(2*halfFov*usableHeight));
-    overviewTarget.set(0,0,2.6);
-    overviewPos.set(0,mapHeight,mobile?2.65:mapHeight*.32+2.6);
-    camPos.copy(roadPos).lerp(overviewPos,overviewMix);camTarget.copy(roadTarget).lerp(overviewTarget,overviewMix);
-    if(!paused){camPos.x+=pointer.x*.15*(1-overviewMix);camPos.z+=pointer.y*.15*(1-overviewMix);}
-    scene.fog.density=mix(.326/range,.0013,overviewMix);
-    hall.visible=overviewMix<.6;
-
-    const eyeShift=-(mobile?.061:.05)*(1-overviewMix);
-    camera.setViewOffset(stage.clientWidth,stage.clientHeight,0,-eyeShift*stage.clientHeight,stage.clientWidth,stage.clientHeight);
-    camera.position.copy(camPos);
-    camera.up.set(overviewMix* (mobile?-1:0),1-overviewMix*(mobile?1:0),0).normalize();
-    camera.lookAt(camTarget);camera.updateMatrixWorld();
-    carrier.visible=focus<.96;
-    carrier.scale.setScalar(1-THREE.MathUtils.smoothstep(focus,0,.96));
-    carrier.position.copy(point);carrier.rotation.y=Math.atan2(tangent.x,tangent.z);
-
-    if(stage.dataset.currentStation!==String(n))stage.dataset.currentStation=String(n);
-    // Construct only visible cells. Entry never waits for all eleven models.
-    for(const [index,group] of stations.entries()){
-      const ahead=group.position.x-point.x;
-      group.visible=overviewMix>.04 || (ahead>=-11 && ahead<=(portrait?17:22));
-      if(group.visible)populate(index);
-    }
-    const value=current.toFixed(5);
-    if(stage.dataset.roadProgress!==value)stage.dataset.roadProgress=value;
-    return n;
+    const w=stage.clientWidth,h=stage.clientHeight;
+    const yaw=heading-detail*.32+(paused?0:pointer.x*.075);
+    const elevation=(portrait?.63:.62)-zoom*.105-detail*.19+(paused?0:pointer.y*.04);
+    const distance=mix(64,31,zoom)-detail*12;
+    const cellUnit=portrait?Math.min(w/12.7,h/23):Math.min(w/20.9,h/12.6);
+    const inspectUnit=portrait?Math.min(w/11.45,h/16):Math.min(w/12.6,h/8.3);
+    const scale=mix(unit,cellUnit,zoom)+detail*(inspectUnit-cellUnit);
+    const anchorX=.5+(portrait?0:.188*zoom-.142*detail);
+    const anchorY=mix(mid/h,portrait?.322:.5,zoom)+(portrait?.103:-.053)*detail;
+    focusPoint.copy(pods[zone].root.position).multiplyScalar(zoom);
+    focusPoint.y=1.38+.15*detail;
+    camera.position.set(Math.sin(yaw)*Math.cos(elevation),Math.sin(elevation),Math.cos(yaw)*Math.cos(elevation))
+      .multiplyScalar(distance).add(focusPoint);
+    camera.fov=THREE.MathUtils.radToDeg(2*Math.atan(h/(2*scale*distance)));
+    camera.setViewOffset(w,h,(.5-anchorX)*w,(.5-anchorY)*h,w,h);
+    camera.lookAt(focusPoint);camera.updateMatrixWorld();
+    return distance;
   }
-  function updateMarkers(){
-    if(mode!=='overview')return;
-    for(const {group,element} of markers){
-      const p=group.localToWorld(new THREE.Vector3(0,3.3,0)).project(camera);
-      const x=(p.x+1)*.5*stage.clientWidth-(portrait?28:0),y=(1-p.y)*.5*stage.clientHeight;
-      element.style.left=x+'px';element.style.top=y+'px';
-      element.hidden=p.z>1||x<15||x>stage.clientWidth-15||y<95||y>stage.clientHeight-75;
-    }
-    for(const {point,element} of eraMarkers){
-      const p=point.clone().project(camera);
-      element.style.left=(portrait?stage.clientWidth*.61:(p.x+1)*.5*stage.clientWidth)+'px';
-      element.style.top=((1-p.y)*.5*stage.clientHeight-(portrait?0:28))+'px';
-    }
-  }
+  const toward=(x,to,speed)=>Math.abs(x-to)<.0004?to:x+(to-x)*speed;
   function draw(delta=0){
-    const ease=reduced.matches?1:1-Math.exp(-delta*7.8);
-    focus+=((Number(inspecting))-focus)*ease;
-    if(Math.abs(focus-Number(inspecting))<.0001)focus=Number(inspecting);
-    current+=(desired-current)*ease;
-    overviewMix+=((mode==='overview'?1:0)-overviewMix)*ease;
-    if(Math.abs(current-desired)<.000005)current=desired;
-    if(Math.abs(overviewMix-(mode==='overview'?1:0))<.00005)overviewMix=mode==='overview'?1:0;
-    pointer.lerp(pointerTarget,.04);
-    const index=cameraPose();
+    const speed=reduced.matches?1:1-Math.exp(-delta*7);
+    zoom=toward(zoom,Number(state.mode!=='factory'),speed);
+    detail=toward(detail,Number(state.mode==='project'),speed);
+    pointer.lerp(pointerTarget,speed);
+    const distance=positionCamera();
     animations.forEach(fn=>fn(time));
     if(stations[0].visible)signals=arm.update(time);
-    if(overviewMix<.95)renderOptics(scene,roadTarget,roadPos.distanceTo(roadTarget),1-overviewMix,quality);
-    else renderer.render(scene,camera);
-    updateMarkers();
-    const show=mode==='road'&&overviewMix<.1&&inspecting;
-    const fade=show?focus*(1-Math.abs(current-positions[index])*35):0;
-    renderTags(camera,readouts[index],time,signals,fade);
+    pods.forEach(({root},i)=>{
+      const lift=highlight===i&&state.mode==='factory'&&!paused?.16:0;
+      root.position.y=toward(root.position.y,lift,speed);
+    });
+    renderOptics(scene,revision,distance,detail,quality);
+    renderTags(camera,readouts[state.active],time,signals,state.mode==='project'?detail:0);
   }
   function frame(now){
-    raf=0;if(disposed||document.hidden||document.querySelector('dialog[open]')||['list','about'].includes(mode)){last=0;return;}
+    raf=0;
+    if(disposed||document.hidden||document.querySelector('dialog[open]')||!visible3D()){last=0;return;}
     const elapsed=(now-(last||now))/1000;
-    // Avoid a backlog of frames on low-power GPUs and software WebGL.
-    if(elapsed>.044){slow++;steady=0;}else if(elapsed>0){slow=0;steady=elapsed<.022?steady+1:0;}
-    if(slow>=6 && quality>.74){
-      quality-=.16;
-      slow=0;
-      setResolution();
-    }else if(steady>180 && quality<.99){
-      quality+=.16;
-      steady=0;
-      setResolution();
+    // The settling tank and the oscilloscope move slowly. At rest, reduce the
+    // frame rate for those two close-ups while keeping navigation responsive.
+    if(!paused&&state.mode==='cell'&&zone!==0&&zoom===1&&detail===0&&
+       pointer.distanceTo(pointerTarget)<.001&&last&&elapsed<.05){
+      raf=requestAnimationFrame(frame);
+      return;
     }
+    if(elapsed>.044){slow++;steady=0;}else if(elapsed>0){slow=0;steady=elapsed<.022?steady+1:0;}
+    if(slow>=6&&quality>.74){quality-=.16;slow=0;setResolution();}
+    else if(steady>180&&quality<.99){quality+=.16;steady=0;setResolution();}
     const delta=Math.min(elapsed,.24);
     last=now;
-    if(!paused)time+=Math.min(elapsed,.24);
+    if(!paused)time+=delta;
     draw(delta);
-    if((!paused && mode==='road')||current!==desired||focus!==Number(inspecting)||overviewMix!==(mode==='overview'?1:0))raf=requestAnimationFrame(frame);
+    if(!paused||zoom!==Number(state.mode!=='factory')||detail!==Number(state.mode==='project')){
+      raf=requestAnimationFrame(frame);
+    }
   }
   function wake(){
     if(!disposed&&!raf){last=0;raf=requestAnimationFrame(frame);}
@@ -697,48 +596,69 @@ function createFactory(){
     renderer.setDrawingBufferSize(w,h,ratio);
   }
   function resize(){
-    const w=stage.clientWidth,h=stage.clientHeight;portrait=w<=650||w<h*.97;
-    setResolution();
-    camera.aspect=w/Math.max(h,1);camera.fov=portrait?40:35;camera.updateProjectionMatrix();draw();if(!paused)wake();
+    setResolution();layout();
+    if(visible3D())draw();
+    wake();
   }
-  window.addEventListener('factory-progress',e=>{
-    if(desired===e.detail)return;
-    desired=e.detail;tooltip.hidden=true;
-    if(reduced.matches)current=desired;
-    wake();
-  });
-  // Direct selections zoom to their station instead of racing around every intervening station.
-  window.addEventListener('factory-jump',e=>{current=desired=e.detail;if(!reduced.matches&&mode!=='road')overviewMix=mode==='overview'?1:.55;wake();});
-  window.addEventListener('factory-inspect',e=>{
-    inspecting=e.detail;
-    tooltip.hidden=true;
-    wake();
-  });
-  window.addEventListener('factory-mode',e=>{mode=e.detail;inspecting=false;tooltip.hidden=true;if(reduced.matches)overviewMix=mode==='overview'?1:0;wake();});
   const raycaster=new THREE.Raycaster();
-  function hitAt(x,y){
-    if(!['road','overview'].includes(mode))return null;
-    const r=canvas.getBoundingClientRect();raycaster.setFromCamera(new THREE.Vector2((x-r.left)/r.width*2-1,-(y-r.top)/r.height*2+1),camera);
-    return pickables.filter(item=>item.group.visible).flatMap(item=>raycaster.intersectObject(item.group,true).map(hit=>({...hit,index:item.index,id:item.id}))).sort((a,b)=>a.distance-b.distance)[0];
+  const projected=new THREE.Vector2();
+  // Pick the plinth as well as the machinery. Three bounding boxes avoid
+  // testing every small connector on every pointer move.
+  const bounds=pods.map(()=>new THREE.Box3());
+  const extent=new THREE.Vector3(9.5,4.9,7.2);
+  const center=new THREE.Vector3(),hit=new THREE.Vector3();
+  function pick(event){
+    const rect=canvas.getBoundingClientRect();
+    projected.set((event.clientX-rect.left)/rect.width*2-1,1-(event.clientY-rect.top)/rect.height*2);
+    raycaster.setFromCamera(projected,camera);
+    let selected=-1,best=Infinity;
+    for(const [i,{root}] of pods.entries()){
+      center.copy(root.position);center.y+=1.65;
+      bounds[i].setFromCenterAndSize(center,extent);
+      if(!raycaster.ray.intersectBox(bounds[i],hit))continue;
+      const d=camera.position.distanceToSquared(hit);
+      if(d<best){best=d;selected=i;}
+    }
+    return selected;
   }
-  canvas.addEventListener('pointermove',e=>{
-    if(e.pointerType!=='mouse'||e.buttons||inspecting)return;
-    const hit=hitAt(e.clientX,e.clientY);tooltip.hidden=!hit||hit.id===stops[Number(stage.dataset.currentStation)]?.id;
-    if(hit){tooltip.textContent=window.factoryStops[hit.index].title+' →';tooltip.style.left=Math.min(e.clientX+16,stage.clientWidth-240)+'px';tooltip.style.top=Math.min(e.clientY+16,stage.clientHeight-55)+'px';}
-    canvas.style.cursor=hit?'pointer':'grab';if(!paused){pointerTarget.set(e.clientX/stage.clientWidth-.5,e.clientY/stage.clientHeight-.5);wake();}
+  const buttons=[...document.querySelectorAll('#cell-map button')];
+  function hover(i){
+    if(highlight===i)return;
+    highlight=i;
+    canvas.style.cursor=i>=0?'pointer':'';
+    buttons.forEach((b,k)=>b.classList.toggle('hot',k===i));
+    wake();
+  }
+  buttons.forEach((b,i)=>{
+    b.addEventListener('pointerenter',()=>hover(i));
+    b.addEventListener('pointerleave',()=>hover(-1));
   });
-  canvas.addEventListener('pointerleave',()=>{tooltip.hidden=true;pointerTarget.set(0,0);wake();});
-  window.addEventListener('factory-pick',e=>{const hit=hitAt(e.detail.x,e.detail.y);if(hit){tooltip.hidden=true;window.dispatchEvent(new CustomEvent(mode==='overview'?'factory-visit':'factory-open',{detail:mode==='overview'?hit.index:hit.id}));}});
-  function labelMotion(){motionButton.setAttribute('aria-pressed',String(paused));motionButton.setAttribute('aria-label',paused?'Enable ambient motion':'Pause ambient motion');}
-  motionButton.addEventListener('click',()=>{paused=!paused;pointer.set(0,0);pointerTarget.set(0,0);labelMotion();draw();wake();});
-  reduced.addEventListener('change',()=>{paused=reduced.matches;pointer.set(0,0);pointerTarget.set(0,0);if(paused){current=desired;overviewMix=mode==='overview'?1:0;}labelMotion();draw();wake();});
-  document.addEventListener('visibilitychange',wake);window.addEventListener('factory-resume',wake);
+  canvas.addEventListener('pointermove',e=>{
+    if(e.pointerType!=='mouse')return;
+    if(state.mode==='factory')hover(pick(e));
+    if(!paused){pointerTarget.set(e.clientX/innerWidth-.5,e.clientY/innerHeight-.5);wake();}
+  });
+  canvas.addEventListener('pointerleave',()=>{hover(-1);pointerTarget.set(0,0);wake();});
+  canvas.addEventListener('click',e=>{
+    if(state.mode!=='factory')return;
+    const index=pick(e);
+    if(index>=0)window.dispatchEvent(new CustomEvent('factory-select',{detail:index}));
+  });
+  function labelMotion(){
+    motionButton.setAttribute('aria-pressed',String(paused));
+    motionButton.setAttribute('aria-label',paused?'Enable ambient motion':'Pause ambient motion');
+  }
+  function motion(value){
+    paused=value;pointer.set(0,0);pointerTarget.set(0,0);labelMotion();wake();
+  }
+  motionButton.addEventListener('click',()=>motion(!paused));
+  reduced.addEventListener('change',()=>motion(reduced.matches));
+  window.addEventListener('factory-mode',select);
+  window.addEventListener('resize',resize);
+  document.addEventListener('visibilitychange',wake);
+  window.addEventListener('factory-resume',wake);
   canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();disposed=true;cancelAnimationFrame(raf);fail('WebGL context lost');});
-  let lastSize='';
-  new ResizeObserver(()=>{const key=stage.clientWidth+'/'+stage.clientHeight;
-    if(lastSize && key!==lastSize)resize();
-    lastSize=key;
-  }).observe(stage);
-  resize();labelMotion();stage.classList.add('webgl-ready');stage.classList.remove('scene-unavailable');document.querySelector('.scene-fallback').hidden=true;
-  window.dispatchEvent(new CustomEvent('factory-ready',{detail:{positions}}));
+  setResolution();layout();select();draw();labelMotion();
+  stage.classList.add('webgl-ready');
+  window.dispatchEvent(new CustomEvent('factory-ready'));
 }
