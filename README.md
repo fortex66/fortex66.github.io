@@ -1,6 +1,6 @@
 # Eonsang Son — Factory Road
 
-Follow an autonomous mobile robot (AMR) carrying a bare vehicle body through eleven projects in manufacturing software, automation and applied AI. The tour starts at PLC AI Studio and moves from my current work to earlier projects.
+Watch a bare body become a finished car as you explore eleven projects in manufacturing software, automation and applied AI. The tour starts at PLC AI Studio and moves from my current work to earlier projects.
 
 | Period | Career chapter | Project models | Projects |
 | --- | --- | --- | --- |
@@ -10,9 +10,9 @@ Follow an autonomous mobile robot (AMR) carrying a bare vehicle body through ele
 
 ## Exploring the factory
 
-- **ROAD** follows the carrier through every chapter. Scroll down, swipe up or use the arrow keys to go forward. Reverse direction to retrace the route. Click any of the eleven marks to jump to a station, or use Home and End to reach the first and last. The name at the top restarts the tour.
+- **ROAD** follows one car on a single autonomous mobile robot (AMR). Scroll down, swipe up or use the arrow keys to go forward. Reverse direction to undo the last assembly steps. Click any of the eleven marks to jump to a station, or use Home and End to reach the first and last. The name at the top restarts the tour.
 - **Explore project** opens the notes, system diagram, role and tools. Choose **Inspect in 3D** for a close-up with simulated sensor readings. The close-up controls stay within that career period. **Back to Road** takes you to the same project on the full route.
-- **OVERVIEW** shows both sides of the automotive assembly hall. Choose a date or select a body carrier, parts robot or inspection tunnel to jump to the matching chapter. Drag to look around. Use the timeline to pause and seek within the 24-second cycle.
+- **OVERVIEW** looks down on the same assembly line. Scroll through the stops from above. Select a station to open it on ROAD or choose a date to visit the start of that chapter.
 - **LIST** groups projects by career chapter. Select a title to read the notes or **Inspect** to see the equipment.
 - **ABOUT** covers professional experience, education and contact links.
 
@@ -22,11 +22,11 @@ The address bar stores the view. [Water Treatment SCADA](https://fortex66.github
 
 All models are illustrative. The browser simulates each signal locally and has no connection to factory networks. The gripper uses inverse kinematics to lift and release a workpiece. The part sensor, grip state and projected labels follow the same cycle. The water plant shows simulated measurements on its SCADA screen. The battery bench tracks charge, discharge and current direction.
 
-ROAD and OVERVIEW share a modular Three.js hall. On ROAD, the camera follows the carrier from above and behind. The assembly robots and inspection tunnels on the left stay in view alongside the project stations on the right as you scroll. The renderer builds nearby machines as needed and reuses them in the inspection view.
+The assembly stages are a visual guide to the tour. The project notes describe my actual work at each stop. In ROAD, paired robots work on the center carrier between the parts racks and the project equipment. Each fitting and both robot wrists follow the same scroll position. At the last stop, the tools retract, the lights come on and the camera moves closer to the finished car.
 
-OVERVIEW has its own ambient traffic. Four platforms carry unfinished vehicle bodies through the center aisle. Seven autonomous mobile robots transport parts past ten assembly cells and two optical inspection tunnels. The blue route markings and sensor projections illustrate the traffic flow.
+OVERVIEW uses an orthographic camera above the same Three.js models. It hides the roof and aligns the stations with eleven controls, left to right in landscape and top to bottom in portrait. Changing views preserves the selected stop. ROAD builds nearby equipment as needed and reuses it for close-ups.
 
-The first frame is a compressed render of the same Three.js scene. The project notes and progress marks work while the local modules load. Repeated parts share instanced geometry. The renderer caches reflections and shadows and adapts resolution to frame time. It suspends drawing in dialogs, text views and hidden tabs. Project photos and recordings are never requested.
+The first frame is a compressed render of the same Three.js scene. The project notes and progress marks work while the local modules load. Repeated robot arms share geometry. The renderer caches reflections and shadows and adapts resolution to frame time. It suspends drawing in dialogs, text views and hidden tabs. Project photos and recordings are never requested.
 
 ## Accessibility
 
@@ -51,4 +51,4 @@ python3 tests/showcase.py
 python3 tests/equipment.py
 ```
 
-The checks cover camera framing, reversals and settling at 30, 60 and 120 simulated frames per second, all eleven projects, wheel gestures across chapter boundaries, touch and keyboard navigation, responsive layouts, vehicle motion, lazy model creation, animated equipment, sensor anchors, project notes, direct links, browser history, reduced motion, image requests and WebGL fallback. Set `SCREENSHOT_DIR` to keep the captures in a specific directory.
+The checks cover camera framing, reversals and settling at 30, 60 and 120 simulated frames per second, all eleven projects, wheel gestures across chapter boundaries, touch and keyboard navigation, responsive layouts, reversible car assembly, tool placement, overhead camera alignment, lazy model creation, animated equipment, sensor anchors, project notes, direct links, browser history, reduced motion, image requests and WebGL fallback. Set `SCREENSHOT_DIR` to keep the captures in a specific directory.

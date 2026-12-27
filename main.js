@@ -20,6 +20,11 @@ const content=document.querySelector('#dialog-content');
 const card=document.querySelector('#station-card');
 const stage=document.querySelector('#scene-viewport');
 const cellMap=document.querySelector('#cell-map');
+const lineMap=document.querySelector('#line-map');
+const bayMap=document.querySelector('#bay-map');
+const mapHint=document.querySelector('#map-hint');
+const buildStage=document.querySelector('#build-stage');
+const phases=['Body shell','Seats','Lamp modules','Windshield','Panoramic roof','Doors','Side glass & mirrors','Liftgate','Front wheels','Rear wheels','Assembly complete'];
 const back=document.querySelector('#factory-back');
 const motion=document.querySelector('#motion-toggle');
 const projectBack=document.querySelector('#project-back');
@@ -75,6 +80,27 @@ for(const button of zoneButtons){
   const note=button.querySelector('small')?.textContent;
   button.setAttribute('aria-label',[label,note,count+' projects'].filter(Boolean).join(' · '));
 }
+// Each accessible target covers one bay in the overhead projection.
+bayMap.innerHTML=stops.map(p=>`<button data-stop="${p.index}" data-zone="${p.zone}" aria-label="Open ${escapeHTML(p.title)} on Road"><span>${number(p.index)}</span></button>`).join('');
+function previewBay(i){
+  mapHint.dataset.zone=stops[i].zone;
+  text('map-phase',number(i)+'  /  '+phases[i]);
+  text('map-instruction',stops[i].title);
+}
+function openBay(index){
+  if(stage.classList.contains('scene-unavailable'))return showNotesOnly(index);
+  show('road',index);
+  focus(explore);
+}
+for(const b of bayMap.children){
+  const i=+b.dataset.stop;
+  b.addEventListener('click',()=>openBay(i));
+  b.addEventListener('pointerenter',e=>{if(e.pointerType==='mouse')previewBay(i);});
+  b.addEventListener('focus',()=>previewBay(i));
+  b.addEventListener('blur',()=>previewBay(active));
+}
+bayMap.addEventListener('pointerleave',()=>previewBay(active));
+mapHint.addEventListener('click',()=>openBay(active));
 const cue=document.querySelector('#scroll-cue');
 const roadCue=document.querySelector('#road-cue');
 const state=window.factoryState={mode,zone,active};
@@ -82,10 +108,8 @@ let followed=false;
 const touch=matchMedia('(pointer:coarse)');
 const viewport=window.matchMedia('(max-aspect-ratio: 1/1), (max-width: 650px) and (min-height: 501px)');
 function frame(){
-  const w=stage.clientWidth,h=stage.clientHeight;
   const portrait=viewport.matches;
-  const focal=portrait?Math.max(w*.89,h*.46):Math.max(w*.50,h*.65);
-  Object.assign(state,{portrait,focal});
+  state.portrait=portrait;
   portfolio.classList.toggle('portrait',portrait);
 }
 frame();
@@ -97,9 +121,9 @@ function route(){
   if(mode==='project')return 'project/'+stops[active].id;
   return mode;
 }
-function show(next,index=0,push=true){
+function show(next,index=active,push=true){
   if(next!==mode)resetGesture();
-  if(next==='road'||next==='project'){
+  if(next==='road'||next==='project'||next==='factory'){
     active=index;
     zone=stops[active].zone;
   }
@@ -113,19 +137,27 @@ function show(next,index=0,push=true){
     if(b.dataset.mode===(detail?'road':mode))b.setAttribute('aria-current','page');
     else b.removeAttribute('aria-current');
   }
-  cellMap.hidden=!factory;
+  lineMap.hidden=!factory;
+  mapHint.hidden=!factory;
+  buildStage.hidden=!road;
+  if(road)buildStage.textContent=phases[active];
+  if(factory){
+    previewBay(active);
+    for(const b of bayMap.children){
+      if(+b.dataset.stop===active)b.setAttribute('aria-current','step');
+      else b.removeAttribute('aria-current');
+    }
+  }
   back.hidden=!detail;
   motion.hidden=!ready||content;
-  document.getElementById('axes').toggleAttribute('hidden',!factory);
   card.hidden=!(road||detail);
   if(road && active)followed=true;
-  roadCue.hidden=!road||followed;
-  roadCue.textContent=touch.matches?'Swipe to follow ↑':'Scroll to follow ↓';
+  roadCue.hidden=!(factory||road&&!followed);
+  roadCue.textContent=factory?'Select a station':touch.matches?'Swipe to assemble ↑':'Scroll to assemble ↓';
   explore.textContent=road?'Explore project':'Project notes';
   document.querySelector('#identity-canvas').setAttribute('aria-label',factory?
-    'Choose a date, robot cell, mobile robot or inspection tunnel.':
-    road?'Scroll, swipe or use the arrow keys to follow the vehicle carrier.':'Project model with simulated signals.');
-  document.querySelector('#map-hint').hidden=!factory;
+    'Overhead view of the same assembly line. Choose a station to open it on Road.':
+    road?'Scroll, swipe or use the arrow keys to assemble the vehicle.':'Project model with simulated signals.');
   document.querySelector('#detail-actions').hidden=!(road||detail);
   document.querySelector('#list-panel').hidden=mode!=='list';
   document.querySelector('#about-panel').hidden=mode!=='about';
@@ -153,7 +185,7 @@ function show(next,index=0,push=true){
       else mark.removeAttribute('aria-current');
     }
   }
-  text('status',detail||road?stops[active].title:mode);
+  text('status',road||factory?stops[active].title+' · '+phases[active]:detail?stops[active].title:mode);
   if(push&&location.hash!=='#'+route())location.hash=route();
   window.dispatchEvent(new CustomEvent('factory-mode',{detail:state}));
 }
@@ -172,15 +204,13 @@ function followHash(){
   }
   else if(['projects','list'].includes(page))show('list',0,false);
   else if(['about','identity','experience','contact'].includes(page))show('about',0,false);
-  else if(['overview','factory'].includes(page))show('factory',0,false);
+  else if(['overview','factory'].includes(page))show('factory',project>=0?project:active,false);
   else show('road',0,false);
 }
 const focus=el=>el?.focus({preventScroll:true});
 function chooseCell(i){
   const first=stops.findIndex(p=>p.zone===i);
-  if(stage.classList.contains('scene-unavailable'))return showNotesOnly(first);
-  show('road',first);
-  focus(explore);
+  openBay(first);
 }
 function showNotesOnly(i){
   // Keep the entire chapter available on browsers without a 3D context.
@@ -208,11 +238,11 @@ function resetGesture(){
   locked=false;
   swipeStart=null;state.drag=0;
 }
-const canBrowse=()=>['road','project'].includes(mode)&&!dialog.open;
+const canBrowse=()=>['road','factory','project'].includes(mode)&&!dialog.open;
 function browse(direction){
   const next=active+direction;
   if(!stops[next])return;
-  if(mode==='road')show('road',next);
+  if(mode==='road'||mode==='factory')show(mode,next);
   else if(stops[next].zone===zone)visit(next,true);
 }
 window.addEventListener('wheel',e=>{
@@ -236,7 +266,9 @@ window.addEventListener('wheel',e=>{
 },{passive:false});
 window.addEventListener('touchstart',e=>{
   if(swipeStart)releaseSwipe();
-  if(!canBrowse()||e.touches.length!==1||e.target.closest('button,a,dialog'))return;
+  if(!canBrowse()||e.touches.length!==1)return;
+  // A tap opens a station, a drag across its footprint moves the car.
+  if(e.target.closest('button,a,dialog')&&!bayMap.contains(e.target))return;
   const {clientX:x,clientY:y}=e.touches[0];
   swipeStart={x,y,active};
 },{passive:true});
@@ -245,7 +277,7 @@ window.addEventListener('touchstart',e=>{
 portfolio.addEventListener('touchmove',e=>{
   if(!swipeStart||!canBrowse()||e.touches.length!==1)return;
   if(e.cancelable)e.preventDefault();
-  if(mode==='road'){
+  if(mode==='road'||mode==='factory'){
     const dx=swipeStart.x-e.touches[0].clientX,dy=swipeStart.y-e.touches[0].clientY;
     const drag=Math.abs(dy)>Math.abs(dx)?dy:dx;
     state.drag=Math.max(-.82,Math.min(.82,drag/Math.max(180,innerHeight*.42)));
@@ -305,8 +337,8 @@ window.addEventListener('keydown',e=>{
     if(mode==='project')back.click();
     else if(mode!=='factory')leaveFactoryDetail();
   }
-  if(mode==='road'&&['Home','End'].includes(e.key)){
-    e.preventDefault();show('road',e.key==='Home'?0:stops.length-1);
+  if((mode==='road'||mode==='factory')&&['Home','End'].includes(e.key)){
+    e.preventDefault();show(mode,e.key==='Home'?0:stops.length-1);
   }
   if(canBrowse()&&['ArrowRight','ArrowLeft','ArrowUp','ArrowDown','PageDown','PageUp'].includes(e.key)){
     e.preventDefault();browse(e.key==='ArrowRight'||e.key==='ArrowDown'||e.key==='PageDown'?1:-1);
@@ -314,10 +346,8 @@ window.addEventListener('keydown',e=>{
 });
 window.addEventListener('factory-ready',()=>{ready=true;motion.hidden=!['factory','project','road'].includes(mode);});
 window.addEventListener('factory-visit',e=>visit(e.detail));
-window.addEventListener('factory-select',e=>chooseCell(e.detail));
 window.addEventListener('factory-unavailable',()=>{
   ready=false;motion.hidden=true;
-  document.querySelector('#scrub').hidden=document.querySelector('#clock').hidden=true;
   stage.style.opacity='';
   stage.classList.remove('webgl-ready');stage.classList.add('scene-unavailable');
   if(mode==='project'||(mode==='road'&&location.hash.startsWith('#cell/')))showNotesOnly(active);

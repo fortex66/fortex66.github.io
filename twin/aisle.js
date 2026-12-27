@@ -2,7 +2,7 @@ import * as THREE from '../vendor/three.module.min.js';
 
 // Low-resolution planar reflection of fixed architecture. Mobile units cast
 // contact shadows of their own so the mirror does not need a pass per frame.
-export function buildAisle(renderer,scene,kit,vehicles,extra=0){
+export function buildAisle(renderer,scene,kit,vehicles,extra=0,ground=scene){
   const more=extra*11;
   const {box,mesh,texture,geom,batchStatic}=kit;
   const mirror=new THREE.PerspectiveCamera();
@@ -63,9 +63,9 @@ export function buildAisle(renderer,scene,kit,vehicles,extra=0){
       }
     `
   });
-  const floor=mesh(scene,geom('aisle-floor',()=>new THREE.PlaneGeometry(46,73+more)),epoxy,0,0,-19.5-more/2);
+  const floor=mesh(ground,geom('aisle-floor',()=>new THREE.PlaneGeometry(46,73+more)),epoxy,0,0,-19.5-more/2);
   floor.rotation.x=-Math.PI/2;floor.castShadow=false;
-  const paint=new THREE.Group();scene.add(paint);
+  const paint=new THREE.Group();ground.add(paint);
   const flat=color=>new THREE.MeshBasicMaterial({color,toneMapped:false});
   const ochre=flat(0xfcb126),snow=flat(0xc5d3e3),data=flat(0x66e6fb);
   const stroke=(x,z,w,d,m,angle=0,y=.005)=>{
@@ -74,17 +74,17 @@ export function buildAisle(renderer,scene,kit,vehicles,extra=0){
   for(const s of [-1,1]){
     stroke(s*5.29,-20-more/2,.086,72+more,ochre);
     stroke(s*5.144,-20-more/2,.028,72+more,snow);
-    for(let z=-55-more;z<16;z+=2.4)stroke(s*3.175,z,.061,1.16,snow);
+    for(let z=-55-more;z<16;z+=2.4)stroke(s*(extra?1.68:3.175),z,.061,1.16,snow);
     for(let z=-50-more;z<=10;z+=11){
       stroke(s*10,z,8.94,.075,ochre);
       for(let i=0;i<7;i++)stroke(s*(5.76+.153*i),z-.32,.078,.64,ochre,s*.54);
     }
   }
-  for(let z=-55-more;z<17;z+=2.45)stroke(-.6,z,.069,.98,snow);
+  if(!extra)for(let z=-55-more;z<17;z+=2.45)stroke(-.6,z,.069,.98,snow);
   for(const z of [-34,-12,.4]){
     for(const x of [-4.38,4.38])for(let i=0;i<7;i++)stroke(x,z+i*.189,1.21,.083,snow);
   }
-  for(const x of extra?[1.23]:[-2.5,4.36]){
+  for(const x of extra?[0]:[-2.5,4.36]){
     for(let z=-55-more;z<16;z+=.55)stroke(x,z,extra ? .066 : .031,.29,data,0,.009);
     for(const z of [-28,-18,-6,1,7])stroke(x,z,.157,.157,data,.785,.011);
   }

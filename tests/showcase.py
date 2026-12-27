@@ -58,7 +58,7 @@ def check_controls(page):
     """Every displayed button fits the screen and receives a tap at its center."""
     blocked=page.evaluate("""() => {
         const targets=document.querySelectorAll(
-            '#cell-map button, .site-header button, .factory-footer button, #station-open');
+            '#cell-map button, #bay-map button, .site-header button, .factory-footer button, #station-open');
         return [...targets].filter(el=>{
             const r=el.getBoundingClientRect();
             if(!r.width || !r.height)return false;
@@ -153,26 +153,28 @@ with sync_playwright() as p:
     expect(page.locator('#cell-map strong')).to_have_text(['2025 – Present','2020 – 2023','2018 – 2025'])
     expect(page.locator('#cell-map small')).to_have_text('+ 2024 contract')
     expect(page.locator('#cell-map em')).to_have_text(['01','02','03'])
-    # Ten assembly cells, the mobile fleet and two optical tunnels act as
-    # chapter entrances. Sample a carrier, a parts robot and the right tunnel.
-    centers=[(793,475),(594,517),(770,277)]
-    expect(page.locator('#clock')).to_have_text('00:00.00')
-    for second in [6.25,0]:
-        page.locator('#scrub').evaluate("""(el,t)=>{
-          el.value=t; el.dispatchEvent(new Event('input',{bubbles:true}));
-        }""",second)
-        expect(page.locator('#clock')).to_have_text('00:%05.2f'%second)
-        expect(page.locator('#motion-toggle')).to_have_attribute('aria-pressed','true')
-    for i,(x,y) in enumerate(centers):
-        # Escape restores the controls immediately and the camera on the next frame.
-        page.evaluate("() => new Promise(requestAnimationFrame)")
-        page.mouse.move(x,y)
-        expect(page.locator('#map-instruction')).to_have_text(['SL Corporation','Industrial Automation','University'][i])
-        page.mouse.click(x,y)
-        check_road(page,CHAPTER_STARTS[i])
-        page.screenshot(path=str(out/f'period-{i}.png'))
+    # OVERVIEW is the same assembly viewed from above. The scroll wheel
+    # and keyboard move the one vehicle. Each footprint opens its project.
+    expect(page.locator('#bay-map button')).to_have_count(11)
+    expect(page.locator('#bay-map button[aria-current]')).to_have_attribute('data-stop','2')
+    page.keyboard.press('End')
+    expect(page.locator('#map-phase')).to_contain_text('Assembly complete')
+    page.locator('.mode-nav [data-mode="road"]').click()
+    check_road(page,10)
+    expect(page.locator('#build-stage')).to_have_text('Assembly complete')
+    page.keyboard.press('Escape')
+    for i in [0,2,5,7,8]:
+        button=page.locator(f'#bay-map [data-stop="{i}"]')
+        button.hover()
+        expect(page.locator('#map-instruction')).to_have_text(ROAD_TITLES[i])
+        button.click()
+        check_road(page,i)
+        if i in CHAPTER_STARTS:
+            page.screenshot(path=str(out/f'period-{i}.png'))
         page.keyboard.press('Escape')
-        expect(page.locator(f'#cell-map [data-zone="{i}"]')).to_be_focused()
+        expect(page.locator('#bay-map [aria-current]')).to_have_attribute('data-stop',str(i))
+        zone=sum(start<=i for start in CHAPTER_STARTS)-1
+        expect(page.locator(f'#cell-map [data-zone="{zone}"]')).to_be_focused()
     # The overview date buttons and legacy links lead to the same stops.
     page.keyboard.press('Enter')
     check_road(page,8)
@@ -272,7 +274,7 @@ with sync_playwright() as p:
         expect(page.locator('#cell-map')).to_be_visible()
         check_controls(page)
         page.screenshot(path=str(out/f'map-{w}.png'))
-    page.touchscreen.tap(122,432)
+    page.locator('#bay-map [data-stop="5"]').tap()
     check_road(page,5)
     page.screenshot(path=str(out/'mobile-water.png'))
     cdp=page.context.new_cdp_session(page)
@@ -351,4 +353,4 @@ with sync_playwright() as p:
     assert posters <= set(images) <= allowed, set(images)
     assert not errors,errors
     browser.close()
-    print('PASS ROAD navigation across periods, factory picking, keyboard, touch swipes, year selection, gesture locking, inspection bounds, project notes, anchored sensor labels, mobile layouts, reduced motion, no project photos, deep links, history, WebGL fallback')
+    print('PASS ROAD navigation across periods, shared overhead station selection, keyboard, touch swipes, year selection, gesture locking, inspection bounds, project notes, anchored sensor labels, mobile layouts, reduced motion, no project photos, deep links, history, WebGL fallback')

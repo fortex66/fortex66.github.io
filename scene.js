@@ -2,12 +2,12 @@ import * as THREE from './vendor/three.module.min.js';
 
 import {buildRoad,followRoad} from './twin/road.js';
 import {buildWaterBay} from './twin/water-bay.js';
-import {buildPlant} from './twin/plant.js';
+import {buildLineArms} from './twin/line-arms.js';
 import {buildWorks} from './twin/works.js';
 import {buildAisle,buildBench} from './twin/aisle.js';
-import {buildAssembly} from './twin/assembly.js';
-import {buildBody} from './twin/bodywork.js';
-import {buildTraffic} from './twin/traffic.js';
+import {buildSupply} from './twin/supply.js';
+import {buildVehicle,vehicleContact} from './twin/bodywork.js';
+import {buildCarrier} from './twin/carrier.js';
 import {buildFixture} from './twin/fixtures.js';
 import {buildServices} from './twin/services.js';
 import {buildFarm,buildJourney} from './twin/study.js';
@@ -52,7 +52,6 @@ function createFactory(){
   const animations=[],stations=[],stops=window.factoryStops;
   const state=window.factoryState;
   let paused=reduced.matches,raf=0,last=0,time=0,disposed=false;
-  const pointer=new THREE.Vector2(),pointerTarget=new THREE.Vector2();
   function geom(key,build){if(!geometryCache.has(key))geometryCache.set(key,build());return geometryCache.get(key);}
   function mesh(parent,geometry,material,x=0,y=0,z=0){const m=new THREE.Mesh(geometry,material);m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;parent.add(m);return m;}
   function box(parent,w,h,d,material,x=0,y=0,z=0){return mesh(parent,geom(`box:${w}:${h}:${d}`,()=>new THREE.BoxGeometry(w,h,d)),material,x,y,z);}
@@ -80,8 +79,8 @@ function createFactory(){
   kit.trim=standard(0x152133,.31,.42);
   kit.light=new THREE.MeshBasicMaterial({color:0xf6fcff,toneMapped:false,fog:false});
   kit.orange=standard(0xff941a,.23,.33);
-  let plant,road,benchBuilt=false;
-  const builders={buildAisle,buildWorks,buildAssembly,buildBody,buildTraffic};
+  let road,benchBuilt=false;
+  const builders={buildAisle,buildWorks,buildVehicle,vehicleContact,buildCarrier,buildLineArms,buildSupply};
   function platform(stop,index){
     const group=new THREE.Group();
     group.name='station-'+stop.id;
@@ -432,13 +431,14 @@ function createFactory(){
   }
 
   const visible3D=()=>state.mode==='road'||state.mode==='factory'||state.mode==='project';
-  let revision=0,highlight=-1,chosen=null;
+  let revision=0;
   let centerX=stops[state.active].x,scaleFactor=stops[state.active].size;
   let baseY=stops[state.active].baseY;
-  const scrub=document.querySelector('#scrub'),clock=document.querySelector('#clock');
-  const cursor=new THREE.Vector2(),aim=new THREE.Vector3();
+  const lineMap=document.querySelector('#line-map');
+  const aim=new THREE.Vector3();
   const toward=(x,to,speed)=>Math.abs(x-to)<.0004?to:x+(to-x)*speed;
   const caption=document.querySelector('#station-card');
+  const phase=document.querySelector('#build-stage');
   const dolly=followRoad(state.active,stops.length-1);
   let moving=false,previousMode;
   function select(){
@@ -446,9 +446,8 @@ function createFactory(){
     previousMode=state.mode;
     if(!visible3D())return;
     const project=state.mode==='project';
-    if(entering)caption.style.removeProperty('opacity');
-    if(state.mode==='factory'&&!plant)plant=buildPlant(renderer,kit,builders);
-    if(state.mode==='road'){
+    if(entering)caption.style.opacity=phase.style.opacity='';
+    if(!project){
       if(!road)road=buildRoad(renderer,kit,builders,stops);
       if(entering)dolly.advance(state.active,0,true);
     }
@@ -464,27 +463,15 @@ function createFactory(){
         centerX=p.x;scaleFactor=p.size;baseY=p.baseY;
       }
     }
-    hover(-1);
-    canvas.style.cursor=state.mode==='factory'?'grab':'';
     if(project&&[2,3,4].includes(state.active)&&!enclosures.has(state.active)){
       const {cell}=enclosure(stations[state.active],state.active);
       enclosures.set(state.active,cell);
     }
     for(const [i,cell] of enclosures)cell.visible=project&&i===state.active;
     stations.forEach((g,i)=>g.visible=project&&stops[i].zone===state.zone);
-    stage.dataset.currentStation=project||state.mode==='road'?String(state.active):'';
-    scrub.hidden=clock.hidden=state.mode!=='factory';
+    stage.dataset.currentStation=String(state.active);
     revision++;
     wake();
-  }
-  function overviewCamera(w,h){
-    const tall=state.portrait;
-    camera.clearViewOffset();
-    camera.aspect=w/h;camera.near=.18;camera.far=115;
-    camera.position.set(tall?-3.4:-2.84,tall?6.1:6.2,14.76);
-    camera.rotation.set(-(tall?.414:.352)-pointer.y,-(tall?.28:.22)-pointer.x,0,'YXZ');
-    camera.fov=THREE.MathUtils.radToDeg(2*Math.atan(h/(2*state.focal)));
-    camera.updateProjectionMatrix();camera.updateMatrixWorld();
   }
   function detailCamera(w,h,travel){
     const {portrait}=state;
@@ -503,19 +490,12 @@ function createFactory(){
     camera.lookAt(aim);camera.updateMatrixWorld();
     return distance;
   }
-  function showTime(){
-    const seconds=time%24;
-    const centis=Math.floor(seconds*100);
-    const two=n=>String(n).padStart(2,'0');
-    clock.textContent='00:'+two(Math.floor(centis/100))+'.'+two(centis%100);
-    scrub.value=seconds;
-    scrub.style.setProperty('--time',seconds/24*100+'%');
-  }
   function draw(delta=0){
     const speed=reduced.matches||paused?1:1-Math.exp(-delta*8.6);
     const w=stage.clientWidth,h=stage.clientHeight;
     moving=false;
-    if(state.mode==='road'){
+    if(state.mode==='road'||state.mode==='factory'){
+      const overview=state.mode==='factory';
       const drag=state.drag||0;
       moving=dolly.advance(state.active+(reduced.matches?0:drag),Math.min(delta,.075),reduced.matches,!!drag);
       const p=dolly.position;
@@ -523,10 +503,11 @@ function createFactory(){
       if(moving||caption.style.opacity){
         const distance=Math.abs(p-state.active);
         caption.style.opacity=distance<.035?'':String(1-THREE.MathUtils.smoothstep(distance,.035,.67));
+        phase.style.opacity=distance<.035?'':String(1-THREE.MathUtils.smoothstep(distance,.035,.23));
       }
       for(const stop of stops){
         const i=stop.index;
-        const visible=i>=p-1.02 && i<=p+2.55;
+        const visible=overview||(i>=p-1.02 && i<=p+2.55);
         if(visible){
           prepareStation(stop);
           road.place(i,stations[i]);
@@ -535,16 +516,8 @@ function createFactory(){
       }
       animations.forEach(fn=>fn(time));
       if(stations[0]?.visible)arm.update(time);
-      road.draw(camera,w,h,state.portrait,dolly,time,renderOptics,quality,moving);
-      return;
-    }
-    if(state.mode==='factory'){
-      if(speed===1)pointer.copy(pointerTarget);
-      else pointer.lerp(pointerTarget,speed);
-      if(pointer.distanceToSquared(pointerTarget)<.000001)pointer.copy(pointerTarget);
-      overviewCamera(w,h);
-      plant.draw(camera,time,highlight,chosen,pointer.equals(pointerTarget),renderOptics,quality);
-      showTime();
+      road.draw(camera,w,h,state.portrait,dolly,time,renderOptics,quality,moving,
+        overview?lineMap.getBoundingClientRect():null);
       return;
     }
     const next=stops[state.active];
@@ -584,73 +557,12 @@ function createFactory(){
     setResolution();
     wake();
   }
-  function pick(event){
-    const rect=canvas.getBoundingClientRect();
-    cursor.set((event.clientX-rect.left)/rect.width*2-1,1-(event.clientY-rect.top)/rect.height*2);
-    return plant?.pick(cursor,camera);
-  }
-  const buttons=[...document.querySelectorAll('#cell-map button')];
-  const hint=document.querySelector('#map-instruction'),prompt=hint.textContent;
-  function hover(i,hit=null){
-    if(highlight===i&&chosen===hit)return;
-    highlight=i;chosen=hit;
-    hint.textContent=i<0?prompt:buttons[i].querySelector('span').textContent;
-    canvas.style.cursor=i>=0?'pointer':'grab';
-    buttons.forEach((b,k)=>b.classList.toggle('hot',k===i));
-    wake();
-  }
-  buttons.forEach((b,i)=>{
-    b.addEventListener('focus',()=>{if(b.matches(':focus-visible'))hover(i);});
-    b.addEventListener('blur',()=>hover(-1));
-    b.addEventListener('pointerenter',()=>hover(i));
-    b.addEventListener('pointerleave',()=>hover(-1));
-  });
-  let drag=null,moved=false;
-  canvas.addEventListener('pointerdown',e=>{
-    if(state.mode!=='factory'||e.button!==0||!e.isPrimary)return;
-    moved=false;drag={x:e.clientX,y:e.clientY};
-    canvas.setPointerCapture(e.pointerId);
-  });
-  canvas.addEventListener('pointermove',e=>{
-    if(state.mode!=='factory')return;
-    if(drag){
-      const dx=(drag.x-e.clientX)/innerWidth,dy=(e.clientY-drag.y)/innerHeight;
-      if(!moved&&Math.hypot(dx,dy)<.016)return;
-      moved=true;
-      pointerTarget.set(THREE.MathUtils.clamp(dx,-.33,.36),THREE.MathUtils.clamp(dy,-.15,.21));
-      hover(-1);canvas.style.cursor='grabbing';wake();return;
-    }
-    if(e.pointerType==='mouse'){
-      const hit=pick(e);
-      hover(hit?.zone??-1,hit);
-    }
-  });
-  function release(){
-    drag=null;pointerTarget.set(0,0);wake();
-    if(moved)canvas.style.cursor='grab';
-  }
-  canvas.addEventListener('pointerup',release);
-  canvas.addEventListener('pointercancel',release);
-  canvas.addEventListener('pointerleave',()=>hover(-1));
-  canvas.addEventListener('click',e=>{
-    if(moved||state.mode!=='factory')return;
-    const hit=pick(e);
-    if(hit){
-      hover(hit.zone,hit);
-      window.dispatchEvent(new CustomEvent('factory-select',{detail:hit.zone}));
-    }
-  });
-  scrub.addEventListener('input',()=>{
-    motion(true);
-    time=Math.min(Number(scrub.value),23.999);
-    showTime();
-  });
   function labelMotion(){
     motionButton.setAttribute('aria-pressed',String(paused));
     motionButton.setAttribute('aria-label',paused?'Enable ambient motion':'Pause ambient motion');
   }
   function motion(value){
-    paused=value;pointer.set(0,0);pointerTarget.set(0,0);labelMotion();wake();
+    paused=value;labelMotion();wake();
   }
   motionButton.addEventListener('click',()=>motion(!paused));
   reduced.addEventListener('change',()=>motion(reduced.matches));

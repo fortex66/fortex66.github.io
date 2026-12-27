@@ -19,12 +19,12 @@ with sync_playwright() as p:
         response = route.fetch()
         source = response.text().replace(
             "window.dispatchEvent(new CustomEvent('factory-ready'",
-            "window.equipmentQA={stations,camera,get plant(){return plant},at(t){time=t;draw();}};"
+            "window.equipmentQA={stations,camera,get road(){return road},at(t){time=t;draw();}};"
             "window.dispatchEvent(new CustomEvent('factory-ready'")
         route.fulfill(response=response, body=source)
 
     page.route('**/scene-*.js', instrument)
-    page.goto(url.rstrip('/')+'/#overview', wait_until='networkidle')
+    page.goto(url.rstrip('/')+'/#road', wait_until='networkidle')
     page.wait_for_selector('.webgl-ready')
 
     # Each machine exposes its own three projected signals in the project view.
@@ -54,85 +54,47 @@ with sync_playwright() as p:
     def camera_position():
         return page.evaluate('() => { equipmentQA.at(0); return equipmentQA.camera.position.toArray(); }')
 
-    expect(page.locator('#portfolio')).to_have_attribute('data-mode', 'factory')
-    page.wait_for_function('() => !!window.equipmentQA?.plant')
-    factory_eye = page.evaluate('equipmentQA.camera.position.toArray()')
-    # The hall runs before any of the career fixtures have been constructed.
-    assert page.evaluate('equipmentQA.stations.filter(Boolean).length') == 0
-    assert page.evaluate("""() => {
-        const {cells,targets,presets}=equipmentQA.plant;
-        return cells.length===12 && [-1,1].every(side=>{
-            const row=cells.filter(({g})=>Math.sign(g.position.x)===side);
-            return row.length===6 && new Set(row.map(({g})=>g.position.z)).size===6 &&
-                row.filter(c=>c.tunnel).length===1;
-        }) && cells.every(({g,car,tunnel})=>
-            g.visible && car.parent===g && car.visible &&
-            car.name===(tunnel?'Finished crossover':'Body in white') &&
-            g.getObjectByName(tunnel?'Inspection arch':'Body shop')) &&
-            presets.length===3 && presets.every((node,zone)=>
-                targets.some(t=>t.node===node && t.zone===zone));
-    }""")
+    expect(page.locator('#portfolio')).to_have_attribute('data-mode', 'road')
+    page.wait_for_function('() => !!window.equipmentQA?.road')
+    road_eye = page.evaluate('equipmentQA.camera.position.toArray()')
+    assert page.evaluate('equipmentQA.stations.filter(Boolean).length') == 3
 
-    # Advance the physical simulation without paying for a WebGL draw at each
-    # sample. Each pair of wrists and both optical carriages must traverse.
+    # A single shell receives real part meshes. Sample the model directly so
+    # rewind, intermediate travel and repeated visits need no extra GPU frames.
     assert page.evaluate("""() => {
-        const {cells,tick}=equipmentQA.plant;
-        const tools=[];
-        for(const {g,tunnel} of cells){
-            if(tunnel)tools.push(g.getObjectByName('Inspection scanner'));
-            else {
-                const pivots=g.children.filter(o=>o.isGroup && o.position.y>1 && o.children.length===3);
-                if(pivots.length!==2)return false;
-                for(const pivot of pivots)tools.push(pivot.children[2]);
-            }
+        const {carrier,vehicle}=equipmentQA.road, {car}=vehicle;
+        const shell=car.getObjectByName('Body in white');
+        if(!shell || car.parent!==carrier || carrier.name!=='Assembly carrier' ||
+           Math.abs(carrier.position.x)>.001 || Math.abs(carrier.position.z-8.1)>.001)return false;
+        const fitted=()=>car.children.filter(g=>g.visible && g.userData.stage);
+        if(fitted().length)return false;
+        const poses=[];
+        for(let i=0;i<=10;i++){
+            vehicle.update(i);
+            const groups=fitted();
+            const stages=new Set(groups.map(g=>g.userData.stage));
+            if(stages.size!==i || !groups.every(g=>Number.isInteger(g.userData.stage) &&
+                g.userData.stage>=1 && g.userData.stage<=i && g.children.some(c=>c.isMesh)))return false;
+            poses.push(groups.map(g=>[g.uuid,...g.position.toArray()]));
         }
-        const sample=t=>{
-            tick(t);
-            return tools.map(o=>o.getWorldPosition(o.position.clone()));
-        };
-        const start=sample(0), phases=[2,4,6].map(sample), end=sample(24);
-        tick(0);
-        return start.every((p,i)=>phases.some(step=>p.distanceTo(step[i])>.2) &&
-            p.distanceTo(end[i])<.001);
+        if(!['Front wheels','Rear wheels'].every(name=>fitted().filter(g=>g.name===name).length===2))return false;
+        for(let i=10;i>0;i--){
+            const part=fitted().find(g=>g.userData.stage===i), end=part.position.clone();
+            vehicle.update(i-.15);
+            if(!part.visible || part.position.distanceTo(end)<.01)return false;
+            vehicle.update(i-1);
+            const pose=fitted().map(g=>[g.uuid,...g.position.toArray()]);
+            if(JSON.stringify(pose)!==JSON.stringify(poses[i-1]))return false;
+        }
+        return shell.visible && shell.parent===car && vehicle.car===car;
     }""")
-
-    # The projected lidar fans lead their carts in both directions. A complete
-    # 24-second cycle advances each convoy by one vehicle spacing.
-    assert page.evaluate("""() => {
-        const {traffic:{carriers,carts},tick}=equipmentQA.plant;
-        if(carriers.length!==4 || carts.length!==7 ||
-           !carriers.every(c=>c.getObjectByName('Body in white')))return false;
-        const fans=carts.map(c=>c.children.find(o=>o.isMesh && o.material.transparent &&
-            o.material.map && !o.material.depthWrite && o.position.z>1 && o.position.y<.1));
-        if(fans.some(f=>!f))return false;
-        const sample=t=>{
-            tick(t);
-            const world=o=>o.getWorldPosition(o.position.clone());
-            return {cars:carriers.map(world),bots:carts.map(world),fans:fans.map(world)};
-        };
-        const first=sample(0), next=sample(2), mid=sample(10), fast=sample(12), end=sample(24);
-        tick(0);
-        const forward=first.cars.every((p,i)=>{
-            const dz=next.cars[i].z-p.z;
-            return dz>0 && dz<fast.cars[i].z-mid.cars[i].z && next.cars[i].x===p.x;
-        });
-        const directions=new Set();
-        const scanned=first.bots.every((p,i)=>{
-            const delta=next.bots[i].clone().sub(p);
-            const lead=first.fans[i].clone().sub(p);
-            directions.add(Math.sign(delta.z));
-            return delta.x===0 && lead.z*delta.z>0 && Math.abs(lead.x)<.001 &&
-                next.fans[i].clone().sub(first.fans[i]).distanceTo(delta)<.001;
-        });
-        return forward && scanned && directions.size===2 &&
-            ['cars','bots'].every(lane=>first[lane].every(p=>end[lane].some(q=>p.distanceTo(q)<.001)));
-    }""")
+    vehicle_id = page.evaluate('equipmentQA.road.vehicle.car.uuid')
 
     visit(0)
     project_eye = camera_position()
-    assert factory_eye != project_eye
-    # Only the first career period is loaded. Its fixtures occupy their
-    # own inspection scene, independent of the assembly cells in the hall.
+    assert road_eye != project_eye
+    # Opening the first chapter builds its two remaining fixtures and
+    # transfers the five models from the line to the inspection bench.
     assert page.evaluate("""() => {
         const {stations}=equipmentQA;
         return stations.filter(Boolean).length===5 &&
@@ -159,12 +121,62 @@ with sync_playwright() as p:
         return state()==='Open/Detected/Run' && Math.abs(y-part.position.y)<.001;
     }""")
     page.screenshot(path=str(out/'plc-desktop.png'))
+    # The same carrier travels to the final bay and back. The middle bay
+    # must remain selected when switching from ROAD to its overhead view.
+    def check_car(index):
+        assert page.evaluate("""([index,uuid]) => {
+            equipmentQA.at(0);
+            const {vehicle:{car},carrier}=equipmentQA.road;
+            const stages=new Set(car.children.filter(g=>g.visible && g.userData.stage)
+                .map(g=>g.userData.stage));
+            return factoryState.active===index && car.uuid===uuid && car.parent===carrier &&
+                carrier.visible && Math.abs(carrier.position.x)<.001 &&
+                Math.abs(carrier.position.z-(8.1-11*index))<.001 && stages.size===index &&
+                [...stages].every(s=>s<=index);
+        }""", [index,vehicle_id]), index
+
+    for index in [10,5]:
+        page.evaluate("i=>show('road',i,false)",index)
+        check_car(index)
     page.locator('.mode-nav [data-mode=factory]').click()
     expect(page.locator('#portfolio')).to_have_attribute('data-mode', 'factory')
-    page.wait_for_function("""() => factoryState.mode === 'factory' &&
-        document.querySelector('#scene-viewport').dataset.currentStation === ''""")
-
-    assert page.evaluate('equipmentQA.stations.filter(Boolean).length') == 5
+    check_car(5)
+    assert page.evaluate("""() => {
+        const {stations,road:{bays,pairs,carrier,planCamera}}=equipmentQA;
+        if(bays.length!==11 || pairs.filter(Boolean).length!==11 ||
+           stations.filter(Boolean).length!==11)return false;
+        let root=carrier, fleet=[];
+        while(root.parent)root=root.parent;
+        root.traverse(o=>{
+            if(/^(Assembly carrier|Body carrier|Parts AMR)/.test(o.name))fleet.push(o);
+        });
+        if(fleet.length!==1 || fleet[0]!==carrier)return false;
+        const onScreen=node=>{
+            const p=node.getWorldPosition(node.position.clone()).project(planCamera);
+            return Math.abs(p.x)<1 && Math.abs(p.y)<1 && Math.abs(p.z)<1;
+        };
+        if(!onScreen(carrier) || planCamera.getWorldDirection(carrier.position.clone()).y>-.85)return false;
+        return bays.every((bay,i)=>{
+            if(!stations[i].visible || stations[i].parent!==bay || !onScreen(bay))return false;
+            const {group}=pairs[i];
+            if(!group.visible || !onScreen(group))return false;
+            const arms=group.children.filter(o=>o.name==='Rail carriage');
+            const tools=group.children.filter(o=>o.name==='Tool spindle');
+            return arms.length===2 && tools.length===2 && [-1,1].every(s=>{
+                const arm=arms.find(a=>a.position.x*s>0);
+                const tool=tools.find(t=>t.position.x*s>0);
+                if(!arm?.getObjectByName('Shoulder') || !arm.getObjectByName('Elbow') || !tool)return false;
+                // Both tips must reach the doors at the selected bay. The
+                // other tools remain clear of the moving vehicle's footprint.
+                const tip=tool.localToWorld(tool.position.clone().set(0,-.52,0));
+                if(i!==factoryState.active)return Math.abs(tip.x)>1.5;
+                return Math.abs(tip.x*s-1)<.12 && Math.abs(tip.z-carrier.position.z)<.6;
+            });
+        });
+    }""")
+    page.locator('.mode-nav [data-mode=road]').click()
+    expect(page.locator('#portfolio')).to_have_attribute('data-mode', 'road')
+    check_car(5)
 
     visit(1)
     # Lamps sit between the two robot bases; four vision robots face the fixture.
@@ -212,7 +224,7 @@ with sync_playwright() as p:
     }''')
     # Large SCADA display is in front of treatment vessels, with a separate remote terminal.
     visit(5)
-    assert page.evaluate('equipmentQA.stations.filter(Boolean).length') == 8
+    assert page.evaluate('equipmentQA.stations.filter(g=>g?.visible).length') == 3
     assert page.evaluate('''() => {
         const g=equipmentQA.stations[5],monitor=g.getObjectByName('scada-supervisory-monitor');
         return g.children.filter(o=>o.name==='water-treatment-vessel').every(o=>o.position.z<monitor.position.z)
@@ -244,4 +256,4 @@ with sync_playwright() as p:
     assert before==page.locator('canvas').screenshot()
     assert not errors, errors
     browser.close()
-    print('PASS assembly cells, robots, optical scanners, body carriers, AMR lidar and traffic loop, lazy fixtures, direct factory/project navigation and framing, all 11 stations, gripper signals, overhead optics, robot layout, nozzle/workpiece alignment, remote SCADA, animated telemetry, charge/discharge reversal, reduced motion')
+    print('PASS one vehicle, reversible assembly, paired robots, overhead continuity, lazy project fixtures, all 11 stations, gripper signals, overhead optics, robot layout, nozzle/workpiece alignment, remote SCADA, animated telemetry, charge/discharge reversal, reduced motion')
