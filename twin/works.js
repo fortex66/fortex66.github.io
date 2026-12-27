@@ -80,7 +80,10 @@ export function buildWorks(root,kit,extra=0) {
   const cladding=finish(wallPanels,512,512,6+extra);
   const endWall=finish(wallPanels,512,512,4);
   const ceiling=finish(decking,256,128,12,13+extra*2);
-  sheet(46,10,endWall,0,5,-55.99-more);
+  // Leave a physical opening under the lintel. The camera and the finished
+  // vehicle pass through the same doorway into the yard.
+  for(const s of [-1,1])sheet(19.3,10,endWall,s*13.35,5,-55.99-more);
+  beam(7.41,4.5,.115,slate,0,7.75,-55.92-more);
   sheet(46,72+more,ceiling,0,9.995,midpoint).rotation.x=Math.PI/2;
   for (const side of [-1,1]) {
     sheet(72+more,10,cladding,side*22.99,5,midpoint,-side*Math.PI/2);
@@ -88,8 +91,8 @@ export function buildWorks(root,kit,extra=0) {
   }
 
   // A folded steel sectional door at the far end of the main aisle.
-  for (const x of [-17.3,-9.8,0,9.8,17.3]) {
-    const width=x===0?7.87:5.51;
+  for (const x of [-17.3,-9.8,9.8,17.3]) {
+    const width=5.51;
     beam(width,5.9,.15,trim,x,2.952,-55.88-more);
     beam(width-.42,5.48,.123,slate,x,2.748,-55.741-more);
     for (let k=1;k<10;k++) beam(width-.46,.048,.032,trim,x,k*.544,-55.674-more);
@@ -267,6 +270,66 @@ export function buildWorks(root,kit,extra=0) {
   // out the entire floor in the directional shadow capture.
   hall.traverse(o=>{if(o.isMesh)o.castShadow=false;});
   kit.batchStatic(hall);
+  return buildDoor(root,kit,-55.75-more,slate,zinc,safety);
+}
+
+// Eleven half-metre insulated sections follow a curved track above the light
+// booth. Sample the track by arc length so the joints stay together even on
+// the quarter-turn and the door reverses cleanly on an interrupted departure.
+function buildDoor(root,kit,z,slate,zinc,safety){
+  const {box,steel,black,trim,light}=kit;
+  const frame=new THREE.Group();
+  root.add(frame);
+  const height=5.5,radius=.94,bend=radius*Math.PI/2;
+  for(const s of [-1,1]){
+    box(frame,.24,5.64,.32,trim,s*3.773,2.82,z);
+    box(frame,.09,5.51,.045,steel,s*3.677,2.76,z+.15);
+    box(frame,.27,1.25,.37,safety,s*3.773,.628,z);
+    for(const y of [.32,.88])box(frame,.276,.115,.38,black,s*3.773,y,z);
+    for(let i=0;i<9;i++){
+      const a=(i+.5)*Math.PI/18;
+      box(frame,.135,bend/9+.01,.12,zinc,s*3.744,height+radius*Math.sin(a),
+        z+radius*(1-Math.cos(a))).rotation.x=a;
+    }
+    box(frame,.127,.114,5.68,zinc,s*3.744,height+radius,z+radius+2.84);
+    for(const d of [1.25,5.6])box(frame,.053,2.2,.053,steel,s*3.744,7.54,z+d);
+  }
+  box(frame,7.82,.418,.215,trim,0,5.71,z+.225);
+  box(frame,4.96,.073,.07,light,0,5.725,z+.348);
+  frame.traverse(o=>{o.castShadow=false;});
+  kit.batchStatic(frame);
+  const shutter=new THREE.Group();
+  shutter.name='Dispatch shutter';
+  shutter.position.z=z;root.add(shutter);
+  const pane=new THREE.Group();
+  box(pane,7.431,.503,.114,trim);
+  box(pane,7.39,.473,.131,slate);
+  for(const s of [-1,1]){
+    box(pane,7.37,.022,.014,zinc,0,.227,s*.067);
+    for(const x of [-3.421,-1.396,1.396,3.421])box(pane,.068,.093,.019,steel,x,-.192,s*.07);
+  }
+  const windowPane=pane.clone();
+  for(const s of [-1,1]){
+    box(windowPane,7.27,.412,.023,black,0,0,s*.079);
+    for(let k=-2;k<=2;k++)box(windowPane,1.238,.313,.028,zinc,k*1.385,0,s*.095);
+  }
+  for(const piece of [pane,windowPane]){
+    if(kit.batchEnamel)kit.batchEnamel(piece);
+    else kit.batchStatic(piece);
+  }
+  for(let i=0;i<11;i++)shutter.add((i===5?windowPane:pane).clone());
+  function door(open){
+    const travel=THREE.MathUtils.clamp(open,0,1)*(height+bend);
+    for(let i=0;i<shutter.children.length;i++){
+      const part=shutter.children[i],distance=travel+(i+.5)*.5-height;
+      const a=THREE.MathUtils.clamp(distance/radius,0,Math.PI/2);
+      part.position.y=height+Math.min(0,distance)+radius*Math.sin(a);
+      part.position.z=radius*(1-Math.cos(a))+Math.max(0,distance-bend);
+      part.rotation.x=a;
+    }
+  }
+  door(0);
+  return door;
 }
 
 function wallPanels(c,w,h) {

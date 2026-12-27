@@ -121,14 +121,14 @@ function route(){
   if(mode==='project')return 'project/'+stops[active].id;
   return mode;
 }
-function show(next,index=active,push=true){
+function show(next,index=active,push=true,delivered=false){
   if(next!==mode)resetGesture();
   if(next==='road'||next==='project'||next==='factory'){
     active=index;
     zone=stops[active].zone;
   }
   mode=next;
-  Object.assign(state,{mode,zone,active});
+  Object.assign(state,{mode,zone,active,delivered});
   const factory=mode==='factory',detail=mode==='project',road=mode==='road';
   const content=mode==='about'||mode==='list';
   portfolio.dataset.mode=mode;
@@ -242,6 +242,10 @@ function resetGesture(){
 const canBrowse=()=>['road','factory','project'].includes(mode)&&!dialog.open;
 function browse(direction){
   const next=active+direction;
+  if(mode==='road'&&next===stops.length&&!reducedMotion.matches){
+    window.dispatchEvent(new Event('factory-dispatch'));
+    return;
+  }
   if(!stops[next])return;
   if(mode==='road'||mode==='factory')show(mode,next);
   else if(stops[next].zone===zone)visit(next,true);
@@ -352,10 +356,18 @@ window.addEventListener('keydown',e=>{
     e.preventDefault();browse(e.key==='ArrowRight'||e.key==='ArrowDown'||e.key==='PageDown'?1:-1);
   }
 });
+window.addEventListener('factory-departed',()=>{
+  if(mode!=='road'||active!==stops.length-1)return;
+  const fromControl=document.activeElement.id==='dispatch';
+  show('factory',active,true,true);
+  if(fromControl)focus(bayMap.children[active]);
+});
 window.addEventListener('factory-ready',()=>{ready=true;motion.hidden=!['factory','project','road'].includes(mode);});
 window.addEventListener('factory-visit',e=>visit(e.detail));
 window.addEventListener('factory-unavailable',()=>{
   ready=false;motion.hidden=true;
+  document.querySelector('#dispatch').hidden=true;
+  delete portfolio.dataset.driving;
   stage.style.opacity='';
   stage.classList.remove('webgl-ready');stage.classList.add('scene-unavailable');
   if(mode==='project'||(mode==='road'&&location.hash.startsWith('#cell/')))showNotesOnly(active);

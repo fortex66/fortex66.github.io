@@ -623,32 +623,42 @@ export function buildVehicle(kit) {
     for(const x of [-.181,.181])pad(inside,x,.508,-2.421,.012,.006);
     for(const x of [-.048,0,.048])plate(bright,x,.511,-2.421,.027,.055,.008).rotation.z=-.3;
   }
+  const wheels=[],radius=.384;
   function wheel(s,z){
     // The rolling radius reaches the .482 m deck at the original shell height.
     const y=.258;
     const profile=[[.232,-.122],[.314,-.125],[.349,-.111],[.379,-.08],
-      [.384,-.06],[.384,-.032],[.376,-.026],[.384,-.022],[.384,.022],
-      [.376,.026],[.384,.032],[.384,.06],[.379,.08],[.349,.111],[.314,.125],[.232,.122]];
+      [radius,-.06],[radius,-.032],[.376,-.026],[radius,-.022],[radius,.022],
+      [.376,.026],[radius,.032],[radius,.06],[.379,.08],[.349,.111],[.314,.125],[.232,.122]];
     const rubber=geom('vehicle-tire',()=>new THREE.LatheGeometry(
       profile.map(p=>new THREE.Vector2(...p)),40));
-    mesh(g,rubber,tire,s*.88,y,z).rotation.z=halfPi;
-    pad(flange,s*.88,y,z,.246,.252,'x',40);
-    pad(black,s*1.009,y,z,.225,.008,'x',40);
+    mesh(g,rubber,tire,s*.88,0,0).rotation.z=halfPi;
+    pad(flange,s*.88,0,0,.246,.252,'x',40);
+    pad(black,s*1.009,0,0,.225,.008,'x',40);
     for(let i=0;i<5;i++){
       const a=i*tau/5;
       for(const skew of [-.12,.12]){
         const b=a+skew;
-        plate(bright,s*1.017,y+.142*Math.cos(b),z+.142*Math.sin(b),.015,.19,.026).rotation.x=b+skew*1.66;
+        plate(bright,s*1.017,.142*Math.cos(b),.142*Math.sin(b),.015,.19,.026).rotation.x=b+skew*1.66;
       }
     }
-    pad(flange,s*1.026,y,z,.072,.016,'x',24);
-    pad(black,s*1.036,y,z,.034,.011,'x',24);
+    pad(flange,s*1.026,0,0,.072,.016,'x',24);
+    pad(black,s*1.036,0,0,.034,.011,'x',24);
     for(let i=0;i<5;i++){
       const a=i*tau/5;
-      pad(black,s*1.036,y+.049*Math.cos(a),z+.049*Math.sin(a),.008,.01,'x',8);
+      pad(black,s*1.036,.049*Math.cos(a),.049*Math.sin(a),.008,.01,'x',8);
     }
+    // Batch in axle space so the tyre, rim and spokes turn as one. Keep
+    // the moulded arch rigidly attached to the installed section.
+    const hub=new THREE.Group();
+    hub.name='Rolling wheel';
+    hub.add(...g.children);
+    batchStatic(hub);
+    hub.position.set(0,y,z);
+    wheels.push(hub);
     surface(black,samples(26,0,Math.PI),[[.431,.977],[.445,1.024],[.481,1.026],[.508,1.008]],
       (a,[r,x])=>[s*x,y+r*Math.sin(a),z+r*Math.cos(a)]);
+    return hub;
   }
   function rearFascia(){
     const panel=([w,y,z],u)=>[w*u,y,z+.117*u**4];
@@ -730,10 +740,11 @@ export function buildVehicle(kit) {
           g=new THREE.Group();
           g.name=name;
           g.userData.stage=i;
-          build(s);
+          const moving=build(s);
+          batchStatic(g);
+          if(moving)g.add(moving);
           // The moving load uses the same local contact shadows as the carrier.
           g.traverse(node=>{node.castShadow=false;});
-          batchStatic(g);
           car.add(g);
           parts.push({s,node:g});
         }
@@ -746,8 +757,13 @@ export function buildVehicle(kit) {
       }
     }
   }
+  function roll(distanceMetres){
+    // The car faces local +Z. At the bottom of each tyre the tangential
+    // motion along -Z cancels the car's forward motion, including rewind.
+    for(const hub of wheels)hub.rotation.x=distanceMetres/radius;
+  }
   update(0);
-  return {car,update};
+  return {car,update,roll};
 }
 
 // Older cached scene entry points still request a fixed bare or finished car.

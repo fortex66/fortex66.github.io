@@ -891,7 +891,7 @@ dialog::backdrop {
   background:linear-gradient(#020916b5,transparent 17%,transparent 69%,#020915b8),
     radial-gradient(ellipse 48% 39% at 1% 92%,#030a19e8,transparent);
 }
-#road-cue {
+:is(#road-cue,#dispatch) {
   position:absolute; z-index:3; top:var(--top); left:50%; transform:translateX(-50%);
   pointer-events:none; white-space:nowrap; text-shadow:0 2px 8px #060e20;
   font:500 clamp(16px,1.36vw,26px)/1.4 var(--sans); letter-spacing:.025em;
@@ -918,11 +918,11 @@ dialog::backdrop {
 [data-mode=road] ~ footer #playback { position:absolute; right:0; }
 .inspect-cell { color:var(--ice); padding:12px 0 4px; margin-top:9px; border-bottom:1px solid #6993ac; }
 @media(max-width:1100px) {
-  #road-cue { top:calc(var(--top) + 54px); font-size:15px; }
+  :is(#road-cue,#dispatch) { top:calc(var(--top) + 54px); font-size:15px; }
 }
 @media(max-width:650px) {
   #portfolio[data-mode=road] { --label-size:clamp(12px,3.45vw,16px); --title-size:clamp(27px,8.7vw,43px); }
-  #road-cue { top:calc(var(--top) + 103px); font-size:14px }
+  :is(#road-cue,#dispatch) { top:calc(var(--top) + 103px); font-size:14px }
   #portfolio[data-mode=road]::after { background:linear-gradient(#020916f2,transparent 31%,transparent 54%,#020815ee 89%); }
   [data-mode=road] #station-card { width:90%; bottom:max(55px,9%); }
   [data-mode=road] ~ footer #sequence { flex:1; width:auto; }
@@ -930,11 +930,11 @@ dialog::backdrop {
   [data-mode=road] ~ footer #position { font-size:12px; }
 }
 @media(max-height:660px) {
-  #road-cue { top:83px; font-size:13px; }
+  :is(#road-cue,#dispatch) { top:83px; font-size:13px; }
   #portfolio[data-mode=road] { --label-size:12px; --title-size:clamp(23px,5.6vh,33px); }
 }
 @media(max-height:500px) and (orientation:landscape) {
-  #road-cue { top:42px; font-size:12px }
+  :is(#road-cue,#dispatch) { top:42px; font-size:12px }
   [data-mode=road] #station-card { bottom:42px; }
   [data-mode=road] #station-category { margin-bottom:.36em; }
   [data-mode=road] ~ footer #sequence { flex:none; width:40%; }
@@ -951,7 +951,7 @@ dialog::backdrop {
 }
 #build-stage::before {content:'';width:1.55em;height:2px;background:var(--accent)}
 @media(min-width:1101px) and (max-width:1280px){
-  #road-cue {font-size:16px}
+  :is(#road-cue,#dispatch) {font-size:16px}
 }
 @media(max-width:1100px) and (orientation:landscape){
   #portfolio[data-mode=factory] #road-cue {display:none}
@@ -968,3 +968,21 @@ dialog::backdrop {
 @media(max-height:660px){
   .portrait #build-stage {top:83px}
 }
+
+
+/* The final bay stays inspectable. A single control follows the drive-out. */
+#dispatch {
+  pointer-events:auto; padding:.48em 1em; border:1px solid #cce9ff70;
+  background:#08121dda; color:#f1f8ff; border-radius:2em; min-height:40px;
+}
+#dispatch:hover,#dispatch:focus-visible { border-color:var(--accent); color:var(--accent) }
+.portrait #dispatch:not([hidden]) ~ #build-stage { display:none }
+#portfolio[data-driving] #dispatch {
+  top:auto;bottom:max(15px,calc(var(--top) - 10px));font-size:clamp(14px,1.1vw,19px);
+}
+#portfolio[data-driving] :is(#line-map,#station-card,#build-stage),
+#portfolio[data-driving] ~ footer #detail-actions { visibility:hidden }
+#portfolio[data-driving]::after { background:linear-gradient(#020916bc,transparent 19%,transparent 78%,#02091599) }
+.roof-transition { position:absolute; inset:0; width:100%; height:100%; pointer-events:none }
+#portfolio[data-driving] ~ footer { pointer-events:none }
+#portfolio[data-driving] ~ footer #motion-toggle { pointer-events:auto }

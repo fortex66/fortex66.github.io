@@ -223,13 +223,23 @@ export function buildRoad(renderer,kit,builders,stops){
   const sun=new THREE.DirectionalLight(0xffffff,2.35);
   sun.position.set(-4,9,7);hall.add(sun);
   const building=new THREE.Group();hall.add(building);
-  buildWorks(building,kit,apron);
+  const door=buildWorks(building,kit,apron);
+  const yard=new THREE.Group();
+  hall.add(yard);
+  const horizon=new THREE.Color(0xa8c0d6);
+  const outdoorFog=new THREE.FogExp2(horizon,.0031);
+  function prepareYard(){
+    if(yard.children.length)return;
+    builders.buildExterior(yard,kit);
+    builders.buildSky(yard);
+  }
   const indicate=builders.buildLineServices(building,kit,stops,carrierZ);
   const vehicle=buildVehicle(kit);
   const carrier=buildCarrier(hall,kit,vehicle.car);
   const reflect=buildAisle(renderer,hall,kit,carrier,apron,building);
-  const bays=fitOut(hall,kit,stops);
-  buildSupply(hall,kit,count);
+  const line=new THREE.Group();hall.add(line);
+  const bays=fitOut(line,kit,stops);
+  buildSupply(line,kit,count);
   // Tooling follows the physical assembly sequence, independent of the
   // project models displayed along the right side of the hall.
   const machines=[
@@ -238,10 +248,11 @@ export function buildRoad(renderer,kit,builders,stops){
   ];
   const tools=[];
   function prepareTools(i){
-    const group=new THREE.Group();
-    group.position.z=carrierZ(i);
-    hall.add(group);
-    tools[i]={group,tick:machines[i](group,kit,i)};
+    const group=new THREE.Group(),auxiliary=new THREE.Group();
+    group.position.z=auxiliary.position.z=carrierZ(i);
+    line.add(group,auxiliary);
+    tools[i]={group,tick:machines[i](group,kit,i),auxiliary,
+      inspect:builders.buildAuxiliaryArms(auxiliary,kit,i)};
   }
   function place(i,station){
     const socket=bays[i];
@@ -257,22 +268,36 @@ export function buildRoad(renderer,kit,builders,stops){
   }
   const planCamera=new THREE.OrthographicCamera(-1,1,1,-1,.5,260);
   let floor,lastMirror=-1;
-  function draw(camera,w,h,portrait,dolly,time,optics,quality,moving,plan){
+  function draw(camera,w,h,portrait,dolly,time,optics,quality,moving,{overview:plan,shot,mapRect,delivered}){
     const progress=dolly.position;
     building.visible=!plan;
+    // Once the shutter has shut, the entire production line is occluded.
+    line.visible=!shot||shot.distance<28.1||shot.gate>0;
+    yard.visible=!!shot;
+    if(shot){
+      prepareYard();
+      const outside=smoothstep(shot.t,0,3.8);
+      outdoorFog.color.copy(fog.color).lerp(horizon,outside);
+      outdoorFog.density=lerp(fog.density,.0031,outside);
+    }
+    door(shot?.gate||0);
     if(!plan)indicate(progress);
     hall.background=plan?null:background;
-    hall.fog=plan?null:fog;
+    hall.fog=plan?null:shot?outdoorFog:fog;
+    carrier.visible=!(plan&&delivered);
     carrier.position.z=carrierZ(progress);
     vehicle.update(progress);
+    carrier.userData.dispatch(shot?.lower||0,shot?.distance||0);
+    vehicle.roll(shot?.distance||0);
     hall.userData.gaugeZ=undefined;
     for(let i=0;i<count;i++){
       const visible=!!plan||(i>=progress-1.02&&i<=progress+3.5);
       if(visible&&!tools[i])prepareTools(i);
       if(!tools[i])continue;
-      const {group,tick}=tools[i];
-      group.visible=visible;
+      const {group,tick,auxiliary,inspect}=tools[i];
+      group.visible=auxiliary.visible=visible;
       if(!visible)continue;
+      inspect(carrier.position.z-group.position.z,time);
       const [x,y,z]=vehicleContact(i,progress);
       const gaugeZ=tick(carrier.position.z-group.position.z,time,[x,vehicle.car.position.y+y,-z],
         i===count-1?dolly.finish:0,i);
@@ -281,18 +306,24 @@ export function buildRoad(renderer,kit,builders,stops){
     if(plan){
       if(!floor){floor=planFloor(kit,count);hall.add(floor);}
       floor.visible=true;
-      framePlan(planCamera,plan,w,h,portrait,count);
+      framePlan(planCamera,mapRect,w,h,portrait,count);
       renderer.render(hall,planCamera);
       return;
     }
     if(floor)floor.visible=false;
-    frameRoad(camera,dolly,w,h,portrait);
+    const z=frameRoad(camera,dolly,w,h,portrait);
+    if(shot){
+      if(mapRect)framePlan(planCamera,mapRect,w,h,portrait,count);
+      builders.frameDeparture(camera,shot,w,h,portrait,z,planCamera);
+    }
     const key=Math.round(progress);
     hall.userData.shadowZ=bayZ(key);
-    if(!moving||Math.abs(lastMirror-progress)>.29){
-      reflect(camera);lastMirror=progress;
+    if(shot?shot.distance<15&&Math.abs(lastMirror-(progress+shot.t))>.28:
+        !moving||Math.abs(lastMirror-progress)>.29){
+      reflect(camera);lastMirror=progress+(shot?.t||0);
     }
-    optics(hall,-2-key,14-5*dolly.finish,.98,quality);
+    const wide=shot?smoothstep(shot.t,3.3,7.4):0;
+    optics(hall,-2-key,14-5*dolly.finish+wide*200,.98*(1-wide),quality);
   }
   return {place,draw,carrier,vehicle,bays,tools,planCamera};
 }

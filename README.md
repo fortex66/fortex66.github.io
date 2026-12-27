@@ -11,6 +11,7 @@ Watch a bare body become a finished car as you explore eleven projects in manufa
 ## Exploring the factory
 
 - **ROAD** follows one car on a single autonomous mobile robot (AMR). Scroll down, swipe up or use the arrow keys to go forward. Each wheel gesture advances one station, with time for the part to settle before the next move. Reverse direction to undo the last assembly steps. Click any of the eleven marks to jump to a station, or use Home and End to reach the first and last. The name at the top restarts the tour.
+- **Drive-out** starts automatically after the last station settles on ROAD. The lift lowers, the shutter opens, and the camera follows the car outside before rising above the factory. Use **Skip to overview** to go straight to the map. To replay the exit, open SmartFarm from OVERVIEW and choose **Play drive-out**.
 - **Explore project** opens the notes, system diagram, role and tools. Choose **Inspect in 3D** for a close-up with simulated sensor readings. The close-up controls stay within that career period. **Back to Road** takes you to the same project on the full route.
 - **OVERVIEW** looks down on the same assembly line. Scroll through the stops from above. Select a station to open it on ROAD or choose a date to visit the start of that chapter.
 - **LIST** groups projects by career chapter. Select a title to read the notes or **Inspect** to see the equipment.
@@ -24,6 +25,8 @@ All models are illustrative. The browser simulates each signal locally and has n
 
 The assembly stages are a visual guide to the tour. The project notes describe my actual work at each stop. In ROAD, a travelling optical gauge scans the bare body. Robots fit seats and lamps, overhead vacuum grippers lower the glass, and side fixtures position the doors. The car receives its mirrors and liftgate before the front and rear wheels meet the five-spindle tightening tools. At the light booth, the tools retract, the lamps come on and the camera moves closer to the finished car.
 
+The central line has eight rail-mounted assembly arms and twenty-five auxiliary robots with locating jaws or optical probes. They fold away as the car moves on. On departure, the carrier lowers into the deck, the tyres turn with the car's travel, and eleven shutter panels follow a curved overhead track. The camera passes through the same opening and circles the car. Its final view matches the overhead projection so the roof dissolves in place to reveal the selectable line.
+
 The grippers and their parts use the same position along the line, so they stay together when the direction changes. One normal wheel step takes about 1.7 seconds to complete the fitting. A reverse gesture can interrupt the move immediately. Direct jumps over multiple stations use a faster camera transition.
 
 OVERVIEW uses an orthographic camera above the same Three.js models. It hides the roof and aligns the stations with eleven controls, left to right in landscape and top to bottom in portrait. Changing views preserves the selected stop. ROAD builds nearby equipment as needed and reuses it for close-ups.
@@ -32,7 +35,7 @@ The first frame is a compressed render of the same Three.js scene. The project n
 
 ## Accessibility
 
-Each period and project has a keyboard-accessible button. The motion control pauses ambient movement. Reduced motion also disables camera easing. The text views load directly without downloading the 3D engine. With WebGL unavailable, the poster, progress marks, date buttons and project notes remain available.
+Each period and project has a keyboard-accessible button. The motion control pauses ambient movement and the drive-out. Reduced motion disables camera easing and automatic departure. The drive-out remains available on request. The text views load directly without downloading the 3D engine. With WebGL unavailable, the poster, progress marks, date buttons and project notes remain available.
 
 ## Development
 
@@ -51,6 +54,7 @@ export CHROMIUM_PATH=/usr/bin/chromium
 export PORTFOLIO_URL=http://localhost:4173/dist/
 python3 tests/showcase.py
 python3 tests/equipment.py
+python3 tests/dispatch.py
 ```
 
-The checks cover camera framing, reversals and settling at 30, 60 and 120 simulated frames per second, all eleven projects, wheel gestures across chapter boundaries, touch and keyboard navigation, responsive layouts, reversible car assembly, tool placement, overhead camera alignment, lazy model creation, animated equipment, sensor anchors, project notes, direct links, browser history, reduced motion, image requests and WebGL fallback. Set `SCREENSHOT_DIR` to keep the captures in a specific directory.
+The checks cover camera framing, reversals and settling at 30, 60 and 120 simulated frames per second, all eleven projects, wheel gestures across chapter boundaries, touch and keyboard navigation, responsive layouts, reversible car assembly, tool placement, shutter clearance, drive-out, replay, overhead camera alignment, lazy model creation, animated equipment, sensor anchors, project notes, direct links, browser history, reduced motion, image requests and WebGL fallback. Set `SCREENSHOT_DIR` to keep the captures in a specific directory.

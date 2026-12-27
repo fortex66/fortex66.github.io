@@ -20,8 +20,8 @@ export function buildCarrier(root,kit,car){
     }
   },128,128);
   const shade=new THREE.MeshBasicMaterial({map:shadow,transparent:true,depthWrite:false});
-  function contact(g,w,d,x=0,z=0,y=.014){
-    const plane=mesh(g,unit,shade,x,y,z);plane.rotation.x=-Math.PI/2;
+  function contact(g,w,d,x=0,z=0,y=.014,material=shade){
+    const plane=mesh(g,unit,material,x,y,z);plane.rotation.x=-Math.PI/2;
     plane.scale.set(w,d,1);plane.castShadow=false;
   }
   function chassis(w,d){
@@ -51,22 +51,20 @@ export function buildCarrier(root,kit,car){
     box(g,.119,.032,.02,cyan,0,.31,d/2+.039);
     return g;
   }
-  const pod=chassis(2.31,4.92);
+  const carrier=new THREE.Group(),pod=chassis(2.31,4.92);
+  carrier.name='Assembly carrier';
+  root.add(carrier);
+  carrier.add(pod);
+  // The locating pads retract into the lift before the car rolls off.
+  const pads=new THREE.Group();
   for(const x of [-.56,.56])for(const z of [-.97,.97]){
-    box(pod,.186,.195,.263,trim,x,.554,z);
-    box(pod,.229,.052,.259,chrome,x,.635,z);
+    box(pads,.186,.195,.263,trim,x,.554,z);
+    box(pads,.229,.052,.259,chrome,x,.635,z);
   }
-  car.position.y=.66;
   car.rotation.y=Math.PI;
-  pod.name='Assembly carrier';
-  root.add(pod);
-  contact(pod,3.35,6.28);
-  contact(pod,2.77,5.8,0,0,.016);
-  contact(pod,2.42,5.13,0,0,.489);
-  contact(pod,1.7,4.32,0,0,.493);
   for(const s of [-1,1]){
-    box(pod,.181,.032,3.9,graphite,s*.56,.504,0);
-    box(pod,.055,.043,3.825,steel,s*.55,.519,0);
+    box(pads,.181,.032,3.9,graphite,s*.56,.504,0);
+    box(pads,.055,.043,3.825,steel,s*.55,.519,0);
   }
   for(const x of [-.94,.94]){
     box(pod,.185,.076,.018,cyan,x,.294,2.512);
@@ -78,16 +76,51 @@ export function buildCarrier(root,kit,car){
   }
   cylinder(pod,.092,.166,black,0,.334,2.472);
   cylinder(pod,.094,.031,cyan,0,.315,2.472);
-  const reflected=new THREE.MeshBasicMaterial({map:halo,transparent:true,
-    blending:THREE.AdditiveBlending,color:0x3acbff,opacity:.61,depthWrite:false});
-  for(const x of [-.94,.94]){
-    const patch=mesh(pod,unit,reflected,x,.025,2.79);
-    patch.rotation.x=-Math.PI/2;
-    patch.scale.set(.53,1.73,1);patch.castShadow=false;
-  }
   batchStatic(pod);
-  pod.traverse(node=>{node.castShadow=false;});
-  car.traverse(node=>{node.castShadow=false;});
-  pod.add(car);
-  return pod;
+  batchStatic(pads);
+  pod.add(pads);
+
+  // The carrier shadow stays on the factory floor while the car shadow
+  // rides the deck down, then follows the tyres out of the dispatch bay.
+  const baseShade=shade.clone(),tyreShade=shade.clone();
+  contact(carrier,3.35,6.28,0,0,.014,baseShade);
+  contact(carrier,2.77,5.8,0,0,.016,baseShade);
+  const footprint=new THREE.Group(),onRoad=new THREE.Group();
+  carrier.add(car,footprint,onRoad);
+  contact(footprint,2.42,5.13,0,0,.007);
+  contact(footprint,1.7,4.32,0,0,.011);
+  const spill=color=>new THREE.MeshBasicMaterial({map:halo,transparent:true,
+    blending:THREE.AdditiveBlending,color,depthWrite:false});
+  const reflected=spill(0x3acbff),headlights=spill(0xaddaff),brakes=spill(0xff3545);
+  for(const s of [-1,1]){
+    contact(carrier,.53,1.73,s*.94,2.79,.025,reflected);
+    contact(onRoad,2.1,4.35,s*.84,-3.67,.012,headlights);
+    contact(onRoad,.98,2.2,s*.73,2.67,.012,brakes);
+    for(const z of [-1.506,1.487])contact(onRoad,.48,.66,s*.88,z,.013,tyreShade);
+  }
+  carrier.traverse(node=>{node.castShadow=false;});
+
+  const deck=.482;
+  function dispatch(lowerFraction,driveMetres){
+    const {clamp,smoothstep}=THREE.MathUtils;
+    const lower=clamp(lowerFraction,0,1);
+    pod.position.y=-deck*lower;
+    pads.position.y=-.194*smoothstep(lower,0,.42);
+    car.position.set(0,.66+pod.position.y,-driveMetres);
+    footprint.position.set(0,deck+pod.position.y,car.position.z);
+    onRoad.position.z=car.position.z;
+
+    const beacon=1-smoothstep(lower,.18,.57);
+    glow.opacity=.69*beacon;
+    reflected.opacity=.61*beacon;
+    baseShade.opacity=1-smoothstep(lower,.12,1);
+    const light=smoothstep(lower,.73,1);
+    onRoad.visible=light>0;
+    headlights.opacity=.15*light;
+    brakes.opacity=.13*light;
+    tyreShade.opacity=smoothstep(lower,.981,1);
+  }
+  carrier.userData.dispatch=dispatch;
+  dispatch(0,0);
+  return carrier;
 }
