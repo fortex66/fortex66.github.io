@@ -1,9 +1,11 @@
 import * as THREE from './vendor/three.module.min.js';
 
-import {buildFab} from './twin/fab.js';
-import {buildWaferArm} from './twin/fab-robot.js';
-import {buildFabTool} from './twin/fab-tool.js';
-import {buildCluster} from './twin/fab-cluster.js';
+import {buildPlant} from './twin/plant.js';
+import {buildWorks} from './twin/works.js';
+import {buildAisle,buildBench} from './twin/aisle.js';
+import {buildAssembly} from './twin/assembly.js';
+import {buildBody} from './twin/bodywork.js';
+import {buildTraffic} from './twin/traffic.js';
 import {buildFixture} from './twin/fixtures.js';
 import {buildServices} from './twin/services.js';
 import {buildFarm,buildJourney} from './twin/study.js';
@@ -72,15 +74,18 @@ function createFactory(){
 
   const kit={batchStatic,mesh,geom,box,cylinder,rounded,ring,sphere,tube,standard,texture,white,steel,black,aluminum,graphite,rubber,cobalt,amber,glow};
 
-  const plan=window.factoryPlan;
-  const bays=buildFab(scene,kit,plan,{arm:buildWaferArm,tool:buildFabTool,cluster:buildCluster});
+  kit.shell=standard(0xdbe4ef,.22,.35);
+  kit.trim=standard(0x152133,.31,.42);
+  kit.light=new THREE.MeshBasicMaterial({color:0xf6fcff,toneMapped:false,fog:false});
+  kit.orange=standard(0xff941a,.23,.33);
+  let plant,benchBuilt=false;
   function platform(stop,index){
     const group=new THREE.Group();
     group.name='station-'+stop.id;
     group.userData.stopIndex=index;
     group.position.set(stop.x,stop.baseY,0);
     group.scale.setScalar(stop.size);
-    bays[stop.zone].root.add(group);
+    scene.add(group);
     if(index){
       const fixture=new THREE.Group();
       buildFixture(fixture,kit,stop.id);
@@ -462,103 +467,107 @@ function createFactory(){
     readouts[i]=instrumentation(g,id,arm,plc);
   }
 
-  // Trace just the hovered machine. The larger wash underneath still identifies
-  // its career section when the pointer moves across the gaps in the floor.
-  const corners=texture((ctx,w,h)=>{
-    ctx.fillStyle='#fff';
-    for(const x of [0,w])for(const y of [0,h]){
-      ctx.fillRect(x,y,x?-48:48,y?-5:5);
-      ctx.fillRect(x,y,x?-5:5,y?-35:35);
-    }
-  },256,192);
-  const marker=new THREE.Mesh(new THREE.PlaneGeometry(5.56,3.86),
-    new THREE.MeshBasicMaterial({map:corners,transparent:true,depthWrite:false,toneMapped:false}));
-  marker.rotation.x=-Math.PI/2;
-  marker.position.y=.045;
-  const focusPoint=new THREE.Vector3();
   const visible3D=()=>state.mode==='factory'||state.mode==='project';
-  const overview={x:0,z:0,size:1,baseY:0};
-  const target=()=>state.mode==='project'?stops[state.active]:overview;
-  let shadowPose=-1,revision=0,highlight=-1,hovered=-1;
+  let revision=0,highlight=-1,chosen=null,focusNode=null;
   let detail=Number(state.mode==='project');
-  let centerX=target().x,centerZ=target().z,scaleFactor=target().size;
-  let baseY=target().baseY;
+  let centerX=stops[state.active].x,scaleFactor=stops[state.active].size;
+  let baseY=stops[state.active].baseY;
+  const scrub=document.querySelector('#scrub'),clock=document.querySelector('#clock');
+  const cursor=new THREE.Vector2(),aim=new THREE.Vector3();
+  const toward=(x,to,speed)=>Math.abs(x-to)<.0004?to:x+(to-x)*speed;
   function select(){
-    hover(-1);
     if(!visible3D())return;
     const project=state.mode==='project';
-    if(project)for(const p of stops)if(p.zone===state.zone)prepareStation(p);
+    if(!project&&!plant)plant=buildPlant(renderer,kit,{buildAisle,buildWorks,buildAssembly,buildBody,buildTraffic});
+    if(project){
+      if(!benchBuilt){buildBench(scene,kit);benchBuilt=true;}
+      if(!detail)focusNode=chosen?.node||plant?.presets[state.zone];
+      for(const p of stops)if(p.zone===state.zone)prepareStation(p);
+      if(!detail){
+        const p=stops[state.active];
+        centerX=p.x;scaleFactor=p.size;baseY=p.baseY;
+      }
+    }
+    hover(-1);
     if(project&&[2,3,4].includes(state.active)&&!enclosures.has(state.active)){
       const {cell}=enclosure(stations[state.active],state.active);
       enclosures.set(state.active,cell);
     }
     for(const [i,cell] of enclosures)cell.visible=project&&i===state.active;
+    stations.forEach((g,i)=>g.visible=stops[i].zone===state.zone);
     stage.dataset.currentStation=project?String(state.active):'';
+    scrub.hidden=clock.hidden=project;
     revision++;
     wake();
   }
-  function positionCamera(travel){
-    const {portrait,unit,mid}=state;
-    const mix=THREE.MathUtils.lerp;
-    const w=stage.clientWidth,h=stage.clientHeight;
-    // Travel along the selected rail, easing back a little between stations.
-    const close=detail*(1-travel*.28);
-    const view=portrait?plan.tall:plan.wide;
-    const yaw=mix(view.yaw,portrait?-.19:.29,detail)+(paused?0:pointer.x*.049);
-    const elevation=mix(view.elevation,.37,close)+(paused?0:pointer.y*.034);
-    const distance=mix(plan.distance,18*scaleFactor,close);
+  function overviewCamera(w,h,flight){
+    const tall=state.portrait;
+    camera.clearViewOffset();
+    camera.aspect=w/h;camera.near=.18;camera.far=115;
+    camera.position.set(tall?-3.85:-4.21,tall?4.81:4.45,tall?12.3:11);
+    camera.rotation.set(-(tall?.356:.268)-pointer.y,-(tall?.493:.507)-pointer.x,0,'YXZ');
+    let focal=state.focal;
+    // Push into the chosen cell, then reveal its project bench.
+    if(flight>0&&focusNode){
+      aim.copy(focusNode.position);aim.y=1.27;
+      const dx=aim.x-camera.position.x,dz=camera.position.z-aim.z;
+      camera.rotation.y=THREE.MathUtils.lerp(camera.rotation.y,-Math.atan2(dx,dz),flight);
+      camera.rotation.x=THREE.MathUtils.lerp(camera.rotation.x,-Math.atan2(camera.position.y-aim.y,Math.hypot(dx,dz)),flight);
+      camera.position.lerp(aim,flight*.52);
+      focal*=1+flight*.32;
+    }
+    camera.fov=THREE.MathUtils.radToDeg(2*Math.atan(h/(2*focal)));
+    camera.updateProjectionMatrix();camera.updateMatrixWorld();
+  }
+  function detailCamera(w,h,travel){
+    const {portrait}=state;
+    const approach=(1-THREE.MathUtils.smoothstep(detail,.48,1));
+    const yaw=portrait?-.19:.29;
+    const elevation=.37+.12*approach;
+    const distance=(18+7*travel+3*approach)*scaleFactor;
     const inspectUnit=portrait?Math.min(w/7.6,h/14.7):Math.min(w/11.2,h/7.3);
-    const scale=mix(unit,inspectUnit/scaleFactor,close);
-    const anchorX=mix(state.originX,portrait?.5:.665,detail);
-    const anchorY=mix(mid/h,portrait?.414:.50,detail);
-    const aim=[0,2,3,4].includes(state.active)?1.82:1.42;
-    focusPoint.set(centerX,mix(plan.height,aim*scaleFactor+baseY,detail),centerZ);
+    const scale=inspectUnit/scaleFactor*(1-.33*travel-.38*approach);
+    const height=[0,2,3,4].includes(state.active)?1.82:1.42;
+    aim.set(centerX,height*scaleFactor+baseY,0);
     camera.position.set(Math.sin(yaw)*Math.cos(elevation),Math.sin(elevation),Math.cos(yaw)*Math.cos(elevation))
-      .multiplyScalar(distance).add(focusPoint);
+      .multiplyScalar(distance).add(aim);
+    camera.near=1.5;camera.far=500;
     camera.fov=THREE.MathUtils.radToDeg(2*Math.atan(h/(2*scale*distance)));
-    camera.setViewOffset(w,h,(.5-anchorX)*w,(.5-anchorY)*h,w,h);
-    camera.lookAt(focusPoint);camera.updateMatrixWorld();
+    camera.setViewOffset(w,h,portrait?0:-.165*w,portrait?.086*h:0,w,h);
+    camera.lookAt(aim);camera.updateMatrixWorld();
     return distance;
   }
-  const toward=(x,to,speed)=>Math.abs(x-to)<.0004?to:x+(to-x)*speed;
+  function showTime(){
+    const seconds=time%24;
+    const centis=Math.floor(seconds*100);
+    const two=n=>String(n).padStart(2,'0');
+    clock.textContent='00:'+two(Math.floor(centis/100))+'.'+two(centis%100);
+    scrub.value=seconds;
+    scrub.style.setProperty('--time',seconds/24*100+'%');
+  }
   function draw(delta=0){
     const speed=reduced.matches||paused?1:1-Math.exp(-delta*8.6);
-    const next=target();
-    detail=toward(detail,Number(state.mode==='project'),speed);
+    const end=Number(state.mode==='project');
+    const step=delta/.95;
+    detail=speed===1?end:THREE.MathUtils.clamp(detail+(end?step:-step),0,1);
+    stage.style.opacity=String(THREE.MathUtils.smoothstep(Math.abs(detail-.48),0,.21));
+    const w=stage.clientWidth,h=stage.clientHeight;
+    if(detail<.48){
+      if(!plant)return;
+      if(speed===1)pointer.copy(pointerTarget);
+      else pointer.lerp(pointerTarget,speed);
+      if(pointer.distanceToSquared(pointerTarget)<.000001)pointer.copy(pointerTarget);
+      overviewCamera(w,h,THREE.MathUtils.smoothstep(detail,0,.55));
+      plant.draw(camera,time,highlight,chosen,detail===0&&pointer.equals(pointerTarget),renderOptics,quality);
+      showTime();
+      return;
+    }
+    const next=stops[state.active];
     centerX=toward(centerX,next.x,speed);
-    centerZ=toward(centerZ,next.z,speed);
     scaleFactor=toward(scaleFactor,next.size,speed);
     baseY=toward(baseY,next.baseY,speed);
-    pointer.lerp(pointerTarget,speed);
-    const travel=Math.min(1,Math.hypot(centerX-next.x,centerZ-next.z)/4);
-    const distance=positionCamera(travel);
-    const lift=THREE.MathUtils.smoothstep(detail,.08,.47);
-    const open=THREE.MathUtils.smoothstep(detail,.34,.72);
-    // Only refresh the cached depth map once the lift has settled.
-    const pose=open===1?1:lift===0?0:-1;
-    if(pose!==shadowPose){
-      shadowPose=pose;
-      if(pose!==-1)revision++;
-    }
-    function showObject(object,value){
-      if(object.visible!==value){object.visible=value;revision++;}
-    }
-    bays.forEach((line,i)=>{
-      const selected=i===state.zone;
-      const inFront=plan.lines[i]>plan.lines[state.zone];
-      showObject(line.root,!inFront||detail<.63);
-      // Lower the cleanroom shell below the access floor, then lift the
-      // project fixtures through the same footprint. The rail never moves.
-      line.machines.position.y=selected?-4.2*lift:0;
-      showObject(line.machines,!selected||lift<1);
-      line.update(time);
-      line.paint.opacity=toward(line.paint.opacity,highlight===i?.18:0,speed);
-    });
-    stations.forEach((g,i)=>{
-      const p=stops[i];
-      showObject(g,open>0&&p.zone===state.zone);
-      g.position.y=p.baseY-(1-open)*5;
-    });
+    const travel=Math.min(1,Math.abs(centerX-next.x)/4);
+    const distance=detailCamera(w,h,travel);
     animations.forEach(fn=>fn(time));
     if(stations[0]?.visible)signals=arm.update(time);
     renderOptics(scene,revision,distance,detail,quality);
@@ -576,7 +585,7 @@ function createFactory(){
     last=now;
     if(!paused)time+=delta;
     draw(delta);
-    if(!paused||centerX!==target().x||centerZ!==target().z||detail!==Number(state.mode==='project'))raf=requestAnimationFrame(frame);
+    if(!paused||detail!==Number(state.mode==='project'))raf=requestAnimationFrame(frame);
   }
   function wake(){
     if(!disposed&&!raf){last=0;raf=requestAnimationFrame(frame);}
@@ -591,41 +600,18 @@ function createFactory(){
     if(visible3D())draw();
     wake();
   }
-  const raycaster=new THREE.Raycaster();
-  const projected=new THREE.Vector2();
-  const floor=new THREE.Plane(new THREE.Vector3(0,1,0),0);
-  const bound=new THREE.Box3(),hit=new THREE.Vector3(),extent=new THREE.Vector3(),center=new THREE.Vector3();
   function pick(event){
     const rect=canvas.getBoundingClientRect();
-    projected.set((event.clientX-rect.left)/rect.width*2-1,1-(event.clientY-rect.top)/rect.height*2);
-    raycaster.setFromCamera(projected,camera);
-    let selected=-1,best=Infinity;
-    for(const {index,bayX,bayWidth,z} of stops){
-      center.set(bayX,1.73,z);
-      extent.set(bayWidth,3.46,3.53);
-      bound.setFromCenterAndSize(center,extent);
-      if(!raycaster.ray.intersectBox(bound,hit))continue;
-      const d=camera.position.distanceToSquared(hit);
-      if(d<best){best=d;selected=index;}
-    }
-    if(selected>=0)return [stops[selected].zone,selected];
-    if(!raycaster.ray.intersectPlane(floor,hit))return [-1,-1];
-    return [plan.zoneAt(hit.x,hit.z),-1];
+    cursor.set((event.clientX-rect.left)/rect.width*2-1,1-(event.clientY-rect.top)/rect.height*2);
+    return plant?.pick(cursor,camera);
   }
   const buttons=[...document.querySelectorAll('#cell-map button')];
   const hint=document.querySelector('#map-instruction'),prompt=hint.textContent;
-  function hover(i,index=-1){
-    if(highlight===i&&hovered===index)return;
-    highlight=i;hovered=index;
-    marker.removeFromParent();
-    if(index>=0){
-      marker.material.color.copy(bays[i].paint.color);
-      marker.position.set(stops[index].bayX,.08,0);
-      marker.scale.x=stops[index].bayWidth/5.5;
-      bays[i].root.add(marker);
-    }
-    hint.textContent=index>=0?stops[index].title:prompt;
-    canvas.style.cursor=i>=0?'pointer':'';
+  function hover(i,hit=null){
+    if(highlight===i&&chosen===hit)return;
+    highlight=i;chosen=hit;
+    hint.textContent=i<0?prompt:buttons[i].querySelector('span').textContent;
+    canvas.style.cursor=i>=0?'pointer':'grab';
     buttons.forEach((b,k)=>b.classList.toggle('hot',k===i));
     wake();
   }
@@ -635,17 +621,45 @@ function createFactory(){
     b.addEventListener('pointerenter',()=>hover(i));
     b.addEventListener('pointerleave',()=>hover(-1));
   });
-  canvas.addEventListener('pointermove',e=>{
-    if(e.pointerType!=='mouse')return;
-    if(state.mode==='factory')hover(...pick(e));
-    if(!paused){pointerTarget.set(e.clientX/innerWidth-.5,e.clientY/innerHeight-.5);wake();}
+  let drag=null,moved=false;
+  canvas.addEventListener('pointerdown',e=>{
+    if(state.mode!=='factory'||e.button!==0||!e.isPrimary)return;
+    moved=false;drag={x:e.clientX,y:e.clientY};
+    canvas.setPointerCapture(e.pointerId);
   });
-  canvas.addEventListener('pointerleave',()=>{hover(-1);pointerTarget.set(0,0);wake();});
+  canvas.addEventListener('pointermove',e=>{
+    if(state.mode!=='factory'||detail>0)return;
+    if(drag){
+      const dx=(drag.x-e.clientX)/innerWidth,dy=(e.clientY-drag.y)/innerHeight;
+      if(!moved&&Math.hypot(dx,dy)<.016)return;
+      moved=true;
+      pointerTarget.set(THREE.MathUtils.clamp(dx,-.33,.36),THREE.MathUtils.clamp(dy,-.15,.21));
+      hover(-1);canvas.style.cursor='grabbing';wake();return;
+    }
+    if(e.pointerType==='mouse'){
+      const hit=pick(e);
+      hover(hit?.zone??-1,hit);
+    }
+  });
+  function release(){
+    drag=null;pointerTarget.set(0,0);wake();
+    if(moved)canvas.style.cursor='grab';
+  }
+  canvas.addEventListener('pointerup',release);
+  canvas.addEventListener('pointercancel',release);
+  canvas.addEventListener('pointerleave',()=>hover(-1));
   canvas.addEventListener('click',e=>{
-    if(state.mode!=='factory')return;
-    const [zone,index]=pick(e);
-    if(index>=0)window.dispatchEvent(new CustomEvent('factory-visit',{detail:index}));
-    else if(zone>=0)window.dispatchEvent(new CustomEvent('factory-select',{detail:zone}));
+    if(moved||state.mode!=='factory'||detail>0)return;
+    const hit=pick(e);
+    if(hit){
+      hover(hit.zone,hit);
+      window.dispatchEvent(new CustomEvent('factory-select',{detail:hit.zone}));
+    }
+  });
+  scrub.addEventListener('input',()=>{
+    motion(true);
+    time=Math.min(Number(scrub.value),23.999);
+    showTime();
   });
   function labelMotion(){
     motionButton.setAttribute('aria-pressed',String(paused));

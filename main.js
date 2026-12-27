@@ -6,24 +6,13 @@ const eras = [
   {id:'undergraduate', title:'University Years', period:'2018.03 — 2025.02', projects:['battery','journey','smartfarm']}
 ];
 const stops = eras.flatMap((era,zone)=>era.projects.map(id=>({...projects.find(p=>p.id===id),zone,era:era.id,eraTitle:era.title,period:era.period}))).map((p,index)=>({...p,index}));
-// A separate cleanroom transport line for each chapter. The first frame,
-// hit targets and Three.js camera use these same coordinates.
-const lines=[-9.15,0,9.15];
-const positions=[-11.5,-5.75,0,5.75,11.5,-11.5,0,11.5,-11.5,0,11.5];
+// On inspection, each career has its own local line with even station spacing.
 for(const p of stops){
-  const x=positions[p.index];
-  Object.assign(p,{x,z:lines[p.zone],size:p.index===0?.9:1.04,
-    // Auxiliary processors beside the outer tools belong to the same project.
-    bayWidth:p.zone===0||x===0?5.5:11.25,
-    bayX:p.zone===0?x:x*.75,
-    baseY:p.index===0?.012:.676,order:eras[p.zone].projects.indexOf(p.id)});
+  const chapter=eras[p.zone].projects,order=chapter.indexOf(p.id);
+  Object.assign(p,{order,x:5.75*(order-(chapter.length-1)/2),
+    size:p.index===0?.9:1.04,baseY:p.index===0?.012:.676});
 }
 window.factoryStops=stops;
-function zoneAt(x,z){
-  return Math.abs(x)>15.65?-1:lines.findIndex(line=>z>line-3.8&&z<line+4.26);
-}
-window.factoryPlan={lines,zoneAt,distance:142,height:1.38,
-  wide:{yaw:.152,elevation:.743},tall:{yaw:-1.50,elevation:.95}};
 const portfolio=document.querySelector('#portfolio');
 const dialog=document.querySelector('#project-dialog');
 const content=document.querySelector('#dialog-content');
@@ -81,14 +70,8 @@ const viewport=window.matchMedia('(max-aspect-ratio: 1/1), (max-width: 650px) an
 function frame(){
   const w=stage.clientWidth,h=stage.clientHeight;
   const portrait=viewport.matches;
-  // Place the dates at the head of each track. A phone sees the same three
-  // lines lengthwise, with a label directly underneath each one.
-  const extra=Math.min(112,Math.max(0,(w-400)*.28));
-  const unit=portrait?Math.min(w/29.6,(h-231-extra)/31):Math.min(w/45.4,(h-118)/24.4);
-  const mid=portrait?(h-extra)*.5-17:h*.481;
-  Object.assign(state,{portrait,unit:Math.max(1,unit),mid,originX:portrait?.477:.60});
-  portfolio.style.setProperty('--u',state.unit+'px');
-  portfolio.style.setProperty('--mid',mid+'px');
+  const focal=portrait?Math.max(w*1.07,h*.51):Math.max(w*.625,h*.88);
+  Object.assign(state,{portrait,focal});
   portfolio.classList.toggle('portrait',portrait);
 }
 frame();
@@ -118,6 +101,7 @@ function show(next,index=0,push=true){
   cellMap.hidden=!factory;
   back.hidden=!detail;
   motion.hidden=!ready||content;
+  document.getElementById('axes').hidden=!factory;
   card.hidden=!detail;
   document.querySelector('#map-hint').hidden=!factory;
   document.querySelector('#detail-actions').hidden=!detail;
@@ -244,28 +228,21 @@ function leaveFactoryDetail(){
   show('factory');
   focus(zoneButtons[zone]);
 }
-// Project each station onto the compressed first frame before Three.js loads.
-// The same camera can be unprojected onto concrete for clicks between stations.
+// The lightweight render and 3D view share the date buttons. While the
+// renderer loads, the three principal landmarks stay available too.
 stage.addEventListener('click',event=>{
   if(ready||mode!=='factory')return;
-  const {portrait,unit,mid}=state;
-  const plan=window.factoryPlan;
-  const {yaw,elevation}=portrait?plan.tall:plan.wide;
-  const u=(event.clientX-stage.clientWidth*state.originX)/unit;
-  const v=(event.clientY-mid)/unit;
-  const c=Math.cos(yaw),s=Math.sin(yaw),a=Math.sin(elevation),b=Math.cos(elevation);
-  const groundAt=y=>{
-    const height=y-plan.height;
-    const along=(v*(1-height*a/plan.distance)+height*b)/(a+v*b/plan.distance);
-    const side=u*(1-(height*a+along*b)/plan.distance);
-    return [c*side+s*along,-s*side+c*along];
-  };
-  const [x,z]=groundAt(1.73);
-  for(const p of stops){
-    if(Math.abs(x-p.bayX)<p.bayWidth/2&&Math.abs(z-p.z)<2.12)return visit(p.index);
-  }
-  const area=zoneAt(...groundAt(.65));
-  if(area>=0)chooseCell(area);
+  // Rectangles are relative to the image, before object-fit crops it.
+  const image=document.querySelector('#first-frame');
+  const {width,height,left,top}=image.getBoundingClientRect();
+  const ratio=state.portrait?442/928:1600/1136;
+  const x=.5+(event.clientX-left-width/2)/Math.max(width,height*ratio);
+  const y=.5+(event.clientY-top-height/2)/Math.max(height,width/ratio);
+  const areas=state.portrait?
+    [[.313,.398,.754,.59,0],[.035,.465,.235,.60,1],[.287,.314,.539,.386,2],[.553,.303,.997,.401,0]]:
+    [[.42,.445,.716,.755,0],[.259,.599,.393,.765,1],[.384,.286,.548,.398,2],[.554,.29,.998,.562,0]];
+  const hit=areas.find(([l,t,r,b])=>x>=l&&x<=r&&y>=t&&y<=b);
+  if(hit)chooseCell(hit[4]);
 });
 for(const b of zoneButtons)b.addEventListener('click',()=>chooseCell(+b.dataset.zone));
 for(const b of document.querySelectorAll('button[data-mode]'))b.addEventListener('click',()=>show(b.dataset.mode));
@@ -300,6 +277,8 @@ window.addEventListener('factory-visit',e=>visit(e.detail));
 window.addEventListener('factory-select',e=>chooseCell(e.detail));
 window.addEventListener('factory-unavailable',()=>{
   ready=false;motion.hidden=true;
+  document.querySelector('#scrub').hidden=document.querySelector('#clock').hidden=true;
+  stage.style.opacity='';
   stage.classList.remove('webgl-ready');stage.classList.add('scene-unavailable');
   if(mode==='project')showNotesOnly(active);
 });

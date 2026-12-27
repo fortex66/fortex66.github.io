@@ -19,7 +19,7 @@ with sync_playwright() as p:
         response = route.fetch()
         source = response.text().replace(
             "window.dispatchEvent(new CustomEvent('factory-ready'",
-            "window.equipmentQA={stations,camera,bays,at(t){time=t;draw();}};"
+            "window.equipmentQA={stations,camera,get plant(){return plant},at(t){time=t;draw();}};"
             "window.dispatchEvent(new CustomEvent('factory-ready'")
         route.fulfill(response=response, body=source)
 
@@ -55,77 +55,77 @@ with sync_playwright() as p:
         return page.evaluate('() => { equipmentQA.at(0); return equipmentQA.camera.position.toArray(); }')
 
     expect(page.locator('#portfolio')).to_have_attribute('data-mode', 'factory')
-    factory_eye = camera_position()
-    # Only the three cleanroom lines exist on entry. The career fixtures are
-    # independent of the animated wafer equipment on the overview floor.
+    page.wait_for_function('() => !!window.equipmentQA?.plant')
+    factory_eye = page.evaluate('equipmentQA.camera.position.toArray()')
+    # The hall runs before any of the career fixtures have been constructed.
     assert page.evaluate('equipmentQA.stations.filter(Boolean).length') == 0
-    lines = page.evaluate("""() => equipmentQA.bays.map(({root,machines,shuttles}) => {
-        const world = node => node.getWorldPosition(node.position.clone()).toArray();
-        return {
-            name:root.name, visible:root.visible && machines.visible,
-            z:world(root)[2], stations:machines.children.slice().sort((a,b)=>a.position.x-b.position.x)
-                .map(m=>m.name.split(' ')[0]),
-            shuttles:shuttles.map(world)
-        };
-    })""")
-    assert [row['name'] for row in lines] == ['Line 1','Line 2','Line 3'], lines
-    assert [row['stations'] for row in lines] == [
-        ['arm','tool','arm','tool','arm'],
-        ['tool','cluster','cluster','cluster','tool'],
-        ['tool','arm','cluster','arm','tool'],
-    ], lines
-    assert len({row['z'] for row in lines}) == 3
-    # Each shuttle advances along its own straight rail, at the speed of its
-    # line. This half-second sample falls before the first end-of-track wrap.
-    moved = page.evaluate("""() => {
-        equipmentQA.at(.5);
-        return equipmentQA.bays.map(line=>line.shuttles.map(node=>
-            node.getWorldPosition(node.position.clone()).toArray()));
-    }""")
-    speeds = set()
-    for row, after in zip(lines, moved):
-        before = row['shuttles']
-        assert row['visible'] and len(before) == len(after) == 6, row
-        assert len({p[0] for p in before}) == 6 and len({tuple(p[1:]) for p in before}) == 1
-        assert 0 < before[0][2]-row['z'] < 4
-        delta = after[0][0]-before[0][0]
-        assert delta > 0
-        speeds.add(round(delta, 4))
-        for a, b in zip(before, after):
-            assert a[1:] == b[1:] and abs((b[0]-a[0])-delta) < 1e-5, (a,b)
-    assert len(speeds) == 3
-
-    # Check a full wafer transfer, rotating vacuum chucks, the indexed scan
-    # head and stacked cassette columns on both outer lift tools.
     assert page.evaluate("""() => {
-        const {bays,at}=equipmentQA;
-        const cells=i=>bays[i].machines.children;
-        const forks=[...cells(0),...cells(2)].filter(c=>c.name.startsWith('arm '))
-            .map(c=>c.getObjectByName('Wafer fork'));
-        const chucks=cells(1).filter(c=>c.name.startsWith('cluster '));
-        const scanner=cells(2).find(c=>c.name.startsWith('cluster '));
-        const lifts=cells(2).filter(c=>c.name.startsWith('tool '));
-        const world=node=>node.getWorldPosition(node.position.clone());
-        at(0);
-        const start=forks.map(world);
-        at(2.2);
-        const lowered=scanner.children.map(c=>c.position.y);
-        at(2.9);
-        const allMoving=forks.every((node,i)=>world(node).distanceTo(start[i])>.1)
-            && chucks.every(c=>c.children.some(o=>o.isGroup && Math.abs(o.rotation.y)>.1));
-        const rises=scanner.children.some((c,i)=>c.position.y-lowered[i]>.1);
-        // The wafer material survives batching. Its geometry spans all three
-        // cassette columns and both tiers, unlike a single lithography stage.
-        const wafer=bays[2].shuttles[0].children.find(c=>c.material?.map).material;
-        const stacked=lifts.every(c=>{
-            const stack=c.children.find(o=>o.material===wafer);
-            if(!stack)return false;
-            stack.geometry.computeBoundingBox();
-            const span=stack.geometry.boundingBox.getSize(c.position.clone());
-            return span.x>3 && span.y>1;
+        const {cells,targets,presets}=equipmentQA.plant;
+        return cells.length===12 && [-1,1].every(side=>{
+            const row=cells.filter(({g})=>Math.sign(g.position.x)===side);
+            return row.length===6 && new Set(row.map(({g})=>g.position.z)).size===6 &&
+                row.filter(c=>c.tunnel).length===1;
+        }) && cells.every(({g,car,tunnel})=>
+            g.visible && car.parent===g && car.visible &&
+            car.name===(tunnel?'Finished crossover':'Body in white') &&
+            g.getObjectByName(tunnel?'Inspection arch':'Body shop')) &&
+            presets.length===3 && presets.every((node,zone)=>
+                targets.some(t=>t.node===node && t.zone===zone));
+    }""")
+
+    # Advance the physical simulation without paying for a WebGL draw at each
+    # sample. Each pair of wrists and both optical carriages must traverse.
+    assert page.evaluate("""() => {
+        const {cells,tick}=equipmentQA.plant;
+        const tools=[];
+        for(const {g,tunnel} of cells){
+            if(tunnel)tools.push(g.getObjectByName('Inspection scanner'));
+            else {
+                const pivots=g.children.filter(o=>o.isGroup && o.position.y>1 && o.children.length===3);
+                if(pivots.length!==2)return false;
+                for(const pivot of pivots)tools.push(pivot.children[2]);
+            }
+        }
+        const sample=t=>{
+            tick(t);
+            return tools.map(o=>o.getWorldPosition(o.position.clone()));
+        };
+        const start=sample(0), phases=[2,4,6].map(sample), end=sample(24);
+        tick(0);
+        return start.every((p,i)=>phases.some(step=>p.distanceTo(step[i])>.2) &&
+            p.distanceTo(end[i])<.001);
+    }""")
+
+    # The projected lidar fans lead their carts in both directions. A complete
+    # 24-second cycle advances each convoy by one vehicle spacing.
+    assert page.evaluate("""() => {
+        const {traffic:{carriers,carts},tick}=equipmentQA.plant;
+        if(carriers.length!==4 || carts.length!==7 ||
+           !carriers.every(c=>c.getObjectByName('Body in white')))return false;
+        const fans=carts.map(c=>c.children.find(o=>o.isMesh && o.material.transparent &&
+            o.material.map && !o.material.depthWrite && o.position.z>1 && o.position.y<.1));
+        if(fans.some(f=>!f))return false;
+        const sample=t=>{
+            tick(t);
+            const world=o=>o.getWorldPosition(o.position.clone());
+            return {cars:carriers.map(world),bots:carts.map(world),fans:fans.map(world)};
+        };
+        const first=sample(0), next=sample(2), mid=sample(10), fast=sample(12), end=sample(24);
+        tick(0);
+        const forward=first.cars.every((p,i)=>{
+            const dz=next.cars[i].z-p.z;
+            return dz>0 && dz<fast.cars[i].z-mid.cars[i].z && next.cars[i].x===p.x;
         });
-        at(0);
-        return allMoving && rises && stacked && forks.every((n,i)=>world(n).distanceTo(start[i])<.001);
+        const directions=new Set();
+        const scanned=first.bots.every((p,i)=>{
+            const delta=next.bots[i].clone().sub(p);
+            const lead=first.fans[i].clone().sub(p);
+            directions.add(Math.sign(delta.z));
+            return delta.x===0 && lead.z*delta.z>0 && Math.abs(lead.x)<.001 &&
+                next.fans[i].clone().sub(first.fans[i]).distanceTo(delta)<.001;
+        });
+        return forward && scanned && directions.size===2 &&
+            ['cars','bots'].every(lane=>first[lane].every(p=>end[lane].some(q=>p.distanceTo(q)<.001)));
     }""")
 
     page.locator('#cell-map button[data-zone="0"]').click()
@@ -133,20 +133,17 @@ with sync_playwright() as p:
     check_project(0)
     project_eye = camera_position()
     assert factory_eye != project_eye
-    # Selecting the first line lowers its overview tools and raises only
-    # the five fixtures in that chapter, leaving the transport rail in place.
+    # Only the first career period is loaded. Its fixtures occupy their
+    # own inspection scene, independent of the assembly cells in the hall.
     assert page.evaluate("""() => {
-        const {bays,stations}=equipmentQA;
-        const line=bays[0];
+        const {stations}=equipmentQA;
         return stations.filter(Boolean).length===5 &&
-            !line.machines.visible && line.machines.position.y<0 &&
-            line.shuttles.every(s=>s.visible && s.parent===line.root) &&
-            factoryStops.slice(0,5).every(({index,x,z,baseY})=>{
+            factoryStops.slice(0,5).every(({index,x,baseY})=>{
                 const g=stations[index];
-                if(!g?.visible || g.parent!==line.root)return false;
+                if(!g)return false;
                 const p=g.getWorldPosition(g.position.clone());
                 return g.userData.stopIndex===index && Math.abs(p.y-baseY)<.001 &&
-                       Math.abs(p.x-x)<.001 && Math.abs(p.z-z)<.001;
+                       Math.abs(p.x-x)<.001 && Math.abs(p.z)<.001;
             });
     }""")
     # The callouts must reflect the same mechanical cycle as the gripper.
@@ -169,12 +166,7 @@ with sync_playwright() as p:
     page.wait_for_function("""() => factoryState.mode === 'factory' &&
         document.querySelector('#scene-viewport').dataset.currentStation === ''""")
 
-    assert page.evaluate("""() => {
-        equipmentQA.at(0);
-        return equipmentQA.bays.every(({root,machines})=>
-            root.visible && machines.visible && machines.position.y===0) &&
-            equipmentQA.stations.every(station=>!station.visible);
-    }""")
+    assert page.evaluate('equipmentQA.stations.filter(Boolean).length') == 5
 
     visit(1)
     # Lamps sit between the two robot bases; four vision robots face the fixture.
@@ -254,4 +246,4 @@ with sync_playwright() as p:
     assert before==page.locator('canvas').screenshot()
     assert not errors, errors
     browser.close()
-    print('PASS three independent fab lines, wafer handling, lazy fixtures, direct factory/project navigation and framing, all 11 stations, gripper signals, overhead optics, robot layout, nozzle/workpiece alignment, remote SCADA, animated telemetry, charge/discharge reversal, reduced motion')
+    print('PASS assembly cells, robots, optical scanners, body carriers, AMR lidar and traffic loop, lazy fixtures, direct factory/project navigation and framing, all 11 stations, gripper signals, overhead optics, robot layout, nozzle/workpiece alignment, remote SCADA, animated telemetry, charge/discharge reversal, reduced motion')

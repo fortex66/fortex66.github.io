@@ -15,17 +15,17 @@
     />
     <meta
       property="og:description"
-      content="Three production lines, eleven projects. Explore Eonsang Son’s work in software, automation and applied AI."
+      content="An automotive smart factory, three career periods and eleven projects. Explore Eonsang Son’s work in software, automation and applied AI."
     />
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://fortex66.github.io/" />
     <title>Eonsang Son — Manufacturing Software Engineer</title>
     <link rel="icon" href="./assets/factory.svg" type="image/svg+xml" />
-    <link rel="preload" as="image" href="./assets/factory-fab.webp" media="(orientation: landscape) and (min-width:651px), (orientation: landscape) and (max-height:500px)" fetchpriority="high" />
-    <link rel="preload" as="image" href="./assets/factory-fab-mobile.webp" media="(max-aspect-ratio: 1/1), (max-width:650px) and (min-height:501px)" fetchpriority="high" />
-    <link rel="stylesheet" href="./main-d9c98e4baa68.css" />
+    <link rel="preload" as="image" href="./assets/factory-works.webp" media="(orientation: landscape) and (min-width:651px), (orientation: landscape) and (max-height:500px)" fetchpriority="high" />
+    <link rel="preload" as="image" href="./assets/factory-works-mobile.webp" media="(max-aspect-ratio: 1/1), (max-width:650px) and (min-height:501px)" fetchpriority="high" />
+    <link rel="stylesheet" href="./main-ab2a75bb90b5.css" />
     <script defer src="./data-bc77902ec330.js"></script>
-    <script defer src="./main-d2f4cb11b2c6.js"></script>
+    <script defer src="./main-c93299a89d70.js"></script>
 
   </head>
   <body>
@@ -40,20 +40,20 @@
     </header>
     <main id="portfolio" data-mode="factory">
       <h1 class="sr-only">Eonsang Son — Software, automation, and applied AI</h1>
-      <div id="scene-viewport" data-src="./scene-44832b5476c2.js">
+      <div id="scene-viewport" data-src="./scene-0549db1ed046.js">
         <picture>
-          <source media="(max-aspect-ratio: 1/1), (max-width:650px) and (min-height:501px)" srcset="./assets/factory-fab-mobile.webp" />
-          <img id="first-frame" src="./assets/factory-fab.webp" alt="" fetchpriority="high" />
+          <source media="(max-aspect-ratio: 1/1), (max-width:650px) and (min-height:501px)" srcset="./assets/factory-works-mobile.webp" />
+          <img id="first-frame" src="./assets/factory-works.webp" alt="" fetchpriority="high" />
         </picture>
-        <canvas id="identity-canvas" aria-label="Select a production line to explore a career period, or pick a station."></canvas>
+        <canvas id="identity-canvas" aria-label="Explore the smart factory. Choose a date, robot cell, mobile robot or inspection tunnel."></canvas>
         <div id="signals" hidden aria-hidden="true">
           <svg xmlns="http://www.w3.org/2000/svg"></svg>
         </div>
       </div>
       <nav id="cell-map" aria-label="Explore a career period">
-        <button data-zone="0"><strong>2025 – Present</strong><span>SL Corporation</span><em>05 projects</em></button>
-        <button data-zone="1"><strong>2020 – 2023</strong><span>Industrial Automation</span><em>03 projects</em><small>+ 2024 contract</small></button>
-        <button data-zone="2"><strong>2018 – 2025</strong><span>University</span><em>03 projects</em></button>
+        <button data-zone="0"><em>01</em><strong>2025 – Present</strong><span>SL Corporation</span></button>
+        <button data-zone="1"><em>02</em><strong>2020 – 2023</strong><span>Industrial Automation</span><small>+ 2024 contract</small></button>
+        <button data-zone="2"><em>03</em><strong>2018 – 2025</strong><span>University</span></button>
       </nav>
       <button id="factory-back" hidden>← Factory overview</button>
       <section id="station-card" aria-labelledby="station-title" hidden>
@@ -79,7 +79,7 @@
       <p id="status" class="sr-only" aria-live="polite"></p>
     </main>
     <footer class="factory-footer">
-      <span id="map-hint"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="m5 4 15 8-6 1 4 7-3 1-4-7-4 5Z"/></svg><span id="map-instruction">Select a line or a station</span></span>
+      <span id="map-hint"><span id="map-instruction">Select a line to explore</span></span>
       <div id="detail-actions" hidden>
         <button id="project-back">← Previous</button>
         <span id="scroll-cue"></span>
@@ -87,7 +87,16 @@
         <span id="position"></span>
         <button id="project-next">Next project →</button>
       </div>
-      <button hidden id="motion-toggle" aria-pressed="false" aria-label="Pause ambient motion"><span aria-hidden="true"></span></button>
+      <div id="playback">
+        <button hidden id="motion-toggle" aria-pressed="false" aria-label="Pause ambient motion"><span aria-hidden="true"></span></button>
+        <input type="range" id="scrub" hidden min="0" max="24" step="0.01" value="0" aria-label="Factory simulation time in seconds" />
+        <span id="clock" hidden aria-hidden="true">00:00.00</span>
+      </div>
+      <svg id="axes" aria-hidden="true" viewBox="0 0 78 70" fill="currentColor" font-family="Arial" font-weight="bold" font-size="13">
+        <g fill="#49aeff"><path d="M31 44V14h-3l4-9 4 9h-3v30Z"/><text x="39" y="13">Z</text></g>
+        <g fill="#81e15a"><path d="M31 43 51 25 48 22 58 20 54 30 52 27 32 45Z"/><text x="62" y="24">Y</text></g>
+        <g fill="#ff695b"><path d="M32 43 7 34 7 37 31 45 53 51 52 54 62 52 55 45 54 49Z"/><text x="64" y="58">X</text></g>
+      </svg>
     </footer>
     <dialog id="project-dialog" aria-labelledby="dialog-title">
       <div class="dialog-top"><span id="dialog-index">PROJECT / 01</span><button class="dialog-close" aria-label="Close project details">Close ×</button></div>

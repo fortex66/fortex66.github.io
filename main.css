@@ -108,13 +108,10 @@ button:disabled {
   touch-action:manipulation
 }
 #first-frame {
-  position:absolute; left:calc(60% - var(--u,0px)*4.54); top:calc(var(--mid,50%) + var(--u,0px)*.539125);
-  transform:translate(-50%,-50%); width:calc(var(--u,3vw)*45.4); height:auto;
-  mask-image:linear-gradient(90deg,transparent,black 2%,black 98%,transparent), linear-gradient(transparent,black 6%,black 94%,transparent);
-  mask-composite:intersect;
-  transition:opacity .36s ease
+  position:absolute; inset:0;
+  width:100%; height:100%; object-fit:cover;
+  transition:opacity .32s ease
 }
-.portrait #first-frame { width:calc(var(--u)*29.6); left:calc(47.7% + var(--u)*.6808); top:calc(var(--mid) + var(--u)*1.3284) }
 .webgl-ready #first-frame { opacity:0 }
 #identity-canvas {
   display:block;
@@ -627,7 +624,7 @@ dialog::backdrop {
   text-decoration-thickness:1px;
   text-decoration-color:var(--accent)
 }
-#station-open::after, #cell-map strong::after {
+#station-open::after {
   content:""; display:inline-block; width:.77em; height:.77em; flex-shrink:0; background:currentColor;
   clip-path:polygon(9% 81%,74% 16%,22% 16%,22% 4%,96% 4%,96% 78%,84% 78%,84% 26%,19% 91%);
   transition:transform .23s
@@ -730,62 +727,70 @@ dialog::backdrop {
 [data-zone="2"] { --accent:#bba8ff }
 
 #portfolio[data-mode=factory]::after {
-  background:linear-gradient(#050c1799,transparent 20%,transparent 72%,#040914af);
+  background:linear-gradient(90deg,#030c1be6,#06112599 12%,transparent 27%),
+    linear-gradient(#030b188c,transparent 16%,transparent 76%,#040b19be);
 }
-.factory-footer { justify-content:space-between }
-#map-hint { display:flex; align-items:center; gap:.65em; font:500 clamp(14px,1.18vw,21px) var(--sans); color:#c4d1df }
-#map-hint svg { color:var(--ice) }
+.factory-footer {justify-content:space-between}
 #cell-map {
-  position:absolute; z-index:3; left:var(--edge);
-  top:calc(var(--mid) - var(--u)*1.32);
-  transform:translateY(-50%); width:17.85%;
-  display:grid; grid-template-rows:repeat(3,calc(var(--u)*6.22));
+  position:absolute; z-index:3;left:var(--edge);top:12%;height:79%;
+  display:grid;grid-template-rows:repeat(3,1fr);width:max-content;
 }
 #cell-map button {
-  --marker:7px;
-  position:relative; text-align:left;
-  display:flex; flex-direction:column; align-items:flex-start;
-  justify-content:center; padding:0;
-  font:clamp(16px,min(1.83vw,3.38vh),40px)/1.17 var(--sans);
-  text-shadow:0 2px 6px #020916;
+  position:relative;text-align:left;
+  display:flex;flex-direction:column;align-items:flex-start;
+  justify-content:center;padding:0;line-height:1.25;
+  font-size:clamp(18px,min(1.81vw,3.5vh),39px);
+  text-shadow:0 1px 6px #050b18,0 1px 19px #010910;
 }
-.portrait #cell-map button::before, #portfolio:not(.portrait) #cell-map em::before {
-  content:'';
-  width:var(--marker);height:var(--marker);border-radius:50%;background:var(--accent);
-  box-shadow:0 0 12px var(--accent)
-}
-#cell-map strong { white-space:nowrap; letter-spacing:-.04em; font-weight:600; transition:color .23s }
-#cell-map strong::after { font-size:.72em; color:var(--accent);margin-left:.38em }
-#cell-map span { font-size:clamp(13px,min(1.19vw,2vh),26px);color:#c3d1df; margin-top:.32em; line-height:1.25 }
-#cell-map small { font:500 clamp(11px,min(.97vw,1.6vh),18px)/1.33 var(--sans);color:#ffc888;margin-top:.26em }
-#cell-map :is(button:hover,button.hot,button:focus-visible) {color:var(--accent)}
-#cell-map :is(button:hover,button.hot,button:focus-visible) strong::after { transform:translate(.14em,-.12em) }
+#cell-map strong {letter-spacing:-.026em;font-weight:600;white-space:nowrap;transition:color .2s}
+#cell-map span {font:400 clamp(14px,min(1.13vw,2.08vh),26px)/1.4 var(--sans);margin-top:.25em}
+#cell-map small {margin-top:.26em;font:clamp(12px,min(.95vw,1.7vh),20px) var(--sans)}
 #cell-map em {
-  order:-1; width:100%; margin-bottom:.78em;
-  display:flex; align-items:center; gap:1em;
-  font:500 clamp(11px,min(.98vw,1.73vh),19px)/1 var(--mono);
-  color:var(--accent);white-space:nowrap
+  display:flex;align-items:center;gap:.67em; color:var(--accent);
+  margin-bottom:.5em;font:600 clamp(14px,min(1.23vw,2.3vh),24px)/1 var(--mono);
 }
-#cell-map em::after { content:'';height:1px;flex:1; background:linear-gradient(90deg,var(--accent),transparent); opacity:.6 }
+#cell-map em::before {content:'';width:1.6em;height:3px;background:var(--accent);transition:width .23s}
+#cell-map :is(button:hover,button.hot,button:focus-visible) strong {color:var(--accent)}
+#cell-map :is(button:hover,button.hot,button:focus-visible) em::before {width:2.3em}
+#map-hint {font:clamp(14px,1.05vw,22px) var(--mono);max-width:29vw}
+#playback {display:flex;align-items:center;gap:clamp(9px,1.5vw,27px)}
+#map-hint:not([hidden]) ~ #playback {position:absolute;left:50%;transform:translateX(-50%)}
+#map-hint[hidden] ~ #playback :is(#scrub,#clock),#map-hint[hidden] ~ #axes {display:none}
+#axes {width:clamp(46px,4.4vw,86px);filter:drop-shadow(0 1px 2px #031020)}
+#scrub {
+  cursor:ew-resize;width:clamp(106px,18vw,360px);height:32px;
+  background:linear-gradient(to right,#9adfff var(--time,0%),#ffffff9c 0) center / 100% 2px no-repeat;
+  appearance:none;margin:0;touch-action:none;
+}
+#scrub::-webkit-slider-thumb {appearance:none;background:#42bfff;border-radius:50%;height:11px;width:11px;box-shadow:0 0 10px #218fff}
+#scrub::-moz-range-thumb {border:0;border-radius:50%;background:#42bfff;width:11px;height:11px}
+#clock {font:500 clamp(12px,1.02vw,20px) var(--mono)}
+#portfolio[data-mode=factory] #identity-canvas {touch-action:pinch-zoom}
+#portfolio.portrait[data-mode=factory]::after {
+  background:linear-gradient(#030a18e6,transparent 26%,transparent 51%,#060e1bde 74%,#050a15 100%);
+}
 .portrait #cell-map {
-  left:4.5%;width:91%; top:calc(var(--mid) + var(--u)*15.62 + 4px); gap:2vw;
-  grid-template-columns:repeat(3,1fr); grid-template-rows:auto; transform:none
+  left:var(--edge);width:calc(100% - 2 * var(--edge));top:auto;height:auto;bottom:10.8%;
+  gap:2vw;grid-template-columns:repeat(3,1fr);grid-template-rows:auto;
 }
-.portrait #cell-map button { justify-content:flex-start; font-size:clamp(12px,3.58vw,27px); padding-top:9px; border-top:1px solid #547087 }
-.portrait #cell-map button::before { position:absolute; left:0;top:-4px; --marker:6px }
-.portrait #cell-map span { font-size:clamp(11px,3vw,20px) }
-.portrait #cell-map small { position:static; font-size:clamp(10px,2.5vw,16px); margin-top:.25em }
-.portrait #cell-map em { order:0;margin-bottom:0; font-size:clamp(10px,2.85vw,17px); margin-top:.47em }
-.portrait #cell-map em::after { display:none }
-@media (max-width:1080px) {
-  #portfolio:not(.portrait) #cell-map {width:20%}
+.portrait #cell-map button {justify-content:flex-start;font-size:clamp(12px,3.52vw,27px);min-height:12vh;padding:8px 0}
+.portrait #cell-map em {font-size:clamp(11px,3.1vw,20px);margin-bottom:.7em}
+.portrait #cell-map span {font-size:clamp(11px,3vw,20px);line-height:1.32}
+.portrait #cell-map small {font-size:clamp(10px,2.49vw,17px)}
+.portrait ~ .factory-footer #map-hint {position:absolute;bottom:26vh;max-width:87vw;font-size:clamp(12px,2.6vw,17px)}
+.portrait ~ .factory-footer #map-hint:not([hidden]) ~ #playback {position:static;transform:none}
+.portrait ~ .factory-footer #scrub {width:38vw}
+@media (max-width:850px), (max-height:540px) {
+  #portfolio:not(.portrait) #cell-map button {font-size:clamp(13px,min(2.21vw,3.9vh),18px)}
+  #portfolio:not(.portrait) #cell-map span {font-size:clamp(10px,1.38vw,14px)}
+  #portfolio:not(.portrait) #cell-map em {font-size:11px}
+  #portfolio:not(.portrait) #cell-map small {font-size:10px}
+  #map-hint {font-size:12px}
+  #axes {width:40px}
 }
-@media (max-width:800px), (max-height:540px){
-  #portfolio:not(.portrait) #cell-map strong::after { display:none }
-  #portfolio:not(.portrait) #cell-map button {font-size:clamp(12px,min(2.1vw,3.45vh),20px)}
-  #portfolio:not(.portrait) #cell-map span {font-size:clamp(10px,1.39vw,14px)}
-  #portfolio:not(.portrait) #cell-map em {display:none}
-  #portfolio:not(.portrait) #cell-map small { font-size:10px; margin-top:.3em; }
+@media (max-height:430px) and (orientation:landscape){
+  #cell-map {height:75%;top:13%}
+  #cell-map em {margin-bottom:.24em}
 }
 #factory-back {
   position:absolute; z-index:5;
@@ -844,7 +849,7 @@ dialog::backdrop {
   #station-card:is([data-project=g90],[data-project=process],[data-project=embedded]) h2 { font-size:clamp(22px,6.5vw,30px) }
   #station-summary { margin:.35em 0 0 }
   #map-hint { font-size:13px }
-  .portrait #cell-map strong::after { display:none }
+  .portrait ~ .factory-footer #map-hint {display:none}
   .portrait #cell-map strong { font-size:1em }
 }
 @media(max-height:500px) and (orientation:landscape){

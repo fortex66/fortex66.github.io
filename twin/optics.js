@@ -48,7 +48,7 @@ export function optics(renderer, camera) {
   const size=new THREE.Vector2();
   const uniforms={
     frame:{value:target.texture}, depth:{value:target.depthTexture},
-    detailed:{value:true},near:{value:camera.near},far:{value:camera.far},
+    detailed:{value:true},overview:{value:false},near:{value:camera.near},far:{value:camera.far},
     inverseVP:{value:new THREE.Matrix4()},sunVP:{value:sun.transform},
     skyDepth:{value:sun.depth},
     pixel:{value:new THREE.Vector2()},focus:{value:8},strength:{value:1}
@@ -64,7 +64,7 @@ export function optics(renderer, camera) {
     fragmentShader:`
       uniform sampler2D frame, depth, skyDepth;
       uniform mat4 inverseVP, sunVP;
-      uniform bool detailed;
+      uniform bool detailed,overview;
 
       uniform float near,far,focus,strength;
       uniform vec2 pixel;
@@ -94,7 +94,7 @@ export function optics(renderer, camera) {
         vec4 col=texture2D(frame,vUv);
         float d=near*far/(far-z*(far-near));
         float blur=smoothstep(focus+4.,focus+10.,d)*strength;
-        if(detailed && blur>.02){
+        if(!overview && detailed && blur>.02){
           vec2 r=vec2(blur*2.8,0.);
           vec4 sum=col*2.;
           for(int i=0;i<8;i++){
@@ -124,9 +124,21 @@ export function optics(renderer, camera) {
         float ground=1.-smoothstep(-.84,-.81,pos.y);
         vec2 pos2=vUv-.5;
         film*=1.-ground*min(.84,dot(pos2,pos2)*1.9);
-        col.rgb*=film;
+        if(overview){
+          film=mix(vec3(1.07,1.08,1.1),vec3(.49,.55,.64),shade);
+          // Local contrast plus a small halo from high-output LED strips.
+          vec3 glare=vec3(0.);
+          if(detailed){
+            vec2 tap=vec2(2.7,1.24);
+            for(int i=0;i<8;i++){
+              glare+=max(texture2D(frame,vUv+tap*pixel).rgb-.62,0.);
+              tap=mat2(-.867,.747,-.747,-.867)*tap;
+            }
+          }
+          col.rgb=pow(col.rgb*film,vec3(1.055))+.11*glare;
+        }else col.rgb*=film;
         // Fade the far floor into the studio backdrop on tall screens.
-        float haze=smoothstep(focus+23.,focus+56.,d);
+        float haze=overview?0.:smoothstep(focus+23.,focus+56.,d);
         gl_FragColor=mix(col,vec4(.004,.008,.015,1.),haze);
         #include <colorspace_fragment>
       }`
@@ -134,6 +146,7 @@ export function optics(renderer, camera) {
   screen.add(new THREE.Mesh(new THREE.PlaneGeometry(2,2),material));
   return (scene,key,focus,amount,quality)=>{
     uniforms.detailed.value=quality>.8;
+    uniforms.overview.value=key===-1;
     sun.capture(scene,key);
     renderer.getDrawingBufferSize(size);
     target.setSize(size.x,size.y);

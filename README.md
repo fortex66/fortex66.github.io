@@ -1,6 +1,6 @@
 # Eonsang Son — The Factory Floor
 
-Three parallel production lines lead to eleven projects in manufacturing software, industrial automation, applied AI and web development. Choose a period to start at its first project, or pick a station to go straight to that project.
+Explore eleven projects in manufacturing software, industrial automation, applied AI and web development through an interactive automotive assembly hall. Choose a date to enter a chapter, or go directly to a project from **LIST**.
 
 | Period | Career chapter | Project models | Projects |
 | --- | --- | --- | --- |
@@ -10,7 +10,8 @@ Three parallel production lines lead to eleven projects in manufacturing softwar
 
 ## Exploring the factory
 
-- **FACTORY** shows all three lines at once. The date ranges sit beside the lines on wide screens. The camera turns on portrait screens so the three lines run vertically, with dates below them.
+- **FACTORY** looks down an assembly aisle. Select a body carrier or assembly cell for SL Corporation, a parts robot for industrial automation, or an inspection tunnel for the university projects. The same choices are available as date buttons on the left or below the scene.
+- Drag the factory view to look around. Release to return to the starting view. Use the play control to pause or resume motion. Drag the time slider to pause at a particular point in the 24-second cycle.
 - Scroll, swipe, use the arrow keys or choose **Previous** and **Next project** to move one machine at a time within the selected period. The counter and desktop progress bar follow that period.
 - Scroll and swipe gestures stop at the first and last project. Choose **Overview** at either end to return to the floor and pick another period.
 - **Project notes** opens a project's description, system diagram, role and tools. Escape closes the notes or returns from the project to the full floor. **Factory overview** returns at any point.
@@ -23,13 +24,13 @@ The address bar stores the selected view. For example, [Water Treatment SCADA](h
 
 All models are illustrative. The browser simulates each signal locally and has no connection to factory networks. The gripper uses inverse kinematics to lift and release a workpiece. The part sensor, grip state and projected labels follow the same cycle. The water plant shows simulated measurements on its SCADA screen. The battery bench tracks charge, discharge and current direction.
 
-The overview borrows its layout from a semiconductor cleanroom. Each line has a straight rail with six moving wafer carriers. The transfer robots, vacuum chambers and optical inspection table help distinguish the periods. Selecting a line reveals the project models for that chapter. The browser builds the models on the first visit to each line.
+The assembly hall is an original Three.js model created for navigation. Four platforms carry unfinished vehicle bodies through the center aisle. Seven autonomous mobile robots transport parts past ten assembly cells and two optical inspection tunnels. The blue route markings and sensor projections illustrate the traffic flow. The browser constructs the detailed project models the first time you enter each chapter.
 
-The first frame is a compressed render of the same Three.js scene. The dates and station positions respond to input while the local modules load. The renderer batches static geometry, caches shadows and adapts resolution to frame time. It suspends drawing in dialogs, text views and hidden tabs. Project photos and recordings are never requested.
+The first frame is a compressed render of the same Three.js scene. The dates and station positions respond to input while the local modules load. Repeated parts share instanced geometry. The renderer caches reflections and shadows and adapts resolution to frame time. It suspends drawing in dialogs, text views and hidden tabs. Project photos and recordings are never requested.
 
 ## Accessibility
 
-Every selectable model has a keyboard-accessible button. The motion control pauses ambient movement. Reduced motion also disables camera easing. The text views load directly without downloading the 3D engine. If WebGL is unavailable, the dates, equipment and project links open the corresponding project notes in the text index.
+Each period and project has a keyboard-accessible button. The motion control pauses ambient movement. Reduced motion also disables camera easing. The text views load directly without downloading the 3D engine. If WebGL is unavailable, the dates, equipment and project links open the corresponding project notes in the text index.
 
 ## Development
 
@@ -49,4 +50,4 @@ python3 tests/showcase.py
 python3 tests/equipment.py
 ```
 
-The checks cover all eleven model targets, wheel gestures, section boundaries, touch and keyboard navigation, responsive layouts, independent wafer carriers, lazy model creation, animated equipment, sensor anchors, project notes, direct links, browser history, reduced motion, image requests and WebGL fallback. Set `SCREENSHOT_DIR` to keep the captures in a specific directory.
+The checks cover the three chapter entrances, the timeline, all eleven project models, wheel gestures, section boundaries, touch and keyboard navigation, responsive layouts, vehicle motion, lazy model creation, animated equipment, sensor anchors, project notes, direct links, browser history, reduced motion, image requests and WebGL fallback. Set `SCREENSHOT_DIR` to keep the captures in a specific directory.

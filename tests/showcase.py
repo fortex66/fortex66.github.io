@@ -63,17 +63,21 @@ with sync_playwright() as p:
     expect(page.locator('#cell-map strong')).to_have_text(['2025 – Present','2020 – 2023','2018 – 2025'])
     expect(page.locator('#cell-map small')).to_have_text('+ 2024 contract')
     starts=['PLC AI Studio','Water Treatment SCADA','EV Battery Management']
-    expect(page.locator('#cell-map em')).to_have_text(['05 projects','03 projects','03 projects'])
-    # Pick all eleven project areas on the three parallel production lines.
-    centers=[(554,209),(730,221),(930,247),(1070,250),(1244,274),
-             (497,383),(863,422),(1222,452),
-             (441,578),(811,630),(1208,649)]
+    expect(page.locator('#cell-map em')).to_have_text(['01','02','03'])
+    # Ten assembly cells, the mobile fleet and two optical tunnels act as
+    # chapter entrances. Sample a carrier, a parts robot and the right tunnel.
+    centers=[(827,565),(463,626),(589,282)]
     titles=page.evaluate("factoryStops.map(p=>p.title)")
-    for index,(x,y) in enumerate(centers):
+    expect(page.locator('#clock')).to_have_text('00:00.00')
+    for second in [6.25,0]:
+        page.locator('#scrub').evaluate("""(el,t)=>{
+          el.value=t; el.dispatchEvent(new Event('input',{bubbles:true}));
+        }""",second)
+        expect(page.locator('#clock')).to_have_text('00:%05.2f'%second)
+        expect(page.locator('#motion-toggle')).to_have_attribute('aria-pressed','true')
+    for i,(x,y) in enumerate(centers):
         page.mouse.move(x,y)
-        expect(page.locator('#map-instruction')).to_have_text(titles[index])
-    # Pick each chapter's first model directly.
-    for i,(x,y) in enumerate([centers[0],centers[5],centers[8]]):
+        expect(page.locator('#map-instruction')).to_have_text(['SL Corporation','Industrial Automation','University'][i])
         page.mouse.click(x,y)
         expect(page.locator('#portfolio')).to_have_attribute('data-mode','project')
         expect(page.locator('#station-title')).to_have_text(starts[i])
@@ -93,7 +97,8 @@ with sync_playwright() as p:
     page.locator('#project-back').click()
     expect(page.locator('#station-title')).to_have_text(starts[2])
     page.locator('#factory-back').click()
-    page.mouse.click(*centers[7])
+    page.locator('#cell-map [data-zone="1"]').click()
+    page.locator('#sequence [data-stop="7"]').click()
     expect(page.locator('#station-title')).to_have_text('ForTex-Viewer')
     expect(page.locator('#position')).to_have_text('03 / 03')
     page.locator('#project-next').click()
@@ -178,7 +183,7 @@ with sync_playwright() as p:
             });
         }'''), (w,h)
         page.screenshot(path=str(out/f'map-{w}.png'))
-    page.touchscreen.tap(176,524)
+    page.touchscreen.tap(53,469)
     expect(page.locator('#station-title')).to_have_text(starts[1])
     check_signals(page)
     page.screenshot(path=str(out/'mobile-water.png'))
@@ -221,6 +226,11 @@ with sync_playwright() as p:
     expect(fallback.locator('#motion-toggle')).to_be_hidden()
     fallback.keyboard.press('Escape')
     expect(fallback.locator('.project-name[data-project="water"]')).to_be_focused()
+    for i,(x,y) in enumerate([(204,419),(53,469),(150,304)]):
+        fallback.locator('.wordmark').click()
+        fallback.touchscreen.tap(x,y)
+        expect(fallback.locator('#dialog-title')).to_have_text(starts[i])
+        fallback.keyboard.press('Escape')
     fallback.locator('.wordmark').click()
     fallback.locator('#cell-map [data-zone="2"]').tap()
     expect(fallback.locator('#dialog-title')).to_have_text(starts[2])
@@ -233,7 +243,7 @@ with sync_playwright() as p:
     fallback.locator('.project-name[data-project="plc-ai"]').click()
     expect(fallback.locator('#dialog-title')).to_have_text('PLC AI Studio')
     assert not re.search(r'[가-힣]',fallback.locator('body').inner_text())
-    allowed={urljoin(url+'/', 'assets/'+asset) for asset in ['factory-fab.webp','factory-fab-mobile.webp']}
+    allowed={urljoin(url+'/', 'assets/'+asset) for asset in ['factory-works.webp','factory-works-mobile.webp']}
     assert set(images)==allowed, set(images)
     assert not errors,errors
     browser.close()
