@@ -24,7 +24,7 @@ with sync_playwright() as p:
         route.fulfill(response=response, body=source)
 
     page.route('**/scene-*.js', instrument)
-    page.goto(url, wait_until='networkidle')
+    page.goto(url.rstrip('/')+'/#overview', wait_until='networkidle')
     page.wait_for_selector('.webgl-ready')
 
     # Each machine exposes its own three projected signals in the project view.
@@ -128,9 +128,7 @@ with sync_playwright() as p:
             ['cars','bots'].every(lane=>first[lane].every(p=>end[lane].some(q=>p.distanceTo(q)<.001)));
     }""")
 
-    page.locator('#cell-map button[data-zone="0"]').click()
-    expect(page.locator('#portfolio')).to_have_attribute('data-mode', 'project')
-    check_project(0)
+    visit(0)
     project_eye = camera_position()
     assert factory_eye != project_eye
     # Only the first career period is loaded. Its fixtures occupy their
@@ -161,7 +159,7 @@ with sync_playwright() as p:
         return state()==='Open/Detected/Run' && Math.abs(y-part.position.y)<.001;
     }""")
     page.screenshot(path=str(out/'plc-desktop.png'))
-    page.locator('#factory-back').click()
+    page.locator('.mode-nav [data-mode=factory]').click()
     expect(page.locator('#portfolio')).to_have_attribute('data-mode', 'factory')
     page.wait_for_function("""() => factoryState.mode === 'factory' &&
         document.querySelector('#scene-viewport').dataset.currentStation === ''""")

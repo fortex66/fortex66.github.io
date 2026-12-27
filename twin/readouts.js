@@ -30,9 +30,9 @@ export function instrumentation(station, id, arm, plc) {
       ['FLOW',[1.53,1.46,.23],t=>(48+Math.sin(t*.5)*3).toFixed(1)]
     ],
     water: [
-      ['RAW WATER',[-1.4,2.05,-1.24],t=>Math.round(56+6*Math.sin(t*.25))+'%'],
-      ['TREATMENT',[-.22,1.93,.88],t=>Math.round(73+6*Math.sin(t*.25+.8))+'%'],
-      ['REMOTE',[1.69,1.53,1.05],'Online']
+      ['RAW WATER',[-1.931,2.05,-.36],t=>Math.round(56+6*Math.sin(t*.25))+'%'],
+      ['TREATMENT',[.998,1.845,1.169],t=>Math.round(73+6*Math.sin(t*.25+.8))+'%'],
+      ['REMOTE',[2.316,1.865,.789],'Online']
     ],
     embedded: [
       ['CONTROL',[-.7,1.61,.15],'C++'],

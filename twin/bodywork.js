@@ -80,6 +80,9 @@ export function buildBody(kit,finished=false) {
   const belt=z=>.9-.027*z;
   const sideX=(y,z)=>.933+.035*Math.sin((y-.11)*Math.PI/.76)
     +.019*Math.exp(-((y-.764)**2)/.004)+.012*z*z/4;
+  const edge=(y,z)=>mix(sideX(Math.min(y,belt(z)),z),roofWidth(z),
+    THREE.MathUtils.clamp((y-belt(z))/(top(z)-.066-belt(z)),0,1));
+  const rearPillar=[[-2.153,-1.893,.93],[-2.103,-1.888,1.027],[-1.829,-1.649,1.248],[-1.599,-1.407,1.427]];
   const nose=(u)=>2.322-.195*u**4;
   const hood=(t,u)=>{
     const z=mix(1.004+.107*(1-u*u),nose(u),t);
@@ -93,9 +96,9 @@ export function buildBody(kit,finished=false) {
   // Roof aperture, headers and stamped bows over the passenger compartment.
   for(const [a,b] of [[-1.62,-1.401],[.115,.391]])surface(paint,samples(4,a,b),cross,roof);
   if(finished)surface(glass,samples(12,-1.401,.115),samples(20,-.804,.804),roof);
-  else for(const z of [-1.066,-.641,-.201]){
-    surface(flange,[z-.024,z+.024],samples(10,-.845,.845),(s,u)=>{
-      const p=roof(s,u);p[1]-=.048;return p;
+  else for(const z of [-1.102,-.486]){
+    surface(flange,[[-.038,-.048],[-.038,-.021],[-.029,-.011],[.037,-.011]],samples(14,-.928,.928),([dz,dy],u)=>{
+      const p=roof(z+dz,u);p[1]+=dy;return p;
     });
   }
   for(const s of sides){
@@ -125,6 +128,7 @@ export function buildBody(kit,finished=false) {
   // Windshield and liftgate share the taper of their adjoining roof headers.
   for(const end of sides) {
     const front=end===1;
+    if(!front&&!finished)continue;
     const rz=front ? .391 : -1.62;
     const lower=front?1.004:-2.135;
     const ly=front ? .873 : .962;
@@ -148,13 +152,12 @@ export function buildBody(kit,finished=false) {
   plate(recess,0,.105,0,1.395,.098,4.166);
   plate(inside,0,.127,.015,1.78,.117,2.073);
   if(!finished){
-    const tub=[[-2.11,.369,.711],[-1.292,.346,.708],[-1.037,.342,.826],
+    const tub=[[-2.281,.31,.781],[-1.292,.307,.709],[-1.037,.306,.826],
       [-.936,.328,.871],[-.804,.215,.871],[-.71,.189,.871],
       [.649,.189,.871],[.756,.201,.895],[.938,.378,.889],[.949,.784,.911],
       [1.008,.855,.91],[1.116,.903,.876]];
     surface(inside,tub,[-1,-.85,0,.85,1],([z,y,w],u)=>[w*u,y,z]);
     for(const x of [-.484,-.28,.28,.484]){
-      plate(flange,x,.367,-1.55,.055,.049,.829);
       plate(flange,x,.545,.902,.067,.334,.045);
       pad(recess,x,.617,.877,.027,.014,'z',8);
     }
@@ -172,11 +175,31 @@ export function buildBody(kit,finished=false) {
       for(const z of [-.53,.199,.552])pad(black,x,.257,z,.022,.013,'y',8);
     }
     for(const x of [-.498,.498])plate(inside,x,.19,.003,.209,.126,4.207);
-    plate(recess,0,.614,-1.991,1.694,.513,.076);
-    for(let i=0;i<6;i++)plate(inside,-.66+i*.261,.605,-1.937,.114,.452,.052);
-    for(const y of [.438,.748,.851]){
-      plate(flange,0,y,-1.887,1.74,.052,.056);
-      plate(black,0,y-.033,-1.901,1.704,.026,.048);
+    const seatback=[[.308,-.961],[.356,-.961],[.378,-.925],[.49,-.93],[.512,-.944],
+      [.539,-.944],[.559,-.931],[.738,-.945],[.776,-.984],[.801,-.984],[.826,-.929]];
+    surface(inside,seatback,[-.816,.816],([y,z],x)=>[x,y,z]);
+    plate(flange,0,.809,-.938,1.643,.037,.129);
+    plate(recess,0,.363,-.967,1.476,.042,.03);
+    for(const x of [-.576,0,.576]){
+      plate(recess,x,.588,-.961,.063,.326,.024);
+      plate(flange,x+.013,.594,-.977,.013,.262,.01);
+      for(const y of [.451,.661])pad(black,x-.082,y,-.951,.028,.026);
+    }
+    // Swaged ribs and pockets pressed into the load floor. Bevels reflect
+    // overhead light from both sides rather than depending on a screen map.
+    for(const x of [-.536,-.339,-.124,.124,.339,.536]){
+      const runs=Math.abs(x)===.339 ? [[-2.164,-1.962],[-1.498,-1.06]] : [[-2.164,-1.06]];
+      for(const [a,b] of runs){
+        surface(flange,[a,a+.041,b-.05,b],[-.037,-.02,.02,.037],(z,dx)=>{
+          const raised=Math.abs(dx)<.03&&z>a&&z<b;
+          return [x+dx,raised?.326:.311,z];
+        });
+      }
+    }
+    for(const x of [-.331,.331]){
+      const rectangle=[[-1,-.86],[-.86,-1],[.86,-1],[1,-.86],[1,.86],[.86,1],[-.86,1],[-1,.86],[-1,-.86]];
+      surface(flange,rectangle,[[1,.31],[.933,.329],[.818,.329],[.762,.31]],
+        ([u,v],[r,y])=>[x+u*r*.142,y,-1.736+v*r*.185]);
     }
   }
   for(const s of sides) {
@@ -193,8 +216,6 @@ export function buildBody(kit,finished=false) {
         pad(inside,s*.89,.214,z,.018,.009,'y',8);
       }
     }
-    const edge=(y,z)=>mix(sideX(Math.min(y,belt(z)),z),roofWidth(z),
-      THREE.MathUtils.clamp((y-belt(z))/(top(z)-.066-belt(z)),0,1));
     const pillar=(points,mat=paint)=>{
       surface(mat,points,[[0,-.047],[0,0],[.13,.007],[.83,.007],[1,0],[1,-.047]],([z0,z1,y],[a,offset])=>{
         const z=mix(z0,z1,a);
@@ -216,11 +237,12 @@ export function buildBody(kit,finished=false) {
       [.876,.99,.918],[.731,.843,1.067],[.464,.555,1.31],[.355,.464,1.403],[.241,.394,1.445]];
     const b=[[-.212,.018,.154],[-.166,-.011,.233],[-.147,-.037,.356],[-.137,-.034,.888],
       [-.149,-.045,1.287],[-.159,-.044,1.407],[-.207,.003,1.481]];
-    const c=[[-1.022,-.863,.161],[-1.036,-.934,.268],[-1.152,-1.032,.539],[-1.364,-1.226,.698],
-      [-1.63,-1.379,.843],[-1.672,-1.411,.935],[-1.585,-1.386,1.152],[-1.448,-1.342,1.354],[-1.458,-1.249,1.459]];
+    const c=finished?[[-1.022,-.863,.161],[-1.036,-.934,.268],[-1.152,-1.032,.539],[-1.364,-1.226,.698],
+      [-1.63,-1.379,.843],[-1.672,-1.411,.935],[-1.585,-1.386,1.152],[-1.448,-1.342,1.354],[-1.458,-1.249,1.459]]
+      :[[-1.022,-.863,.161],[-1.024,-.908,.268],[-1.091,-.955,.539],[-1.168,-1.034,.698],
+      [-1.294,-1.131,.843],[-1.35,-1.206,.935],[-1.33,-1.208,1.152],[-1.316,-1.194,1.354],[-1.342,-1.162,1.459]];
     pillar(a);pillar(b,finished?black:paint);pillar(c);
-    const d=[[-2.153,-1.893,.93],[-2.103,-1.888,1.027],[-1.829,-1.649,1.248],[-1.599,-1.407,1.427]];
-    pillar(d);
+    pillar(rearPillar);
     surface(paint,samples(16,-1.659,.396),[[0,0],[.011,.011],[.046,.008],[.059,-.009],[.059,-.042]],(z,[drop,dx])=>
       [s*(roofWidth(z)+dx),top(z)-.063-drop,z]);
     for(const [points,which] of [[a,0],[b,0],[b,1],[c,1]]){
@@ -268,7 +290,12 @@ export function buildBody(kit,finished=false) {
       plate(paint,s*1.008,.987,.829,.124,.075,.171);
     }
     // Rear quarter glass is open on the stamped shell.
-    surface(paint,[-2.135,-1.879,-1.433],[[.895,.944],[.949,.94],[.971,.917]],(z,[y,x])=>[s*x,y,z]);
+    surface(paint,[-2.135,-1.879,finished?-1.433:-1.272],[[.895,.944],[.949,.94],[.971,.917]],(z,[y,x])=>[s*x,y,z]);
+    if(!finished) {
+      seam(flange,[...c.slice(5).map(([z,,y])=>[s*edge(y,z),y,z]),
+        ...rearPillar.slice().reverse().map(([,z,y])=>[s*edge(y,z),y,z])],.01);
+      seam(bright,[-1.87,-1.637,-1.361].map(z=>[s*.929,.958,z]),.01);
+    }
     if(finished){
       surface(glass,[0,1],samples(7),(u,t)=>{
         const z=mix(mix(-1.956,-1.563,t),mix(-1.362,-1.324,t),u);
@@ -311,7 +338,8 @@ export function buildBody(kit,finished=false) {
       surface(paint,base,[0,.277,.56,.758,.876,.946,1],([x,y,z],t)=>{
         const a=front?(z-1.004)/1.123:0;
         const h=front ? .873-.025*a-.131*a*a : belt(z);
-        return [mix(x,s*.938,t)+s*.021*Math.sin(t*Math.PI),mix(y,h,t),z];
+        const dz=!front&&!finished ? -.302*t*t*Math.max(0,(z-axle)/.509) : 0;
+        return [mix(x,s*.938,t)+s*.021*Math.sin(t*Math.PI),mix(y,h,t),z+dz];
       });
       for(const sign of sides){
         const z0=axle+sign*r,z1=sign===1?hi:lo;
@@ -324,6 +352,17 @@ export function buildBody(kit,finished=false) {
         }
       }
       if(!finished){
+        if(!front){
+          seam(inside,[[.934,.928,-2.123],[.966,.857,-1.98],[.99,.783,-1.876],[1,.691,-1.781]],.005);
+          surface(paint,[[.058,1],[.276,.995],[.47,.989],[.674,.968],[.724,.966]],
+            [[-1.94,0],[-1.976,-.008],[-2.125,-.014],[-2.156,-.042]],([y,x],[z,dx])=>[s*(x+dx),y,z]);
+          for(const y of [.164,.417]){
+            const x=.995-.029*(y-.164);
+            plate(inside,s*x,y,-2.048,.016,.158,.106);
+            plate(recess,s*(x+.009),y,-2.044,.012,.124,.083);
+          }
+          for(const y of [.104,.277,.56])pad(inside,s*.999,y,-1.955,.012,.015,'x',8);
+        }
         for(let i=1;i<=9;i++){
           const [x,y,z]=around(i*Math.PI/10,r+.042,1.017);
           pad(inside,x,y,z,.014,.01,'x',8);
@@ -420,12 +459,97 @@ export function buildBody(kit,finished=false) {
       duct(black,.038,.19,.465,.038);
     }
   }
-  // Pressed rear wall and sill. The bare liftgate opening exposes the trunk.
-  surface(paint,cross,[.056,.167,.51,.736,.957],(u,y)=>[u*.938,y,-2.322+.187*u**4]);
-  surface(paint,cross,[0,1],(u,t)=>[u*.938,.957+t*.051*(1-u*u),mix(-2.322+.187*u**4,-2.135-.107*(1-u*u),t)]);
-  surface(finished?tail:inside,cross,[.713,.781],(u,y)=>[u*.939,y,-2.332+.187*u**4]);
-  if(!finished) {
-    for(let i=-4;i<=4;i++)pad(inside,i*.15,.319,-2.318+.187*(i*.15/.938)**4,.025,.021);
+  if(finished) {
+    surface(paint,cross,[.056,.167,.51,.736,.957],(u,y)=>[u*.938,y,-2.322+.187*u**4]);
+    surface(paint,cross,[0,1],(u,t)=>[u*.938,.957+t*.051*(1-u*u),mix(-2.322+.187*u**4,-2.135-.107*(1-u*u),t)]);
+    surface(tail,cross,[.713,.781],(u,y)=>[u*.939,y,-2.332+.187*u**4]);
+  }else buildLiftgate();
+
+  function buildLiftgate() {
+    // Aperture and outer hem are described together, starting at the centre
+    // of the roof and following one D pillar down to the centre of the sill.
+    const frame=[
+      [0,1.387,-1.678,0,1.475,-1.62],
+      [.307,1.38,-1.681,.321,1.473,-1.62],
+      [.484,1.369,-1.693,.516,1.458,-1.62],
+      [.544,1.344,-1.719,.601,1.439,-1.635],
+      [.569,1.308,-1.752,.649,1.388,-1.679],
+      [.617,1.189,-1.896,.693,1.222,-1.865],
+      [.677,1.027,-2.107,.765,1.054,-2.084],
+      [.696,.954,-2.197,.784,.967,-2.186],
+      [.705,.878,-2.241,.799,.889,-2.238],
+      [.712,.794,-2.262,.804,.8,-2.265],
+      [.712,.486,-2.276,.804,.468,-2.273],
+      [.704,.421,-2.28,.791,.378,-2.28],
+      [.675,.369,-2.285,.744,.304,-2.289],
+      [.632,.346,-2.291,.661,.255,-2.294],
+      [.559,.336,-2.295,.571,.233,-2.297],
+      [0,.336,-2.308,0,.233,-2.309]
+    ];
+    const along=(s,p,a,dz)=>[s*mix(p[0],p[3],a),mix(p[1],p[4],a),mix(p[2],p[5],a)+dz];
+    // Chassis rail below the opening. Its upper fold is also the lower
+    // return of the cargo sill.
+    const beamZ=x=>-2.308+.043*(x/.86)**2;
+    const beam=[[.06,.008],[.074,-.008],[.093,-.01],[.113,.01],[.191,.01],
+      [.207,-.002],[.224,-.004],[.246,.009],[.274,.055],[.306,.116]];
+    surface(paint,samples(12,-.839,.839),beam,(x,[y,z])=>[x,y,beamZ(x)+z]);
+    surface(flange,[-.736,.736],[[.333,-2.299],[.334,-2.236],[.31,-2.199]],
+      (x,[y,z])=>[x,y,z+.025*x*x]);
+
+    for(const s of sides){
+      surface(paint,frame,[[0,.03],[.014,0],[.093,-.009],[.687,-.009],
+        [.846,0],[.938,.002],[1,.025]],(p,[a,dz])=>along(s,p,a,dz));
+      surface(inside,frame,[[.004,.022],[.011,.078],[.207,.099]],
+        (p,[a,dz])=>along(s,p,a,dz));
+      // Link the high-mounted header to the roof gutter and the curved
+      // outer D pillar. The rear glass and tailgate are absent on the jig.
+      const gutter=[roof(-1.62,.72),roof(-1.62,1),
+        ...rearPillar.slice().reverse().map(([z,,y])=>[edge(y,z),y,z]),
+        [.949,.918,-2.135]];
+      surface(paint,gutter.map((point,i)=>[frame[i+2],point]),[0,.134,.688,1],([p,[x,y,z]],t)=>{
+        return [s*mix(p[3],x,t),mix(p[4],y,t)+.013*Math.sin(t*Math.PI),mix(p[5]+.022,z,t)];
+      });
+      // Inner quarter-panel and rounded intrusion of each wheel tub.
+      const wheel=samples(18,0,Math.PI);
+      surface(flange,wheel,[[.467,.776],[.478,.682],[.456,.626],[.403,.591],[0,.591]],
+        (a,[r,x])=>[s*x,.259+Math.sin(a)*r,-1.487+Math.cos(a)*r]);
+      surface(inside,[[-2.205,.731],[-1.961,.766],[-1.46,.774],[-1.014,.809]],
+        [[.293,0],[.713,0],[.753,.036],[.863,.026],[.929,.071]],
+        ([z,x],[y,dx])=>[s*(x+dx),y,z]);
+      for(const a of [1.97,2.49]){
+        surface(flange,[a-.035,a,a+.035],[[.04,.589],[.404,.588],[.456,.623],[.488,.678]],
+          (u,[r,x])=>[s*(x-(u===a?.006:0)),.258+Math.sin(u)*r,-1.487+Math.cos(u)*r]);
+      }
+      plate(flange,s*.811,.764,-1.52,.118,.054,1.076);
+      for(const z of [-1.896,-1.596,-1.326])pad(recess,s*.751,.806,z,.029,.019,'x',8);
+      // A shallow return below the lamp joins the quarter skin and rear
+      // cross member. A true shadow pocket wraps around its outboard face.
+      const flank=[[.771,-2.265],[.824,-2.271],[.895,-2.248],[.945,-2.197],[.953,-2.132]];
+      surface(paint,flank,[[.054,.011],[.076,-.003],[.297,-.003],[.346,.013],
+        [.4,.029],[.611,.021],[.672,0]],([x,z],[y,dz])=>[s*x,y,z+dz]);
+      const lamp=flank.map(([x,z],i)=>[x,z,.664+.018*i,.92+.008*i]);
+      surface(recess,lamp,[[0,0],[.124,.058],[.857,.072],[1,0]],([x,z,lo,hi],[t,d])=>
+        [s*(x-d*.44),mix(lo,hi,t),z+d]);
+      for(const t of [0,1]){
+        surface(paint,lamp,[0,.045,.102],([x,z,lo,hi],d)=>
+          [s*(x-.2*d),mix(lo,hi,t)+(t?1:-1)*d*.23,z+d-.008]);
+      }
+      plate(flange,s*.808,.787,-2.203,.038,.209,.059);
+      pad(black,s*.814,.821,-2.238,.024,.012);
+      // Mounting bores along the header, pillars and loading edge.
+      for(const i of [1,3,4,5,6,7,9,10,11,12,13,14]){
+        const [x,y,z]=along(s,frame[i],.449,-.016);
+        pad(recess,x,y,z,i===9?.018:.011,.017,'z',8);
+      }
+      for(const x of [.128,.364,.573,.696]){
+        pad(black,s*x,.157,beamZ(x)-.004,x===.573?.035:.012,.012);
+        if(x<.5)plate(flange,s*x,.155,beamZ(x)+.008,.033,.113,.021);
+        pad(inside,s*x,.218,beamZ(x)-.007,.009,.014,'z',8);
+      }
+      for(const y of [.116,.281,.542])pad(black,s*.838,y,-2.274+(y>.3?.021:0),.021,.019);
+      plate(flange,s*.854,.206,-2.265,.112,.159,.021).rotation.y=-s*.238;
+      plate(black,s*.854,.206,-2.276,.081,.115,.016).rotation.y=-s*.238;
+    }
   }
   g.position.y=finished ? .118 : -.052;
   batchStatic(root);

@@ -1,6 +1,6 @@
-# Eonsang Son — The Factory Floor
+# Eonsang Son — Factory Road
 
-Explore eleven projects in manufacturing software, industrial automation, applied AI and web development through an interactive automotive assembly hall. Choose a date to enter a chapter, or go directly to a project from **LIST**.
+Follow an autonomous mobile robot (AMR) carrying a bare vehicle body through eleven projects in manufacturing software, automation and applied AI. The tour starts at PLC AI Studio and moves from my current work to earlier projects.
 
 | Period | Career chapter | Project models | Projects |
 | --- | --- | --- | --- |
@@ -10,32 +10,33 @@ Explore eleven projects in manufacturing software, industrial automation, applie
 
 ## Exploring the factory
 
-- **FACTORY** looks down an assembly aisle. Select a body carrier or assembly cell for SL Corporation, a parts robot for industrial automation, or an inspection tunnel for the university projects. The same choices are available as date buttons on the left or below the scene.
-- Drag the factory view to look around. Release to return to the starting view. Use the play control to pause or resume motion. Drag the time slider to pause at a particular point in the 24-second cycle.
-- Scroll, swipe, use the arrow keys or choose **Previous** and **Next project** to move one machine at a time within the selected period. The counter and desktop progress bar follow that period.
-- Scroll and swipe gestures stop at the first and last project. Choose **Overview** at either end to return to the floor and pick another period.
-- **Project notes** opens a project's description, system diagram, role and tools. Escape closes the notes or returns from the project to the full floor. **Factory overview** returns at any point.
-- **LIST** groups all projects by career chapter. Select a project title for its notes or **Inspect** to see its 3D model.
+- **ROAD** follows the carrier through every chapter. Scroll down, swipe up or use the arrow keys to go forward. Reverse direction to retrace the route. Click any of the eleven marks to jump to a station, or use Home and End to reach the first and last. The name at the top restarts the tour.
+- **Explore project** opens the notes, system diagram, role and tools. Choose **Inspect in 3D** for a close-up with simulated sensor readings. The close-up controls stay within that career period. **Back to Road** takes you to the same project on the full route.
+- **OVERVIEW** shows both sides of the automotive assembly hall. Choose a date or select a body carrier, parts robot or inspection tunnel to jump to the matching chapter. Drag to look around. Use the timeline to pause and seek within the 24-second cycle.
+- **LIST** groups projects by career chapter. Select a title to read the notes or **Inspect** to see the equipment.
 - **ABOUT** covers professional experience, education and contact links.
 
-The address bar stores the selected view. For example, [Water Treatment SCADA](https://fortex66.github.io/#project/water) opens directly in the water treatment project. It was contract work in June–September 2024 for the automation company where I worked from October 2020 to June 2023.
+The address bar stores the view. [Water Treatment SCADA](https://fortex66.github.io/#road/water) opens at the sixth bay, and [its inspection view](https://fortex66.github.io/#project/water) shows the animated console. It was contract work in June–September 2024 for the automation company where I worked from October 2020 to June 2023.
 
 ## Scenes and data
 
 All models are illustrative. The browser simulates each signal locally and has no connection to factory networks. The gripper uses inverse kinematics to lift and release a workpiece. The part sensor, grip state and projected labels follow the same cycle. The water plant shows simulated measurements on its SCADA screen. The battery bench tracks charge, discharge and current direction.
 
-The assembly hall is an original Three.js model created for navigation. Four platforms carry unfinished vehicle bodies through the center aisle. Seven autonomous mobile robots transport parts past ten assembly cells and two optical inspection tunnels. The blue route markings and sensor projections illustrate the traffic flow. The browser constructs the detailed project models the first time you enter each chapter.
+ROAD and OVERVIEW share a modular Three.js hall. On ROAD, the camera and carrier sample the same position along the aisle. The camera turns toward the stations and looks further ahead during travel. The renderer builds nearby machines as needed and reuses them in the inspection view.
 
-The first frame is a compressed render of the same Three.js scene. The dates and station positions respond to input while the local modules load. Repeated parts share instanced geometry. The renderer caches reflections and shadows and adapts resolution to frame time. It suspends drawing in dialogs, text views and hidden tabs. Project photos and recordings are never requested.
+OVERVIEW has its own ambient traffic. Four platforms carry unfinished vehicle bodies through the center aisle. Seven autonomous mobile robots transport parts past ten assembly cells and two optical inspection tunnels. The blue route markings and sensor projections illustrate the traffic flow.
+
+The first frame is a compressed render of the same Three.js scene. The project notes and progress marks work while the local modules load. Repeated parts share instanced geometry. The renderer caches reflections and shadows and adapts resolution to frame time. It suspends drawing in dialogs, text views and hidden tabs. Project photos and recordings are never requested.
 
 ## Accessibility
 
-Each period and project has a keyboard-accessible button. The motion control pauses ambient movement. Reduced motion also disables camera easing. The text views load directly without downloading the 3D engine. If WebGL is unavailable, the dates, equipment and project links open the corresponding project notes in the text index.
+Each period and project has a keyboard-accessible button. The motion control pauses ambient movement. Reduced motion also disables camera easing. The text views load directly without downloading the 3D engine. With WebGL unavailable, the poster, progress marks, date buttons and project notes remain available.
 
 ## Development
 
 ```sh
 npm run build
+node tests/road.mjs
 npm run preview
 ```
 
@@ -50,4 +51,4 @@ python3 tests/showcase.py
 python3 tests/equipment.py
 ```
 
-The checks cover the three chapter entrances, the timeline, all eleven project models, wheel gestures, section boundaries, touch and keyboard navigation, responsive layouts, vehicle motion, lazy model creation, animated equipment, sensor anchors, project notes, direct links, browser history, reduced motion, image requests and WebGL fallback. Set `SCREENSHOT_DIR` to keep the captures in a specific directory.
+The checks cover camera framing, reversals and settling at 30, 60 and 120 simulated frames per second, all eleven projects, wheel gestures across chapter boundaries, touch and keyboard navigation, responsive layouts, vehicle motion, lazy model creation, animated equipment, sensor anchors, project notes, direct links, browser history, reduced motion, image requests and WebGL fallback. Set `SCREENSHOT_DIR` to keep the captures in a specific directory.

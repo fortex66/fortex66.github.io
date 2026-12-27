@@ -13,9 +13,10 @@ function skylight(renderer){
   function capture(scene,key){
     if(revision===key)return;
     revision=key;
-    view.position.set(-9,28,10);
+    const center=scene.userData.shadowZ||0;
+    view.position.set(-9,28,center+10);
     view.up.set(0,0,1);
-    view.lookAt(0,0,0);
+    view.lookAt(0,0,center);
     view.updateMatrixWorld();
     transform.multiplyMatrices(view.projectionMatrix,view.matrixWorldInverse);
     const hidden=[];
@@ -48,7 +49,7 @@ export function optics(renderer, camera) {
   const size=new THREE.Vector2();
   const uniforms={
     frame:{value:target.texture}, depth:{value:target.depthTexture},
-    detailed:{value:true},overview:{value:false},near:{value:camera.near},far:{value:camera.far},
+    road:{value:false},detailed:{value:true},overview:{value:false},near:{value:camera.near},far:{value:camera.far},
     inverseVP:{value:new THREE.Matrix4()},sunVP:{value:sun.transform},
     skyDepth:{value:sun.depth},
     pixel:{value:new THREE.Vector2()},focus:{value:8},strength:{value:1}
@@ -64,7 +65,7 @@ export function optics(renderer, camera) {
     fragmentShader:`
       uniform sampler2D frame, depth, skyDepth;
       uniform mat4 inverseVP, sunVP;
-      uniform bool detailed,overview;
+      uniform bool detailed,overview,road;
 
       uniform float near,far,focus,strength;
       uniform vec2 pixel;
@@ -94,8 +95,8 @@ export function optics(renderer, camera) {
         vec4 col=texture2D(frame,vUv);
         float d=near*far/(far-z*(far-near));
         float blur=smoothstep(focus+4.,focus+10.,d)*strength;
-        if(!overview && detailed && blur>.02){
-          vec2 r=vec2(blur*2.8,0.);
+        if((!overview||road) && detailed && blur>.02){
+          vec2 r=vec2(blur*(road?1.68:2.8),0.);
           vec4 sum=col*2.;
           for(int i=0;i<8;i++){
             sum+=texture2D(frame,vUv+r*pixel);
@@ -117,7 +118,7 @@ export function optics(renderer, camera) {
             occ+=shape*(hit.x+hit.y);
             r=mat2(-.737,.676,-.676,-.737)*r;
           }
-          col.rgb*=max(.28,1.-occ*.087*strength);
+          col.rgb*=max(.28,1.-occ*(overview ? .062 : .087)*strength);
         }
         float shade=shadow(pos);
         vec3 film=mix(vec3(1.04,1.10,1.14),vec3(.31,.41,.53),shade);
@@ -146,13 +147,16 @@ export function optics(renderer, camera) {
   screen.add(new THREE.Mesh(new THREE.PlaneGeometry(2,2),material));
   return (scene,key,focus,amount,quality)=>{
     uniforms.detailed.value=quality>.8;
-    uniforms.overview.value=key===-1;
+    uniforms.overview.value=key<0;
+    uniforms.road.value=key < -1;
     sun.capture(scene,key);
     renderer.getDrawingBufferSize(size);
     target.setSize(size.x,size.y);
     uniforms.inverseVP.value.multiplyMatrices(camera.matrixWorld,camera.projectionMatrixInverse);
 
     uniforms.pixel.value.set(1/size.x,1/size.y);
+    uniforms.near.value=camera.near;
+    uniforms.far.value=camera.far;
     uniforms.focus.value=focus;
     uniforms.strength.value=amount;
     renderer.setRenderTarget(target);

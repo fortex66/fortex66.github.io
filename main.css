@@ -730,7 +730,7 @@ dialog::backdrop {
   background:linear-gradient(90deg,#030c1be6,#06112599 12%,transparent 27%),
     linear-gradient(#030b188c,transparent 16%,transparent 76%,#040b19be);
 }
-.factory-footer {justify-content:space-between}
+.factory-footer {justify-content:space-between;min-height:42px}
 #cell-map {
   position:absolute; z-index:3;left:var(--edge);top:12%;height:79%;
   display:grid;grid-template-rows:repeat(3,1fr);width:max-content;
@@ -860,4 +860,67 @@ dialog::backdrop {
   #simulation { font-size:9px; margin-left:8px }
   #map-hint { font-size:12px }
   #map-hint svg { width:15px }
+}
+
+/* The travelling camera leaves the lower left clear of the transport lane. */
+#portfolio[data-mode=road] {
+  touch-action:pinch-zoom;
+  --title-size:clamp(32px,min(4vw,7.15vh),92px);
+  --label-size:clamp(15px,1.19vw,23px);
+}
+#portfolio[data-mode=road]::after {
+  background:linear-gradient(#020916a6,transparent 17%,transparent 80%,#02091594),
+    radial-gradient(ellipse 48% 39% at 1% 92%,#030a19da,transparent);
+}
+#road-cue {
+  position:absolute; z-index:3; top:var(--top); left:50%; transform:translateX(-50%);
+  pointer-events:none; white-space:nowrap; text-shadow:0 2px 8px #060e20;
+  font:500 clamp(16px,1.36vw,26px)/1.4 var(--sans); letter-spacing:.025em;
+}
+[data-mode=road] #station-card {
+  width:62%; top:auto; bottom:max(64px,10.8%); transform:none;
+  text-shadow:0 1px 14px #020a19ab;
+}
+[data-mode=road] #station-category { font-size:var(--label-size); margin:0 0 .75em; }
+[data-mode=road] #station-category::before { width:2.2em; height:.18em; }
+[data-mode=road] #station-title { margin:0; font-size:var(--title-size); letter-spacing:-.035em; }
+#portfolio[data-mode=road] #station-card:is([data-project=g90],[data-project=process],[data-project=embedded],[data-project=vision]) h2 {
+  font-size:calc(var(--title-size) * .8);
+}
+[data-mode=road] #station-open { text-decoration:none; padding-bottom:.23em; }
+[data-mode=road] #station-open:hover { color:var(--accent); }
+[data-mode=road] :is(#simulation,#station-summary),
+[data-mode=road] ~ footer :is(#project-next,#project-back,#scroll-cue) { display:none; }
+[data-mode=road] ~ footer #detail-actions { justify-content:center; gap:1.4em; padding:0; }
+[data-mode=road] ~ footer #sequence { display:flex; width:clamp(266px,21vw,495px); gap:0; margin:0; }
+[data-mode=road] ~ footer #sequence button::before { width:78%; margin:auto; background:#d8e5f0;opacity:.58; }
+[data-mode=road] ~ footer #sequence button:is([aria-current],:hover)::before { background:var(--accent); opacity:1; }
+[data-mode=road] ~ footer #position { margin:0; color:#f5f9ff; font-size:1.07em }
+[data-mode=road] ~ footer #playback { position:absolute; right:0; }
+.inspect-cell { color:var(--ice); padding:12px 0 4px; margin-top:9px; border-bottom:1px solid #6993ac; }
+@media(max-width:1100px) {
+  #road-cue { top:calc(var(--top) + 54px); font-size:15px; }
+}
+@media(max-width:650px) {
+  #portfolio[data-mode=road] { --label-size:clamp(12px,3.45vw,16px); --title-size:clamp(27px,8.7vw,43px); }
+  #road-cue { top:calc(var(--top) + 103px); font-size:14px }
+  #portfolio[data-mode=road]::after { background:linear-gradient(#020916f2,transparent 31%,transparent 54%,#020815ee 89%); }
+  [data-mode=road] #station-card { width:90%; bottom:max(55px,9%); }
+  [data-mode=road] ~ footer #sequence { flex:1; width:auto; }
+  [data-mode=road] ~ footer #detail-actions { gap:10px; padding-right:38px; }
+  [data-mode=road] ~ footer #position { font-size:12px; }
+}
+@media(max-height:660px) {
+  #road-cue { top:83px; font-size:13px; }
+  #portfolio[data-mode=road] { --label-size:12px; --title-size:clamp(23px,5.6vh,33px); }
+}
+@media(max-height:500px) and (orientation:landscape) {
+  #road-cue { top:42px; font-size:12px }
+  [data-mode=road] #station-card { bottom:42px; }
+  [data-mode=road] #station-category { margin-bottom:.36em; }
+  [data-mode=road] ~ footer #sequence { flex:none; width:40%; }
+}
+@media (max-width:650px) and (orientation:landscape) {
+  #portfolio:not(.portrait) ~ footer #map-hint { font-size:11px; max-width:23vw; overflow:hidden; text-overflow:ellipsis; }
+  #portfolio:not(.portrait) ~ footer #map-hint:not([hidden]) ~ #playback { left:54%; }
 }

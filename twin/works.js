@@ -1,8 +1,9 @@
 import * as THREE from '../vendor/three.module.min.js';
 
-// Six 11 m structural bays. Keep all building services above the moving
+// Repeat 11 m structural bays. Keep all building services above the moving
 // equipment and leave the full width of the centre aisle unobstructed.
-export function buildWorks(root,kit) {
+export function buildWorks(root,kit,extra=0) {
+  const more=extra*11,midpoint=-20-more/2;
   const {geom,mesh,texture,standard,steel,shell,trim,light,orange,black}=kit;
   const hall=new THREE.Group();
   hall.name='Assembly hall';
@@ -40,33 +41,33 @@ export function buildWorks(root,kit) {
     p.scale.set(w,h,1);
     return p;
   }
-  const cladding=finish(wallPanels,512,512,6);
+  const cladding=finish(wallPanels,512,512,6+extra);
   const endWall=finish(wallPanels,512,512,4);
-  const ceiling=finish(decking,256,128,12,13);
-  sheet(46,10,endWall,0,5,-55.99);
-  sheet(46,72,ceiling,0,9.995,-20).rotation.x=Math.PI/2;
+  const ceiling=finish(decking,256,128,12,13+extra*2);
+  sheet(46,10,endWall,0,5,-55.99-more);
+  sheet(46,72+more,ceiling,0,9.995,midpoint).rotation.x=Math.PI/2;
   for (const side of [-1,1]) {
-    sheet(72,10,cladding,side*22.99,5,-20,-side*Math.PI/2);
-    for (const y of [1.04,4.57,8.07]) beam(.16,.143,71.92,slate,side*22.86,y,-20);
+    sheet(72+more,10,cladding,side*22.99,5,midpoint,-side*Math.PI/2);
+    for (const y of [1.04,4.57,8.07]) beam(.16,.143,71.92+more,slate,side*22.86,y,midpoint);
   }
 
   // A folded steel sectional door at the far end of the main aisle.
   for (const x of [-17.3,-9.8,0,9.8,17.3]) {
     const width=x===0?7.87:5.51;
-    beam(width,5.9,.15,trim,x,2.952,-55.88);
-    beam(width-.42,5.48,.123,slate,x,2.748,-55.741);
-    for (let k=1;k<10;k++) beam(width-.46,.048,.032,trim,x,k*.544,-55.674);
-    beam(width-.5,.58,.054,black,x,2.945,-55.653);
-    for(let k=-2;k<=2;k++)beam(width*.151,.426,.039,zinc,x+k*width*.174,2.94,-55.61);
-    beam(width-.1,.279,.411,navy,x,5.653,-55.508);
-    beam(width*.45,.096,.118,light,x,5.64,-55.291);
-    for (const s of [-1,1]) beam(.12,1.23,.126,safety,x+s*(width/2-.1),.619,-55.689);
+    beam(width,5.9,.15,trim,x,2.952,-55.88-more);
+    beam(width-.42,5.48,.123,slate,x,2.748,-55.741-more);
+    for (let k=1;k<10;k++) beam(width-.46,.048,.032,trim,x,k*.544,-55.674-more);
+    beam(width-.5,.58,.054,black,x,2.945,-55.653-more);
+    for(let k=-2;k<=2;k++)beam(width*.151,.426,.039,zinc,x+k*width*.174,2.94,-55.61-more);
+    beam(width-.1,.279,.411,navy,x,5.653,-55.508-more);
+    beam(width*.45,.096,.118,light,x,5.64,-55.291-more);
+    for (const s of [-1,1]) beam(.12,1.23,.126,safety,x+s*(width/2-.1),.619,-55.689-more);
   }
 
   // Open-web roof girders, alternating full portal frames and lighter
   // secondary trusses. The diagonal members meet at the two steel chords.
-  const columns=[10.5,-.5,-11.5,-22.5,-33.5,-44.5,-55.5];
-  for (let i=0;i<13;i++) {
+  const columns=Array.from({length:7+extra},(_,i)=>10.5-i*11);
+  for (let i=0;i<13+extra*2;i++) {
     const z=10.5-i*5.5;
     const web=i%2?.073:.099;
     for (const y of [8.724,9.784]) beam(45.7,.151,web*2.4,zinc,0,y,z);
@@ -80,6 +81,7 @@ export function buildWorks(root,kit) {
   for(const side of [-1,1]) {
     // Rolled stanchions, base shoes, steel cap plates and pale enamel webs.
     for(const z of columns)for(const x of [6.15,15,22]){
+      if(extra&&z===10.5&&x===6.15&&side>0)continue;
       const cx=x*side;
       beam(.732,.17,.778,trim,cx,.088,z);
       beam(.588,.501,.577,slate,cx,.391,z);
@@ -97,12 +99,12 @@ export function buildWorks(root,kit) {
     }
     // Blue motor runway and pneumatic supply lines over the fenced cells.
     const runway=side*6.81;
-    beam(.193,.377,71.22,rail,runway,5.214,-20);
-    for(const y of [5.012,5.41])beam(.388,.078,71.31,navy,runway,y,-20);
-    beam(.127,.073,71.32,steel,runway,5.474,-20);
-    pipe(.079,71.29,zinc,side*7.2,5.065,-20);
-    pipe(.053,71.29,black,side*7.2,5.264,-20);
-    for(let j=0;j<26;j++){
+    beam(.193,.377,71.22+more,rail,runway,5.214,midpoint);
+    for(const y of [5.012,5.41])beam(.388,.078,71.31+more,navy,runway,y,midpoint);
+    beam(.127,.073,71.32+more,steel,runway,5.474,midpoint);
+    pipe(.079,71.29+more,zinc,side*7.2,5.065,midpoint);
+    pipe(.053,71.29+more,black,side*7.2,5.264,midpoint);
+    for(let j=0;j<26+extra*4;j++){
       const z=14.625-j*2.75;
       beam(.268,.367,.064,navy,runway,5.219,z);
       beam(.366,.055,.111,zinc,side*7.132,4.999,z);
@@ -110,29 +112,30 @@ export function buildWorks(root,kit) {
     }
 
     if(side>0){
-      for(const y of [5.635,5.923])beam(.051,.04,26.17,safety,runway-.12,y,-7.625);
-      for(let i=0;i<=20;i++)beam(.048,.45,.048,safety,runway-.12,5.714,5.436-i*1.304);
+      for(const y of [5.635,5.923])beam(.051,.04,26.17+more,safety,runway-.12,y,-7.625-more/2);
+      for(let i=0;i<=20+Math.floor(more/1.304);i++)beam(.048,.45,.048,safety,runway-.12,5.714,5.436-i*1.304);
     }
     // Service headers along the roof. Cable trays are suspended from alternate
     // crossbeams; white diffusers repeat in perspective down the whole hall.
     const spine=side*5.46;
-    for(const y of [8.78,9.725])beam(.132,.099,71.84,slate,spine,y,-20);
-    for(let j=0;j<39;j++){
-      const z=-55.53+(j+.5)*11/6;
+    for(const y of [8.78,9.725])beam(.132,.099,71.84+more,slate,spine,y,midpoint);
+    for(let j=0;j<39+extra*6;j++){
+      const z=-55.53-more+(j+.5)*11/6;
       beam(.067,.073,2.04,zinc,spine,9.25,z).rotation.x=j%2?.476:-.476;
     }
     for (const [x,y,r,m] of [[4.52,8.361,.121,slate],[4.86,8.42,.072,steel],
       [8.04,8.298,.145,zinc],[8.411,8.347,.104,trim],[17.16,8.346,.115,slate]]) {
-      pipe(r,71.74,m,x*side,y,-20);
+      pipe(r,71.74+more,m,x*side,y,midpoint);
     }
     for (const x of [1.58,5.82,10.36,18.42]) {
       const cx=side*x;
-      beam(.13,.13,71.83,slate,cx,8.033,-20);
-      for(let j=0;j<13;j++){
+      beam(.13,.13,71.83+more,slate,cx,8.033,midpoint);
+      for(let j=0;j<13+extra*2;j++){
         const z=10.5-j*5.5;
         beam(.051,.646,.06,zinc,cx,8.35,z);
         beam(.314,.103,3.04,trim,cx,7.926,z+1.52);
         beam(.286,.089,2.972,light,cx,7.844,z+1.52);
+        beam(.237,.035,2.881,light,cx,7.788,z+1.52);
       }
     }
     for(const z of columns)for(const x of [4.68,8.23,17.16]){

@@ -2,7 +2,8 @@ import * as THREE from '../vendor/three.module.min.js';
 
 // Low-resolution planar reflection of fixed architecture. Mobile units cast
 // contact shadows of their own so the mirror does not need a pass per frame.
-export function buildAisle(renderer,scene,kit,vehicles){
+export function buildAisle(renderer,scene,kit,vehicles,extra=0){
+  const more=extra*11;
   const {box,mesh,texture,geom,batchStatic}=kit;
   const mirror=new THREE.PerspectiveCamera();
   const target=new THREE.WebGLRenderTarget(512,320,{
@@ -26,24 +27,24 @@ export function buildAisle(renderer,scene,kit,vehicles){
   },256,256);
   noise.wrapS=noise.wrapT=THREE.RepeatWrapping;noise.colorSpace=THREE.NoColorSpace;
   const epoxy=new THREE.ShaderMaterial({
-    uniforms:{reflected:{value:target.texture},grain:{value:noise},weight:{value:0}},
+    uniforms:{reflected:{value:target.texture},grain:{value:noise},weight:{value:0},mirrorVP:{value:new THREE.Matrix4()}},
     vertexShader:`
-      varying vec4 clip;
       varying vec3 point;
       void main(){
         point=(modelMatrix*vec4(position,1.)).xyz;
-        clip=projectionMatrix*viewMatrix*vec4(point,1.);
-        gl_Position=clip;
+        gl_Position=projectionMatrix*viewMatrix*vec4(point,1.);
       }
     `,
     fragmentShader:`
-      varying vec4 clip;
       varying vec3 point;
       uniform sampler2D reflected,grain;
       uniform float weight;
+      uniform mat4 mirrorVP;
       void main(){
         vec2 p=point.xz;
-        vec2 uv=clip.xy/clip.w*vec2(.5,-.5)+.5;
+        vec4 projected=mirrorVP*vec4(point,1.);
+        vec2 uv=projected.xy/max(.01,projected.w)*.5+.5;
+        vec2 edge=1.-smoothstep(vec2(.42),vec2(.5),abs(uv-.5));
         float n=texture2D(grain,p*.174).r-.5;
         float n2=texture2D(grain,p*.057).r-.5;
         vec3 sky=textureLod(reflected,uv+vec2(n,n2)*.034,2.57+n*2.4).rgb;
@@ -55,14 +56,14 @@ export function buildAisle(renderer,scene,kit,vehicles){
         float reflection=pow(max(cos((p.x+0.05*p.y)*1.67+n*.75),0.),18.);
         coat+=vec3(.05,.067,.093)*reflection*aisle;
         coat*=1.+n*.32+n2*.48-joint*.49;
-        vec3 color=coat+sky*(.255+.31*n)*weight;
+        vec3 color=coat+sky*(.26+.31*n)*weight*edge.x*edge.y;
         float distanceToEye=length(cameraPosition-point);
-        gl_FragColor=vec4(mix(color,vec3(.054,.078,.117),smoothstep(18.,67.,distanceToEye)),1.);
+        gl_FragColor=vec4(mix(color,vec3(.047,.07,.108),smoothstep(25.,105.,distanceToEye)),1.);
         #include <colorspace_fragment>
       }
     `
   });
-  const floor=mesh(scene,geom('aisle-floor',()=>new THREE.PlaneGeometry(46,73)),epoxy,0,0,-19.5);
+  const floor=mesh(scene,geom('aisle-floor',()=>new THREE.PlaneGeometry(46,73+more)),epoxy,0,0,-19.5-more/2);
   floor.rotation.x=-Math.PI/2;floor.castShadow=false;
   const paint=new THREE.Group();scene.add(paint);
   const flat=color=>new THREE.MeshBasicMaterial({color,toneMapped:false});
@@ -71,30 +72,30 @@ export function buildAisle(renderer,scene,kit,vehicles){
     const b=box(paint,w,.004,d,m,x,y,z);b.rotation.y=angle;b.castShadow=false;
   };
   for(const s of [-1,1]){
-    stroke(s*5.29,-20,.086,72,ochre);
-    stroke(s*5.144,-20,.028,72,snow);
-    for(let z=-55;z<16;z+=2.4)stroke(s*3.175,z,.061,1.16,snow);
-    for(let z=-50;z<=10;z+=11){
+    stroke(s*5.29,-20-more/2,.086,72+more,ochre);
+    stroke(s*5.144,-20-more/2,.028,72+more,snow);
+    for(let z=-55-more;z<16;z+=2.4)stroke(s*3.175,z,.061,1.16,snow);
+    for(let z=-50-more;z<=10;z+=11){
       stroke(s*10,z,8.94,.075,ochre);
       for(let i=0;i<7;i++)stroke(s*(5.76+.153*i),z-.32,.078,.64,ochre,s*.54);
     }
   }
-  for(let z=-55;z<17;z+=2.45)stroke(-.6,z,.069,.98,snow);
+  for(let z=-55-more;z<17;z+=2.45)stroke(-.6,z,.069,.98,snow);
   for(const z of [-34,-12,.4]){
     for(const x of [-4.38,4.38])for(let i=0;i<7;i++)stroke(x,z+i*.189,1.21,.083,snow);
   }
-  for(const x of [-2.5,4.36]){
-    for(let z=-55;z<16;z+=.55)stroke(x,z,.031,.29,data,0,.009);
+  for(const x of extra?[1.23]:[-2.5,4.36]){
+    for(let z=-55-more;z<16;z+=.55)stroke(x,z,extra ? .066 : .031,.29,data,0,.009);
     for(const z of [-28,-18,-6,1,7])stroke(x,z,.157,.157,data,.785,.011);
   }
-  for(const z of [-16,-5.25]){
+  for(const z of extra?[]:[-16,-5.25]){
     for(let i=0;i<9;i++)stroke(-2.32-.343*i,z,.169,.039,data,0,.009);
     for(let i=0;i<4;i++)stroke(4.58+.32*i,z,.189,.039,data,0,.009);
   }
   batchStatic(paint);
   let lastView='';
   return camera=>{
-    const key=[camera.aspect,camera.fov,camera.position.x,camera.rotation.x,camera.rotation.y].join('/');
+    const key=[camera.aspect,camera.fov,camera.position.x,camera.position.y,camera.position.z,camera.rotation.x,camera.rotation.y].join('/');
     if(lastView===key)return;
     lastView=key;
     floor.visible=paint.visible=vehicles.visible=false;
@@ -105,6 +106,7 @@ export function buildAisle(renderer,scene,kit,vehicles){
     target.setSize(width,Math.max(128,Math.min(525,Math.round(width/camera.aspect))));
     renderer.setRenderTarget(target);
     renderer.render(scene,mirror);
+    epoxy.uniforms.mirrorVP.value.multiplyMatrices(mirror.projectionMatrix,mirror.matrixWorldInverse);
     renderer.setRenderTarget(null);
     epoxy.uniforms.weight.value=1;
     floor.visible=paint.visible=vehicles.visible=true;

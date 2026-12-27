@@ -1,5 +1,7 @@
 import * as THREE from './vendor/three.module.min.js';
 
+import {buildRoad,followRoad} from './twin/road.js';
+import {buildWaterBay} from './twin/water-bay.js';
 import {buildPlant} from './twin/plant.js';
 import {buildWorks} from './twin/works.js';
 import {buildAisle,buildBench} from './twin/aisle.js';
@@ -78,7 +80,8 @@ function createFactory(){
   kit.trim=standard(0x152133,.31,.42);
   kit.light=new THREE.MeshBasicMaterial({color:0xf6fcff,toneMapped:false,fog:false});
   kit.orange=standard(0xff941a,.23,.33);
-  let plant,benchBuilt=false;
+  let plant,road,benchBuilt=false;
+  const builders={buildAisle,buildWorks,buildAssembly,buildBody,buildTraffic};
   function platform(stop,index){
     const group=new THREE.Group();
     group.name='station-'+stop.id;
@@ -86,7 +89,7 @@ function createFactory(){
     group.position.set(stop.x,stop.baseY,0);
     group.scale.setScalar(stop.size);
     scene.add(group);
-    if(index){
+    if(index&&stop.id!=='water'){
       const fixture=new THREE.Group();
       buildFixture(fixture,kit,stop.id);
       batchStatic(fixture);
@@ -233,7 +236,7 @@ function createFactory(){
     // Neighboring stations show the initial chart frame. Upload new
     // high-resolution chart textures only for the machine under inspection.
     animateStation(station,t=>{
-      if(state.mode!=='project'||state.active!==station.userData.stopIndex||Math.abs(t-lastTime)<.1)return;
+      if(state.active!==station.userData.stopIndex||Math.abs(t-lastTime)<.1)return;
       lastTime=t;render(t);
     });
     return panel;
@@ -334,46 +337,7 @@ function createFactory(){
     animateStation(g,t=>{bead.material.emissiveIntensity=.65+Math.sin(t*.5)*.12;});
   }
   function waterCell(g){
-    g.userData.equipment='remote-water-treatment-scada';
-    // Process hardware behind the operator's console, on its own service plinth.
-    rounded(g,4.05,.15,1.55,graphite,0,.12,-1.68);
-    for(const [x,height] of [[-1.35,1.65],[0,1.95],[1.35,1.5]]){
-      const vessel=tank(g,x,-1.65,.49,height);vessel.name='water-treatment-vessel';
-      const gauge=box(g,.09,height*.55,.055,aqua,x,.75+height*.25,-1.14);gauge.name='tank-level-indicator';
-    }
-    tube(g,[[-1.35,.85,-1.15],[-1.35,.5,-.87],[0,.5,-.87],[0,.85,-1.15]],.06,steel);
-    tube(g,[[0,2.65,-1.65],[0,2.9,-1.65],[1.35,2.9,-1.65],[1.35,2.18,-1.65]],.055,steel);
-    for(const x of [-.85,.65]){
-      cylinder(g,.16,.35,cobalt,x,.47,-.78).rotation.z=Math.PI/2;
-      const valve=ring(g,.12,.025,amber,x,.72,-.78);valve.rotation.x=-Math.PI/2;
-    }
-    dataLink(g,'water-flow',[[-1.35,.86,-1.1],[-1.35,.52,-.83],[0,.52,-.83],[0,.86,-1.1]],aqua);
-    for(const x of [-.95,.95])column(g,x,.2,.65,1.45);
-    dashboard(g,'scada-supervisory-monitor','WATER TREATMENT / SCADA',(c,t)=>{
-      const levels=[.56+Math.sin(t*.25)*.06,.73+Math.sin(t*.25+.8)*.05,.43+Math.sin(t*.25+1.8)*.04];
-      for(let i=0;i<3;i++){
-        const x=65+i*250;c.fillStyle='#20394e';c.fillRect(x,192,150,235);
-        c.fillStyle='#4baacb';c.fillRect(x+9,419-218*levels[i],132,218*levels[i]);
-        c.strokeStyle='#adcadd';c.lineWidth=3;c.strokeRect(x,192,150,235);
-        c.fillStyle='#d7eaf5';c.font='34px monospace';c.fillText(`${Math.round(levels[i]*100)}%`,x+38,474);
-        c.font='25px monospace';c.fillText(['RAW','TREAT','OUT'][i],x+25,170);
-      }
-      c.strokeStyle='#61b5d1';c.lineWidth=7;c.beginPath();c.moveTo(215,330);c.lineTo(315,330);c.moveTo(465,330);c.lineTo(565,330);c.stroke();
-      c.fillStyle='#94e4c0';c.font='34px Arial';c.fillText('REMOTE',865,205);c.fillText('CONTROL',865,246);
-      c.fillStyle='#254d50';c.fillRect(850,286,270,78);c.fillStyle='#baf1d8';c.font='34px Arial';c.fillText('PUMP ON',885,337);
-      c.fillStyle='#88aabf';c.font='26px monospace';c.fillText('STATUS / ACK',865,405);
-      chart(c,65,520,1040,105,t*.4);c.fillStyle='#8faec3';c.font='25px monospace';c.fillText('PLC TELEMETRY  /  REMOTE COMMANDS',65,685);
-    },{x:-.18,y:1.75,z:.77,w:2.65,h:1.57});
-    rounded(g,2.95,.12,.56,white,-.18,.82,1.02);rounded(g,1.6,.035,.31,graphite,-.36,.91,1.05);
-    rounded(g,.63,1.2,.56,white,1.7,.88,-.4);screen(g,'PLC','NETWORK',.49,.32,1.7,1.2,-.09);
-    const tablet=dashboard(g,'remote-control-terminal','REMOTE',(c,t)=>{
-      c.fillStyle='#86d6e6';c.font='64px Arial';c.fillText('WEB CONTROL',65,240);
-      c.fillStyle='#25504c';c.fillRect(65,300,1060,160);c.fillStyle='#c0f7d8';c.font='70px Arial';c.fillText('PUMP / VALVE',125,402);
-      c.fillStyle='#9fbbce';c.font='40px monospace';c.fillText('COMMAND ↔ STATUS',65,565);
-    },{x:1.68,y:1.34,z:.98,w:.68,h:.92});tablet.rotation.y=-.2;
-    column(g,1.68,.2,.95,.6);
-    dataLink(g,'scada-plc-network',[[1.7,1,-.09],[1.72,.4,.4],[.9,.4,.72],[.9,1.2,.77]],aqua,true);
-    dataLink(g,'remote-command-link',[[1.68,.85,.98],[1.92,.4,.8],[1.92,.4,-.36],[1.7,.75,-.4]],green,true);
+    animateStation(g,buildWaterBay(g,kit));
   }
   function batteryCell(g){
     g.userData.equipment='battery-charge-discharge-monitoring';
@@ -433,7 +397,7 @@ function createFactory(){
   const machines={g90:lampCell,vision:visionCell,process:dispensingCell,
     water:waterCell,battery:batteryCell,'local-llm':llmMonitoring};
 
-  // Build the selected career’s project models only on first inspection.
+  // Reuse each machine in its full-sized road bay and its instrumented close-up.
   function enclosure(g,i){
     const cell=new THREE.Group();
     const {plc}=buildCell(cell,kit,i);
@@ -467,66 +431,68 @@ function createFactory(){
     readouts[i]=instrumentation(g,id,arm,plc);
   }
 
-  const visible3D=()=>state.mode==='factory'||state.mode==='project';
-  let revision=0,highlight=-1,chosen=null,focusNode=null;
-  let detail=Number(state.mode==='project');
+  const visible3D=()=>state.mode==='road'||state.mode==='factory'||state.mode==='project';
+  let revision=0,highlight=-1,chosen=null;
   let centerX=stops[state.active].x,scaleFactor=stops[state.active].size;
   let baseY=stops[state.active].baseY;
   const scrub=document.querySelector('#scrub'),clock=document.querySelector('#clock');
   const cursor=new THREE.Vector2(),aim=new THREE.Vector3();
   const toward=(x,to,speed)=>Math.abs(x-to)<.0004?to:x+(to-x)*speed;
+  const caption=document.querySelector('#station-card');
+  const dolly=followRoad(state.active,stops.length-1);
+  let moving=false,previousMode;
   function select(){
+    const entering=previousMode!==state.mode;
+    previousMode=state.mode;
     if(!visible3D())return;
     const project=state.mode==='project';
-    if(!project&&!plant)plant=buildPlant(renderer,kit,{buildAisle,buildWorks,buildAssembly,buildBody,buildTraffic});
+    if(entering)caption.style.removeProperty('opacity');
+    if(state.mode==='factory'&&!plant)plant=buildPlant(renderer,kit,builders);
+    if(state.mode==='road'){
+      if(!road)road=buildRoad(renderer,kit,builders,stops);
+      if(entering)dolly.advance(state.active,0,true);
+    }
     if(project){
       if(!benchBuilt){buildBench(scene,kit);benchBuilt=true;}
-      if(!detail)focusNode=chosen?.node||plant?.presets[state.zone];
-      for(const p of stops)if(p.zone===state.zone)prepareStation(p);
-      if(!detail){
+      for(const p of stops)if(p.zone===state.zone){
+        prepareStation(p);
+        const g=stations[p.index];
+        scene.add(g);g.position.set(p.x,p.baseY,0);g.rotation.y=0;g.scale.setScalar(p.size);
+      }
+      if(entering){
         const p=stops[state.active];
         centerX=p.x;scaleFactor=p.size;baseY=p.baseY;
       }
     }
     hover(-1);
+    canvas.style.cursor=state.mode==='factory'?'grab':'';
     if(project&&[2,3,4].includes(state.active)&&!enclosures.has(state.active)){
       const {cell}=enclosure(stations[state.active],state.active);
       enclosures.set(state.active,cell);
     }
     for(const [i,cell] of enclosures)cell.visible=project&&i===state.active;
-    stations.forEach((g,i)=>g.visible=stops[i].zone===state.zone);
-    stage.dataset.currentStation=project?String(state.active):'';
-    scrub.hidden=clock.hidden=project;
+    stations.forEach((g,i)=>g.visible=project&&stops[i].zone===state.zone);
+    stage.dataset.currentStation=project||state.mode==='road'?String(state.active):'';
+    scrub.hidden=clock.hidden=state.mode!=='factory';
     revision++;
     wake();
   }
-  function overviewCamera(w,h,flight){
+  function overviewCamera(w,h){
     const tall=state.portrait;
     camera.clearViewOffset();
     camera.aspect=w/h;camera.near=.18;camera.far=115;
-    camera.position.set(tall?-3.85:-4.21,tall?4.81:4.45,tall?12.3:11);
-    camera.rotation.set(-(tall?.356:.268)-pointer.y,-(tall?.493:.507)-pointer.x,0,'YXZ');
-    let focal=state.focal;
-    // Push into the chosen cell, then reveal its project bench.
-    if(flight>0&&focusNode){
-      aim.copy(focusNode.position);aim.y=1.27;
-      const dx=aim.x-camera.position.x,dz=camera.position.z-aim.z;
-      camera.rotation.y=THREE.MathUtils.lerp(camera.rotation.y,-Math.atan2(dx,dz),flight);
-      camera.rotation.x=THREE.MathUtils.lerp(camera.rotation.x,-Math.atan2(camera.position.y-aim.y,Math.hypot(dx,dz)),flight);
-      camera.position.lerp(aim,flight*.52);
-      focal*=1+flight*.32;
-    }
-    camera.fov=THREE.MathUtils.radToDeg(2*Math.atan(h/(2*focal)));
+    camera.position.set(tall?-3.4:-2.84,tall?6.1:6.2,14.76);
+    camera.rotation.set(-(tall?.414:.352)-pointer.y,-(tall?.28:.22)-pointer.x,0,'YXZ');
+    camera.fov=THREE.MathUtils.radToDeg(2*Math.atan(h/(2*state.focal)));
     camera.updateProjectionMatrix();camera.updateMatrixWorld();
   }
   function detailCamera(w,h,travel){
     const {portrait}=state;
-    const approach=(1-THREE.MathUtils.smoothstep(detail,.48,1));
     const yaw=portrait?-.19:.29;
-    const elevation=.37+.12*approach;
-    const distance=(18+7*travel+3*approach)*scaleFactor;
+    const elevation=.37;
+    const distance=(18+7*travel)*scaleFactor;
     const inspectUnit=portrait?Math.min(w/7.6,h/14.7):Math.min(w/11.2,h/7.3);
-    const scale=inspectUnit/scaleFactor*(1-.33*travel-.38*approach);
+    const scale=inspectUnit/scaleFactor*(1-.33*travel);
     const height=[0,2,3,4].includes(state.active)?1.82:1.42;
     aim.set(centerX,height*scaleFactor+baseY,0);
     camera.position.set(Math.sin(yaw)*Math.cos(elevation),Math.sin(elevation),Math.cos(yaw)*Math.cos(elevation))
@@ -547,18 +513,37 @@ function createFactory(){
   }
   function draw(delta=0){
     const speed=reduced.matches||paused?1:1-Math.exp(-delta*8.6);
-    const end=Number(state.mode==='project');
-    const step=delta/.95;
-    detail=speed===1?end:THREE.MathUtils.clamp(detail+(end?step:-step),0,1);
-    stage.style.opacity=String(THREE.MathUtils.smoothstep(Math.abs(detail-.48),0,.21));
     const w=stage.clientWidth,h=stage.clientHeight;
-    if(detail<.48){
-      if(!plant)return;
+    moving=false;
+    if(state.mode==='road'){
+      const drag=state.drag||0;
+      moving=dolly.advance(state.active+(reduced.matches?0:drag),Math.min(delta,.075),reduced.matches,!!drag);
+      const p=dolly.position;
+      // Keep the title tied to the approaching bay, even during long jumps.
+      if(moving||caption.style.opacity){
+        const distance=Math.abs(p-state.active);
+        caption.style.opacity=distance<.035?'':String(1-THREE.MathUtils.smoothstep(distance,.035,.67));
+      }
+      for(const stop of stops){
+        const i=stop.index;
+        const visible=i>=p-1.02 && i<=p+2.55;
+        if(visible){
+          prepareStation(stop);
+          road.place(i,stations[i]);
+        }
+        if(stations[i])stations[i].visible=visible;
+      }
+      animations.forEach(fn=>fn(time));
+      if(stations[0]?.visible)arm.update(time);
+      road.draw(camera,w,h,state.portrait,dolly,time,renderOptics,quality,moving);
+      return;
+    }
+    if(state.mode==='factory'){
       if(speed===1)pointer.copy(pointerTarget);
       else pointer.lerp(pointerTarget,speed);
       if(pointer.distanceToSquared(pointerTarget)<.000001)pointer.copy(pointerTarget);
-      overviewCamera(w,h,THREE.MathUtils.smoothstep(detail,0,.55));
-      plant.draw(camera,time,highlight,chosen,detail===0&&pointer.equals(pointerTarget),renderOptics,quality);
+      overviewCamera(w,h);
+      plant.draw(camera,time,highlight,chosen,pointer.equals(pointerTarget),renderOptics,quality);
       showTime();
       return;
     }
@@ -570,9 +555,9 @@ function createFactory(){
     const distance=detailCamera(w,h,travel);
     animations.forEach(fn=>fn(time));
     if(stations[0]?.visible)signals=arm.update(time);
-    renderOptics(scene,revision,distance,detail,quality);
-    const showTags=state.mode==='project'&&travel<.075;
-    renderTags(camera,readouts[state.active],time,signals,showTags?THREE.MathUtils.smoothstep(detail,.85,1):0);
+    renderOptics(scene,revision,distance,1,quality);
+    const showTags=travel<.075;
+    renderTags(camera,readouts[state.active],time,signals,showTags?1:0);
   }
   function frame(now){
     raf=0;
@@ -585,7 +570,7 @@ function createFactory(){
     last=now;
     if(!paused)time+=delta;
     draw(delta);
-    if(!paused||detail!==Number(state.mode==='project'))raf=requestAnimationFrame(frame);
+    if(!paused||moving)raf=requestAnimationFrame(frame);
   }
   function wake(){
     if(!disposed&&!raf){last=0;raf=requestAnimationFrame(frame);}
@@ -597,7 +582,6 @@ function createFactory(){
   }
   function resize(){
     setResolution();
-    if(visible3D())draw();
     wake();
   }
   function pick(event){
@@ -628,7 +612,7 @@ function createFactory(){
     canvas.setPointerCapture(e.pointerId);
   });
   canvas.addEventListener('pointermove',e=>{
-    if(state.mode!=='factory'||detail>0)return;
+    if(state.mode!=='factory')return;
     if(drag){
       const dx=(drag.x-e.clientX)/innerWidth,dy=(e.clientY-drag.y)/innerHeight;
       if(!moved&&Math.hypot(dx,dy)<.016)return;
@@ -649,7 +633,7 @@ function createFactory(){
   canvas.addEventListener('pointercancel',release);
   canvas.addEventListener('pointerleave',()=>hover(-1));
   canvas.addEventListener('click',e=>{
-    if(moved||state.mode!=='factory'||detail>0)return;
+    if(moved||state.mode!=='factory')return;
     const hit=pick(e);
     if(hit){
       hover(hit.zone,hit);
@@ -675,7 +659,8 @@ function createFactory(){
   document.addEventListener('visibilitychange',wake);
   window.addEventListener('factory-resume',wake);
   canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();disposed=true;cancelAnimationFrame(raf);fail('WebGL context lost');});
-  setResolution();select();draw();labelMotion();
+  setResolution();select();if(visible3D())draw();labelMotion();
+  if(paused){cancelAnimationFrame(raf);raf=0;}
   stage.classList.add('webgl-ready');
   window.dispatchEvent(new CustomEvent('factory-ready'));
 }
