@@ -121,14 +121,14 @@ button:disabled {
   opacity:0;
   transition:opacity .38s ease
 }
-.entering #identity-canvas { background:center 74% / cover no-repeat url("./assets/hall.webp") }
+
 .webgl-ready #identity-canvas { opacity:1 }
 #portfolio::after {
   content:'';
   position:absolute;
   inset:0;
   pointer-events:none;
-  background:linear-gradient(#03091596,transparent 19%,transparent 72%,#030a16bf),radial-gradient(ellipse 54% 40% at 3% 93%,#020813fa,#02091495 46%,transparent);
+  background:linear-gradient(#030915d4,transparent 21%,transparent 61%,#030b17e6),radial-gradient(ellipse 54% 42% at 3% 93%,#020813fa,#02091495 46%,transparent);
   z-index:1
 }
 .scene-fallback { position:absolute; left:var(--edge); bottom:var(--top); font:15px var(--mono); z-index:4 }
@@ -691,12 +691,16 @@ dialog::backdrop {
   text-shadow:0 1px 10px #020a1877
 }
 #station-category {
+  display:flex;
+  align-items:center;
+  gap:.65em;
   font:clamp(15px,1.22vw,22px)/1.35 var(--mono);
   margin-bottom:.54em;
   white-space:pre-wrap
 }
+#station-category::before { content:''; width:1.5em; height:2px; background:var(--accent) }
 #station-title {
-  font-size:clamp(40px,4.3vw,96px);
+  font-size:clamp(40px,4.6vw,96px);
   font-weight:700;
   line-height:1.04;
   letter-spacing:-.046em;
@@ -712,12 +716,13 @@ dialog::backdrop {
   align-items:center;
   gap:.37em;
   padding:.67em 0 .35em;
-  font:clamp(17px,1.32vw,25px)/1.3 var(--mono);
+  font:clamp(18px,1.4vw,25px)/1.3 var(--sans);
   text-shadow:inherit;
   outline-offset:0;
   text-decoration:underline;
   text-underline-offset:.3em;
-  text-decoration-thickness:1px
+  text-decoration-thickness:1px;
+  text-decoration-color:var(--accent)
 }
 #station-open svg { width:1em; height:1em; transition:transform .25s }
 #station-open:hover svg { transform:translate(.15em,-.15em) }
@@ -837,4 +842,68 @@ body:has(#portfolio[data-mode=overview]) .road-footer { justify-content:space-be
   .readout { font-size:10px; padding:.4em .62em }
   .map-era span { display:none }
   .map-era strong { font-size:12px }
+}
+
+#portfolio, #zone-nav button[data-zone="0"] { --accent:#6be4ff }
+#portfolio[data-zone=automation], #zone-nav button[data-zone="1"] { --accent:#ffb565 }
+#portfolio[data-zone=undergraduate], #zone-nav button[data-zone="2"] { --accent:#c2b3ff }
+#zone-nav {
+  position:absolute;
+  z-index:4;
+  bottom:max(84px,10.4%);
+  right:var(--edge);
+  display:flex;
+  gap:clamp(18px,2vw,52px);
+  font:500 clamp(15px,1.16vw,23px)/1.4 var(--sans)
+}
+#zone-nav button {
+  display:flex;
+  gap:.6em;
+  align-items:center;
+  color:#bdcbd9;
+  text-shadow:0 1px 4px #000;
+  padding:9px 0;
+  transition:color .22s ease
+}
+#zone-nav button span {
+  display:grid;
+  place-items:center;
+  font:.84em var(--mono);
+  width:1.68em;
+  height:1.68em;
+  border:1px solid #b9c6d299;
+  border-radius:3px
+}
+#zone-nav :is(button[aria-current],button:hover,button:focus-visible) { color:#fff }
+#zone-nav :is(button[aria-current],button:hover,button:focus-visible) span {
+  color:#081828;
+  background:var(--accent);
+  border-color:var(--accent);
+  text-shadow:none
+}
+@media(max-width:1000px) {
+  #zone-nav { font-size:14px; gap:14px }
+  #zone-nav button { gap:6px }
+}
+@media(max-width:850px), (orientation:portrait) {
+  #portfolio[data-inspect=false] #station-card { bottom:132px; width:89% }
+  #zone-nav { bottom:90px; left:var(--edge); justify-content:flex-start; gap:clamp(12px,4.5vw,26px); font-size:clamp(12px,3.5vw,16px) }
+  #zone-nav button { gap:.35em }
+}
+@media(max-height:660px) and (min-width:851px) { #zone-nav { bottom:80px } }
+@media(max-height:500px) and (min-width:651px) {
+  #portfolio[data-inspect=false] #station-card { bottom:51px; width:50% }
+  #zone-nav { bottom:48px; left:auto; gap:13px; font-size:13px }
+}
+@media(max-height:500px) and (max-width:650px) {
+  #portfolio[data-inspect=false] #station-card { bottom:86px }
+  #zone-nav { top:82px; bottom:auto }
+}
+@media(max-width:650px){
+  #station-category { font:500 clamp(12px,3.44vw,16px)/1.25 var(--sans) }
+  #portfolio[data-mode=road]::after { background:linear-gradient(#030915d6,transparent 23%,transparent 50%,#030a16ea 81%) }
+}
+@media(max-height:580px) and (max-width:650px){
+  #station-category { margin-bottom:.35em }
+  #station-category::before { width:.8em }
 }

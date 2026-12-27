@@ -25,6 +25,10 @@ const detailActions=document.querySelector('#detail-actions');
 const back=document.querySelector('#road-back');
 const nextDetail=document.querySelector('#project-next');
 const hint=document.querySelector('#interaction-hint');
+const zoneNav=document.querySelector('#zone-nav');
+const zoneButtons=[...zoneNav.querySelectorAll('button')];
+const zoneStarts=eras.map(era=>stops.findIndex(stop=>stop.era===era.id));
+zoneButtons.forEach((button,i)=>button.addEventListener('click',()=>visit(zoneStarts[i])));
 const number=i=>String(i+1).padStart(2,'0');
 const captions=[
   'AI-assisted PLC engineering.',
@@ -62,6 +66,7 @@ function refreshView(){
   card.hidden=!road;
   markerContainer.hidden=!overview||!ready;
   detailActions.hidden=!inspecting;
+  zoneNav.hidden=!road||inspecting||staticView;
   portfolio.dataset.inspect=String(inspecting);
   summary.hidden=!inspecting;
   explore.firstChild.nodeValue=inspecting?'Project notes ':'Explore project ';
@@ -105,11 +110,18 @@ function setProgress(value){
   const next=positions.reduce((best,p,i)=>Math.abs(p-progress)<Math.abs(positions[best]-progress)?i:best,0);
   active=next;
   const p=stops[active];
-  card.dataset.project=p.id;
+  if(card.dataset.project!==p.id){
+    card.dataset.project=p.id;
+    portfolio.dataset.zone=p.era;
+    zoneButtons.forEach((button,i)=>{
+      if(eras[i].id===p.era)button.setAttribute('aria-current','location');
+      else button.removeAttribute('aria-current');
+    });
+  }
   previous.disabled=active===0;
   nextProject.disabled=active===stops.length-1;
   slider.parentElement.style.setProperty('--progress',progress*100+'%');
-  document.querySelector('#station-category').textContent=number(active)+'  /  '+p.eraTitle;
+  document.querySelector('#station-category').textContent='Cell '+String.fromCharCode(65+eras.findIndex(era=>era.id===p.era))+' / '+p.eraTitle;
   summary.textContent=captions[active];
   nextDetail.textContent=active===stops.length-1?'First project →':'Next project →';
   document.querySelector('#station-title').textContent=p.title;
@@ -146,7 +158,7 @@ window.addEventListener('wheel',e=>{
   e.preventDefault();
   // Continuous travel: no threshold, snap, chapter lock, or automatic cruise.
   const unit=e.deltaMode===1?16:e.deltaMode===2?innerHeight:1;
-  setProgress(progress+e.deltaY*unit/13500);
+  setProgress(progress+e.deltaY*unit/8750);
 },{passive:false});
 window.addEventListener('keydown',e=>{
   if(dialog.open||e.ctrlKey||e.metaKey||e.altKey||e.target===slider)return;
@@ -168,7 +180,7 @@ stage.addEventListener('pointermove',e=>{
   if(!drag||mode!=='road')return;
   const dx=drag.lastX-e.clientX,dy=drag.lastY-e.clientY;
   drag.moved+=Math.abs(dx)+Math.abs(dy);drag.lastX=e.clientX;drag.lastY=e.clientY;
-  if(drag.moved>5)setProgress(progress+(Math.abs(dy)>=Math.abs(dx)?dy:dx)/Math.max(4500,innerHeight*7));
+  if(drag.moved>5)setProgress(progress+(Math.abs(dy)>=Math.abs(dx)?dy:dx)/Math.max(3350,innerHeight*5.4));
 });
 stage.addEventListener('pointerup',e=>{
   if(!drag)return;

@@ -18,7 +18,7 @@ with sync_playwright() as p:
         response = route.fetch()
         source = response.text().replace(
             "window.dispatchEvent(new CustomEvent('factory-ready'",
-            "window.equipmentQA={stations,carrier,at(t){time=t;draw();}};"
+            "window.equipmentQA={stations,carrier,camera,roadPos,roadTarget,positions,at(t){time=t;draw();}};"
             "window.dispatchEvent(new CustomEvent('factory-ready'")
         route.fulfill(response=response, body=source)
 
@@ -30,8 +30,42 @@ with sync_playwright() as p:
         page.evaluate('(i)=>window.dispatchEvent(new CustomEvent("factory-visit",{detail:i}))', index)
         page.wait_for_function('(i)=>document.querySelector("#scene-viewport").dataset.currentStation===String(i)', arg=index)
 
-    # Ambient gestures never move the carrier along the route; scrolling does.
+    # Keep the same elevated tracking shot at the entrance and across both bends.
+    samples = page.evaluate("""() => {
+        const {camera,roadPos,roadTarget,positions,stations}=equipmentQA;
+        return [[0,0],[4,5],[7,8]].map(([left,right])=>{
+            const progress=(positions[left]+positions[right])/2;
+            window.dispatchEvent(new CustomEvent('factory-progress',{detail:progress}));
+            equipmentQA.at(0);
+            const stage=document.querySelector('#scene-viewport');
+            return {
+                progress, rendered:Number(stage.dataset.roadProgress),
+                eyeError:camera.position.distanceTo(roadPos),
+                distance:roadPos.distanceTo(roadTarget),
+                elevation:roadPos.y-roadTarget.y,
+                visible:stations[left].visible && stations[right].visible
+            };
+        });
+    }""")
+    road_distance = samples[0]['distance']
+    for sample in samples:
+        assert abs(sample['progress'] - sample['rendered']) < .00001, sample
+        assert sample['visible'] and sample['eyeError'] < .001, sample
+        assert sample['distance'] >= 11 and abs(sample['distance'] - road_distance) < .01, samples
+        assert sample['elevation'] > .1 * sample['distance'], sample
+
+    # Navigate by career chapter and return to the first project.
+    for zone, index in [(1,5), (2,8), (0,0)]:
+        page.locator(f'#zone-nav button[data-zone="{zone}"]').click()
+        page.wait_for_function('(i)=>document.querySelector("#scene-viewport").dataset.currentStation===String(i)', arg=index)
+        assert page.locator('#portfolio').get_attribute('data-mode') == 'road'
+        assert page.evaluate('(i)=>factoryState.progress===equipmentQA.positions[i]', index)
+
+    # Inspecting the station moves closer and turns on the simulated signals.
     visit(0)
+    page.locator('#station-open').click()
+    page.wait_for_selector('#signals .readout')
+    assert page.evaluate('equipmentQA.camera.position.distanceTo(equipmentQA.roadTarget)') < road_distance
     # The callouts must reflect the same mechanical cycle as the gripper.
     assert page.evaluate("""() => {
         const machine=equipmentQA.stations[0], part=machine.getObjectByName('Housing');
@@ -46,6 +80,11 @@ with sync_playwright() as p:
         equipmentQA.at(7.4);
         return state()==='Open/Detected/Run' && Math.abs(y-part.position.y)<.001;
     }""")
+    page.locator('#road-back').click()
+    page.locator('#signals').wait_for(state='hidden')
+    page.evaluate('equipmentQA.at(0)')
+    assert abs(page.evaluate('equipmentQA.camera.position.distanceTo(equipmentQA.roadTarget)') - road_distance) < .01
+    # Ambient gestures never move the carrier along the route; scrolling does.
     initial_carrier = page.evaluate('equipmentQA.carrier.position.toArray()')
     assert page.evaluate('''() => {
         const carrier=equipmentQA.carrier,head=carrier.getObjectByName('companion-head');
@@ -127,4 +166,4 @@ with sync_playwright() as p:
     assert before==page.locator('canvas').screenshot()
     assert not errors, errors
     browser.close()
-    print('PASS scroll companion, overhead optics, robot layout, nozzle/workpiece alignment, remote SCADA, animated telemetry, charge/discharge reversal, reduced motion')
+    print('PASS road camera through both bends, zone jumps, inspection zoom and gripper signals, scroll companion, overhead optics, robot layout, nozzle/workpiece alignment, remote SCADA, animated telemetry, charge/discharge reversal, reduced motion')
