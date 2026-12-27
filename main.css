@@ -736,19 +736,18 @@ dialog::backdrop {
 #map-hint svg { color:var(--ice) }
 #cell-map {
   position:absolute; z-index:3; left:50%; transform:translateX(-50%);
-  top:calc(var(--mid) + var(--u)*8.67);
+  top:calc(var(--mid) + var(--u)*8.86);
   width:min(89%,max(66%,calc(var(--u)*31.2)));
-  display:grid; grid-template-columns:repeat(3,1fr);
-  gap:clamp(18px,4.2vw,110px);
+  display:grid; grid-template-columns:1.56fr 1fr 1fr;
+  gap:clamp(18px,3vw,90px);
 }
 #cell-map button {
   --marker:9px;
-  border-top:1px solid #6680967d;
   position:relative;
   display:flex; flex-direction:column; align-items:flex-start;
   text-align:left;
   padding:clamp(10px,1.75vh,27px) 0 8px;
-  font:clamp(19px,min(2.3vw,3.7vh),48px)/1.2 var(--sans);
+  font:clamp(18px,min(2.09vw,3.5vh),46px)/1.2 var(--sans);
   text-shadow:0 2px 6px #020916;
   transition:border-color .22s
 }
@@ -769,7 +768,7 @@ dialog::backdrop {
   top:calc(var(--mid) - var(--u)*.55);
   left:60.7%;right:2%; width:auto;
   grid-template-columns:1fr;gap:0;
-  grid-template-rows:repeat(3,calc(var(--u)*8.87));
+  grid-template-rows:calc(var(--u)*11.94) repeat(2,calc(var(--u)*7.32));
   transform:translateY(-50%);
 }
 .portrait #cell-map button {
@@ -806,9 +805,30 @@ dialog::backdrop {
 #station-category { font:500 clamp(14px,1.16vw,22px)/1.36 var(--sans); color:var(--accent) }
 #detail-actions { gap:2vw }
 #detail-actions button { white-space:nowrap }
-#sequence { display:flex; gap:4px; width:46%; margin-left:auto }
+#sequence { display:flex; gap:8px; width:25%; margin-left:auto }
 #sequence button { position:relative; flex:1; min-width:0 }
-#sequence button:nth-child(6),#sequence button:nth-child(9) { margin-left:1vw }
+#portfolio[data-mode=project] { touch-action:pinch-zoom }
+#cell-map em {
+  position:absolute;right:0;top:0;
+  font:500 clamp(11px,min(1vw,1.76vh),18px)/1.6 var(--mono);
+  color:var(--accent);letter-spacing:-.04em
+}
+#scroll-cue { font:500 clamp(14px,1.12vw,20px) var(--sans); color:#c5d5e4;white-space:nowrap }
+#scroll-cue::before { content:'↕'; margin-right:.56em; color:var(--ice) }
+#sequence button::before { border-radius:2px }
+#map-instruction { white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+#map-hint { min-width:0 }
+.portrait #cell-map em { position:static; font-size:clamp(10px,2.88vw,18px); margin-top:.12em }
+#portfolio:not(.portrait) #cell-map button::after {
+  content:''; position:absolute; left:0; right:calc(7 * clamp(11px,min(1vw,1.76vh),18px));
+  top:-1px; height:1px; background:#6680967d
+}
+#portfolio:not(.portrait) #cell-map :is(button:hover,button.hot,button:focus-visible)::after { background:var(--accent) }
+#portfolio:not(.portrait) #cell-map em { transform:translateY(-53%) }
+@media(max-width:650px), (min-aspect-ratio:2/1) {
+  #portfolio:not(.portrait) #cell-map button::after { right:0 }
+  #portfolio:not(.portrait) #cell-map em { display:none }
+}
 #sequence button::before {
   content:''; display:block; width:100%; height:3px; background:var(--accent);
   opacity:.33; transition:opacity .2s
@@ -823,11 +843,14 @@ dialog::backdrop {
   .portrait #factory-back { top:78px }
 }
 @media(max-width:850px) {
-  #sequence { width:39% }
+  #sequence { width:22% }
+  #scroll-cue { font-size:12px }
   #station-category { font-size:13px }
 }
 @media(max-width:650px){
   #sequence { display:none }
+  #scroll-cue { position:absolute; left:0;bottom:42px }
+  .portrait #station-card { bottom:max(74px,11%) }
   #position { margin:0 auto }
   #detail-actions { padding-right:4vw }
   #motion-toggle { margin:0 -6px 0 0; width:30px }
@@ -840,6 +863,7 @@ dialog::backdrop {
 }
 @media(max-height:500px) and (orientation:landscape){
   #cell-map { gap:3vw; width:80% }
+  #scroll-cue { display:none }
   #cell-map button { padding-top:6px; font-size:clamp(14px,2.46vw,23px); --marker:6px }
   #cell-map span { font-size:12px }
   #cell-map small { position:absolute; top:100%; margin-top:-6px; font-size:10px }

@@ -32,7 +32,7 @@ export function buildLogistics(g, kit) {
     geometry.translate(0,0,bevel-depth/2);
     return geometry;
   }
-  const truck=group('Counterbalance forklift',-5.65,5.4);
+  const truck=group('Counterbalance forklift',-2.85,5.4);
   const chassis=[
     [-1.52,.39],[-1.49,.79],[-1.444,.938],[-1.322,1.014],[-.796,1.014],
     [-.73,.926],[-.668,.804],[-.037,.804],[.033,.666],[.324,.666],
@@ -163,10 +163,10 @@ export function buildLogistics(g, kit) {
     }
     box(load,.337,.135,.022,white,0,base+.357,.548);
   }
-  const tall=pallet(14.15,5.42);
+  const tall=pallet(14.84,5.42);
   transitCase(tall,.246,navy);
   transitCase(tall,.926,cobalt);
-  transitCase(pallet(12.26,5.42),.246,navy);
+  transitCase(pallet(12.96,5.42),.246,navy);
 
   // A machined annular profile makes the bores readable at map scale.
   const parts=pallet(-13.5,5.45);

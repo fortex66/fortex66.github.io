@@ -6,7 +6,21 @@ const eras = [
   {id:'undergraduate', title:'University Years', period:'2018.03 — 2025.02', projects:['battery','journey','smartfarm']}
 ];
 const stops = eras.flatMap((era,zone)=>era.projects.map(id=>({...projects.find(p=>p.id===id),zone,era:era.id,eraTitle:era.title,period:era.period}))).map((p,index)=>({...p,index}));
-window.factoryStops = stops;
+// Positions in metres on one shared floor. The WebGL scene and the clickable
+// first frame use the same layout and section boundaries.
+const edges=[-15.6,-1.6,7,15.6];
+const placements=[
+  [-13.12,-2.76,.83], [-8.51,-2.76,.88], [-3.98,-2.76,.86],
+  [-11.46,1.46,.92], [-5.38,1.46,.94],
+  [2.7,-2.72,.96], [.64,1.47,.79], [4.8,1.47,.79],
+  [11.3,-2.72,1.04], [9.24,1.47,.79], [13.38,1.47,.79]
+];
+for(const p of stops){
+  const [x,z,size]=placements[p.index];
+  Object.assign(p,{x,z,size,order:eras[p.zone].projects.indexOf(p.id)});
+}
+window.factoryStops=stops;
+window.factoryEdges=edges;
 const portfolio=document.querySelector('#portfolio');
 const dialog=document.querySelector('#project-dialog');
 const content=document.querySelector('#dialog-content');
@@ -57,7 +71,9 @@ for(const button of zoneButtons){
   const note=button.querySelector('small')?.textContent;
   button.setAttribute('aria-label',[label,note,count+' projects'].filter(Boolean).join(' · '));
 }
+const cue=document.querySelector('#scroll-cue');
 const state=window.factoryState={mode,zone,active};
+const touch=matchMedia('(pointer:coarse)');
 const viewport=window.matchMedia('(max-aspect-ratio: 1/1), (max-width: 650px) and (min-height: 501px)');
 function frame(){
   const w=stage.clientWidth,h=stage.clientHeight;
@@ -79,6 +95,8 @@ function route(){
   return mode;
 }
 function show(next,index=0,push=true){
+  const entering=next==='project'&&mode!=='project';
+  if(entering)resetGesture();
   if(next==='project'){
     active=index;
     zone=stops[active].zone;
@@ -111,10 +129,16 @@ function show(next,index=0,push=true){
     text('station-category',organization+'  /  '+year);
     text('station-title',p.title);
     text('station-summary',captions[active]);
-    text('position',number(active)+' / '+stops.length);
-    projectBack.textContent=active===0?'← Overview':'← Previous';
-    projectNext.textContent=active===stops.length-1?'Overview →':'Next project →';
+    const count=eras[zone].projects.length;
+    text('position',number(p.order)+' / '+String(count).padStart(2,'0'));
+    const first=p.order===0,last=p.order===count-1;
+    projectBack.textContent=first?'← Overview':'← Previous';
+    projectNext.textContent=last?'Overview →':'Next project →';
+    cue.textContent=touch.matches
+      ? (last?'Swipe down to go back':'Swipe to explore')
+      : (last?'Scroll up to go back':'Scroll to explore');
     for(const mark of sequence.children){
+      mark.hidden=+mark.dataset.zone!==zone;
       if(+mark.dataset.stop===active)mark.setAttribute('aria-current','step');
       else mark.removeAttribute('aria-current');
     }
@@ -156,9 +180,62 @@ function visit(i,keepFocus=false){
 }
 function step(direction){
   const i=active+direction;
-  if(!stops[i])return leaveFactoryDetail();
+  if(stops[i]?.zone!==zone)return leaveFactoryDetail();
   visit(i,true);
 }
+// One gesture selects one project. Momentum from a trackpad must not skip
+// a machine or move the visitor into another chapter.
+let wheelSum=0,lastWheel=0,lastChange=0,locked=false,swipeStart=null;
+function resetGesture(){
+  wheelSum=lastWheel=lastChange=0;
+  locked=false;
+  swipeStart=null;
+}
+const canBrowse=()=>mode==='project'&&!dialog.open;
+function browse(direction){
+  if(stops[active+direction]?.zone===zone)visit(active+direction,true);
+}
+window.addEventListener('wheel',e=>{
+  if(!canBrowse()||e.ctrlKey||e.metaKey||e.altKey||Math.abs(e.deltaX)>Math.abs(e.deltaY))return;
+  if(!e.deltaY)return;
+  e.preventDefault();
+  const now=performance.now();
+  const delta=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?innerHeight:1);
+  const reverse=Math.sign(wheelSum)!==Math.sign(delta);
+  if(reverse||now-lastWheel>175||(now-lastChange>520&&Math.abs(delta)>=80)){
+    wheelSum=0;
+    locked=false;
+  }
+  lastWheel=now;
+  if(locked)return;
+  wheelSum+=delta;
+  if(Math.abs(wheelSum)<32)return;
+  locked=true;
+  lastChange=now;
+  browse(Math.sign(wheelSum));
+},{passive:false});
+window.addEventListener('touchstart',e=>{
+  swipeStart=null;
+  if(!canBrowse()||e.touches.length!==1||e.target.closest('button,a,dialog'))return;
+  const {clientX:x,clientY:y}=e.touches[0];
+  swipeStart={x,y,active};
+},{passive:true});
+// Claim one-finger movement on the project view so the browser's fling
+// recognizer doesn't consume a tap on Previous immediately after a swipe.
+portfolio.addEventListener('touchmove',e=>{
+  if(swipeStart&&canBrowse()&&e.touches.length===1&&e.cancelable)e.preventDefault();
+},{passive:false});
+window.addEventListener('touchcancel',()=>{swipeStart=null;});
+window.addEventListener('touchend',e=>{
+  const start=swipeStart;
+  swipeStart=null;
+  if(!start||!canBrowse()||e.touches.length||start.active!==active)return;
+  const {clientX,clientY}=e.changedTouches[0];
+  const dx=start.x-clientX,dy=start.y-clientY;
+  const distance=Math.abs(dy)>Math.abs(dx)?dy:dx;
+  if(Math.abs(distance)>=42)browse(Math.sign(distance));
+},{passive:true});
+
 function leaveFactoryDetail(){
   show('factory');
   focus(zoneButtons[zone]);
@@ -170,10 +247,13 @@ stage.addEventListener('click',event=>{
   const {portrait,unit,mid}=state;
   const x=(event.clientX-stage.clientWidth*(portrait?.308:.5))/unit;
   const y=(event.clientY-mid)/unit;
-  const along=portrait?y/.85:x;
-  const across=portrait?x:y-x*.085;
-  if(Math.abs(along)>15.6||Math.abs(across)>(portrait?6.6:5.35))return;
-  chooseCell(along<-5.2?0:along<5.2?1:2);
+  const along=portrait?(y-.30)/.846:x+.14*y;
+  const across=portrait?-x:(y-.085*x-.35)/.68;
+  if(Math.abs(along)>15.6||Math.abs(across)>7)return;
+  const area=along<edges[1]?0:along<edges[2]?1:2;
+  const match=stops.find(p=>p.zone===area&&Math.abs(along-p.x)<2.2*p.size&&Math.abs(across-p.z)<2.05);
+  if(match)visit(match.index);
+  else chooseCell(area);
 });
 for(const b of zoneButtons)b.addEventListener('click',()=>chooseCell(+b.dataset.zone));
 for(const b of document.querySelectorAll('button[data-mode]'))b.addEventListener('click',()=>show(b.dataset.mode));
@@ -199,8 +279,8 @@ window.addEventListener('keydown',e=>{
   if(e.key==='Escape'){
     if(mode!=='factory')leaveFactoryDetail();
   }
-  if(mode==='project'&&['ArrowRight','ArrowLeft'].includes(e.key)){
-    e.preventDefault();step(e.key==='ArrowRight'?1:-1);
+  if(mode==='project'&&['ArrowRight','ArrowLeft','ArrowUp','ArrowDown'].includes(e.key)){
+    e.preventDefault();browse(e.key==='ArrowRight'||e.key==='ArrowDown'?1:-1);
   }
 });
 window.addEventListener('factory-ready',()=>{ready=true;motion.hidden=!['factory','project'].includes(mode);});

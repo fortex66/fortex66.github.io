@@ -1,17 +1,18 @@
 # Eonsang Son — The Factory Floor
 
-A single cutaway factory presents eleven projects in manufacturing software, industrial automation, applied AI and web development. Choose a date range or a machine to open the first project from that part of my career.
+A single cutaway factory presents eleven projects in manufacturing software, industrial automation, applied AI and web development. Choose a date range to start at the first project of that period, or select any of the eleven machines to open its project directly.
 
-| Period | Career chapter | Work area | Projects |
+| Period | Career chapter | Equipment on the floor | Projects |
 | --- | --- | --- | --- |
-| [2025–Present](https://fortex66.github.io/#cell/sl) | SL Corporation | Robot, PLC and conveyor | 01–05 |
-| [2020–2023 and a 2024 contract](https://fortex66.github.io/#cell/automation) | Industrial Automation Company | Water treatment plant | 06–08 |
-| [2018–2025](https://fortex66.github.io/#cell/undergraduate) | University Years | Battery test bench | 09–11 |
+| [2025–Present](https://fortex66.github.io/#cell/sl) | SL Corporation | PLC engineering cell, local LLM console, headlamp line, vision alignment cell and dispensing robot | 01–05 |
+| [2020–2023 and a 2024 contract](https://fortex66.github.io/#cell/automation) | Industrial Automation Company | Water treatment SCADA, embedded control board and PLC visualization console | 06–08 |
+| [2018–2025](https://fortex66.github.io/#cell/undergraduate) | University Years | Battery test bench, trip planning map and hydroponic growing rack | 09–11 |
 
 ## Exploring the factory
 
 - **FACTORY** shows the entire floor and all three periods at once. Portrait screens show the building from its short end with the dates alongside it.
-- **Previous** and **Next project** move through all eleven projects in career order, including transitions between work areas. Left and Right do the same. The desktop progress bar also lets you jump to a specific project.
+- Scroll, swipe, use the arrow keys or choose **Previous** and **Next project** to move one machine at a time within the selected period. The counter and desktop progress bar follow that period.
+- Scroll and swipe gestures stop at the first and last project. Choose **Overview** at either end to return to the floor and pick another period.
 - **Project notes** opens a project's description, system diagram, role and tools. Escape closes the notes or returns from the project to the full floor. **Factory overview** returns at any point.
 - **LIST** groups all projects by career chapter. Select a project title for its notes or **Inspect** to see its 3D model.
 - **ABOUT** covers professional experience, education and contact links.
@@ -20,9 +21,9 @@ The address bar stores the selected view. For example, [Water Treatment SCADA](h
 
 ## Scenes and data
 
-All models are illustrative. The browser simulates each signal locally and has no connection to factory networks. The gripper uses inverse kinematics to lift and release a workpiece. The part sensor, grip state and projected labels follow the same cycle. A rotating skimmer and a moving scope cursor distinguish the water plant and battery bench.
+All models are illustrative. The browser simulates each signal locally and has no connection to factory networks. The gripper uses inverse kinematics to lift and release a workpiece. The part sensor, grip state and projected labels follow the same cycle. The water plant shows simulated measurements on its SCADA screen. The battery bench tracks charge, discharge and current direction.
 
-The first frame is a compressed render of the same Three.js factory. Both the timeline and the image are interactive while the local modules load. The three work areas share a floor, high windows, a crane and one logistics aisle. The remaining project equipment is built on first inspection. The renderer batches static geometry, caches shadows, and adapts resolution to frame time. It suspends drawing in dialogs, text views and hidden tabs. Project photos and recordings are never requested.
+The first frame is a compressed render of the same Three.js factory. Both the timeline and the image are interactive while the local modules load. The three work areas share a floor, high windows, a crane and one logistics aisle. The overview and close-ups share the same equipment. A few protective frames appear on closer inspection. The renderer batches static geometry, caches shadows, and adapts resolution to frame time. It suspends drawing in dialogs, text views and hidden tabs. Project photos and recordings are never requested.
 
 ## Accessibility
 
@@ -46,4 +47,4 @@ python3 tests/showcase.py
 python3 tests/equipment.py
 ```
 
-The checks cover model picking, touch and keyboard navigation, responsive layouts, all eleven projects, animated equipment, sensor anchors, project notes, direct links, browser history, reduced motion, image requests and WebGL fallback. Set `SCREENSHOT_DIR` to keep the captures in a specific directory.
+The checks cover all eleven model targets, wheel gestures, section boundaries, touch and keyboard navigation, responsive layouts, all eleven projects, animated equipment, sensor anchors, project notes, direct links, browser history, reduced motion, image requests and WebGL fallback. Set `SCREENSHOT_DIR` to keep the captures in a specific directory.

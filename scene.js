@@ -3,9 +3,9 @@ import * as THREE from './vendor/three.module.min.js';
 import {buildServices} from './twin/services.js';
 import {buildLogistics} from './twin/logistics.js';
 import {buildStructure} from './twin/structure.js';
-import {buildFloor,highlightFloor,automationFixtures} from './twin/campus.js';
-import {buildLab} from './twin/lab.js';
-import {buildWaterworks} from './twin/waterworks.js';
+import {buildFloor,highlightFloor} from './twin/campus.js';
+import {buildFarm,buildJourney} from './twin/study.js';
+import {buildEmbedded,buildViewer} from './twin/console.js';
 import {dressCell} from './twin/hall.js';
 import {optics} from './twin/optics.js';
 import {studioPaint} from './twin/lighting.js';
@@ -72,27 +72,25 @@ function createFactory(){
 
   const building=buildFloor(scene,kit);
   buildStructure(building,kit);
-  buildLogistics(building,kit);
+  const logistics=new THREE.Group();
+  scene.add(logistics);
+  buildLogistics(logistics,kit);
+  batchStatic(logistics);
   batchStatic(building);
-  const bays=[-10.4,0,10.4].map((x,i)=>{
-    const root=new THREE.Group(),feature=new THREE.Group();
+  const edges=window.factoryEdges;
+  const bays=edges.slice(1).map((end,i)=>{
+    const root=new THREE.Group();
     root.name='Bay '+(i+1);
-    root.position.set(x,0,-.65);
-    scene.add(root);root.add(feature);
-    const paint=highlightFloor(scene,kit,x,i);
-    const fixed=new THREE.Group();
-    feature.add(fixed);
-    const update=[automationFixtures,buildWaterworks,buildLab][i](fixed,kit,feature);
-    batchStatic(fixed);
-    if(update)animations.push(t=>{if(root.visible&&feature.visible)update(t);});
-    return {root,feature,paint};
+    scene.add(root);
+    const paint=highlightFloor(scene,kit,(edges[i]+end)*.5,i);
+    return {root,paint};
   });
   function platform(stop,index){
     const group=new THREE.Group();
     group.name='station-'+stop.id;
     group.userData.stopIndex=index;
-    group.position.y=.005;
-    group.visible=false;
+    group.position.set(stop.x,.012,stop.z);
+    group.scale.setScalar(stop.size);
     bays[stop.zone].root.add(group);
     if(index){
       rounded(group,4.56,.14,3.4,graphite,0,.086,0,.07);
@@ -101,13 +99,6 @@ function createFactory(){
     stations.push(group);
   }
   function column(parent,x,y,z,height=2.6){box(parent,.1,height,.1,aluminum,x,y+height/2,z);box(parent,.3,.035,.3,steel,x,y,z);}
-  function cabinet(parent,x,z,width=1.5){
-    const g=new THREE.Group();g.position.set(x,.2,z);parent.add(g);
-    rounded(g,width,2.05,.7,white,0,1.025,0,.07);rounded(g,width-.1,1.91,.035,graphite,0,1.03,.38,.03);
-    for(let i=0;i<5;i++){rounded(g,.13,.66,.12,i%2?aluminum:steel,-width*.3+i*width*.15,1.05,.42,.015);box(g,.07,.06,.01,glow,-width*.3+i*width*.15,1.2,.49);}
-    box(g,width-.22,.06,.15,steel,0,.48,.45);for(let i=0;i<6;i++)box(g,.1,.08,.12,cobalt,-width*.28+i*width*.11,.36,.45);
-    screen(g,'CONTROL','PLC / I-O',width*.7,width*.34,0,1.7,.47);return g;
-  }
   function robot(parent,x,z,scale=1,options={}){
     const g=new THREE.Group();g.name=options.name||'industrial-robot';g.userData.role=options.tool||'gripper';g.position.set(x,.22,z);g.scale.setScalar(scale);g.rotation.y=options.yaw||0;parent.add(g);
     cylinder(g,.49,.15,graphite,0,.07,0);cylinder(g,.33,.49,white,0,.35,0);const arm=new THREE.Group();arm.position.y=.64;g.add(arm);
@@ -133,11 +124,6 @@ function createFactory(){
     }
     if(options.tool!=='dispenser')batchStatic(arm);
     animateStation(parent,t=>{arm.rotation.y=options.sweep?options.sweep(t):Math.sin(t*.45+(options.phase??x))*.13;});return g;
-  }
-  function gantry(parent){
-    for(const x of [-1.75,1.75])column(parent,x,.21,-.8,2.7);
-    rounded(parent,3.7,.3,.32,white,0,3,-.8);box(parent,3.4,.09,.38,steel,0,2.88,-.8);rounded(parent,.45,.52,.5,graphite,.35,2.66,-.8);
-    cylinder(parent,.045,.7,steel,.35,2.08,-.8);rounded(parent,.21,.23,.28,white,.35,1.75,-.8);
   }
   function sensor(parent,x,y,z){
     const g=new THREE.Group();g.position.set(x,y,z);parent.add(g);rounded(g,.37,.33,.5,graphite);const lens=cylinder(g,.11,.12,steel,0,0,.29);lens.rotation.x=Math.PI/2;const glass=cylinder(g,.082,.015,cobalt,0,0,.36);glass.rotation.x=Math.PI/2;return g;
@@ -247,7 +233,12 @@ function createFactory(){
       paint(ctx,t);map.needsUpdate=true;
     };
     render(0);let lastTime=0;
-    animateStation(station,t=>{if(Math.abs(t-lastTime)<.1)return;lastTime=t;render(t);});
+    // The distant overview uses each dashboard's initial frame. Upload new
+    // high-resolution chart textures only for the machine under inspection.
+    animateStation(station,t=>{
+      if(state.mode!=='project'||state.active!==station.userData.stopIndex||Math.abs(t-lastTime)<.1)return;
+      lastTime=t;render(t);
+    });
     return panel;
   }
   function chart(ctx,x,y,w,h,t,color='#7cdbed',phase=0){
@@ -441,106 +432,95 @@ function createFactory(){
     ctx.fillStyle=fade;ctx.fillRect(0,0,w,h);
   },64,64);
   stops.forEach(platform);
-  function populate(i){
-    const g=stations[i],id=stops[i].id;
-    if(readouts[i])return;
+  const staticProjects={embedded:buildEmbedded,viewer:buildViewer,journey:buildJourney,smartfarm:buildFarm};
+  const machines={g90:lampCell,vision:visionCell,process:dispensingCell,
+    water:waterCell,battery:batteryCell,'local-llm':llmMonitoring};
+
+  // The overview and close-ups share actual station meshes. Only the large
+  // protective frame around a robot is added on approach.
+  function enclosure(g,i){
     const cell=new THREE.Group();
-    g.add(cell);
     const {plc}=buildCell(cell,kit,i);
     dressCell(cell,kit,i);
     buildServices(cell,kit,i);
-    // Local light falloff on the amber tower and the task strips.
     const bloom=new THREE.SpriteMaterial({map:halo,color:0xff9417,transparent:true,depthTest:false,
       opacity:.43,depthWrite:false,blending:THREE.AdditiveBlending});
     const beacon=new THREE.Sprite(bloom);
-    beacon.scale.set(.83,.83,1);beacon.position.set(2.13,3.935,-.25);g.add(beacon);
+    beacon.scale.set(.83,.83,1);beacon.position.set(2.13,3.935,-.25);cell.add(beacon);
     batchStatic(cell);
-    if(id==='g90'){
-      lampCell(g);
-    }else if(id==='vision'){
-      visionCell(g);
-    }else if(id==='process'){
-      dispensingCell(g);
-    }else if(id==='embedded'){
-      cabinet(g,-.7,-.35,1.7);screen(g,'EMBEDDED','C++ / Qt / Linux',1.5,.9,1,1.45,.35);column(g,1,.2,.3,.7);tube(g,[[-.7,.5,.2],[-.3,.3,.6],[1,.3,.6],[1,.8,.5]],.035,black);
-    }else if(id==='water'){
-      waterCell(g);
-    }else if(id==='viewer'){
-      cabinet(g,-1,-.4,1.1);column(g,.8,.2,-.25,1.3);screen(g,'ForTex-Viewer','DATA / VISUALIZATION',2.12,1.22,.7,1.93,-.12);rounded(g,1.7,.07,.7,graphite,.7,1.1,.25);for(let k=0;k<7;k++)box(g,.07,.12+k*.055,.04,cobalt,-.1+k*.22,1.7,-.01);
-    }else if(id==='battery'){
-      batteryCell(g);
-    }else if(id==='smartfarm'){
-      for(const x of [-1.7,1.7])column(g,x,.2,-.7,2.6);box(g,3.5,.1,.13,aluminum,0,2.8,-.7);
-      const crop=new THREE.Group();g.add(crop);
-      const foliage=[standard(0x328566,.1,.68),standard(0x5da377,.1,.59)];
-      for(const z of [-.5,.5]){
-        rounded(crop,3.3,.2,.57,white,0,.72,z);
-        for(let j=0;j<6;j++){
-          const x=-1.3+j*.52;
-          cylinder(crop,.12,.15,graphite,x,.85,z);
-          for(let leaf=0;leaf<5;leaf++){
-            const angle=leaf*2.4+j*.5;
-            const sprout=sphere(crop,.1,foliage[leaf%2],x+.08*Math.sin(angle),1.025,z+.08*Math.cos(angle));
-            sprout.scale.set(.67,1.63,.29);
-            sprout.rotation.set(.45+leaf*.15,angle,0,'YXZ');
-          }
-        }
-      }
-      batchStatic(crop);
-      screen(g,'SmartFarm','WEB / MARKETPLACE',1.05,.6,0,2.1,-.6);
-    }else if(id==='plc-ai'){
+    g.add(cell);
+    return {cell,plc};
+  }
+  const enclosures=new Map();
+  for(const {index:i,id} of stops){
+    const g=stations[i];
+    let plc;
+    if(i===0){
+      ({plc}=enclosure(g,i));
       arm=buildArm(g,kit);
       signals=arm.update(0);
-    }else if(id==='local-llm'){
-      llmMonitoring(g);
-    }else if(id==='journey'){
-      for(const [x,y,z,title] of [[-1.1,1.45,0,'DISCOVER'],[.8,2,-.3,'COLLABORATE'],[.25,.75,.6,'CHAT']]){screen(g,title,'JourneyMate',1.55,.84,x,y,z);column(g,x,.2,z-.1,Math.max(.2,y-.65));}
-      tube(g,[[-1.1,1,0],[-.6,1,.2],[.8,1.5,-.3]],.019,glow);
-    }
+    }else if(staticProjects[id]){
+      const equipment=new THREE.Group();
+      staticProjects[id](equipment,kit);
+      batchStatic(equipment);
+      g.add(equipment);
+    }else machines[id](g);
     readouts[i]=instrumentation(g,id,arm,plc);
-
   }
 
-  // The three periods occupy permanent bays on the same floor. The tall
-  // layout looks along the building from above, with the timeline on its right.
+  // Trace just the hovered machine. The larger wash underneath still identifies
+  // its career section when the pointer moves across the gaps in the floor.
+  const corners=texture((ctx,w,h)=>{
+    ctx.fillStyle='#fff';
+    for(const x of [0,w])for(const y of [0,h]){
+      ctx.fillRect(x,y,x?-48:48,y?-5:5);
+      ctx.fillRect(x,y,x?-5:5,y?-35:35);
+    }
+  },256,192);
+  const marker=new THREE.Mesh(new THREE.PlaneGeometry(4.85,3.72),
+    new THREE.MeshBasicMaterial({map:corners,transparent:true,depthWrite:false,toneMapped:false}));
+  marker.rotation.x=-Math.PI/2;
+  marker.position.y=.045;
   const focusPoint=new THREE.Vector3();
   const visible3D=()=>state.mode==='factory'||state.mode==='project';
-  let revision=0,highlight=-1;
+  const overview={x:0,z:0,size:1};
+  const target=()=>state.mode==='project'?stops[state.active]:overview;
+  let revision=0,highlight=-1,hovered=-1;
   let detail=Number(state.mode==='project');
-  let centerX=bays[state.zone].root.position.x*detail;
+  let centerX=target().x,centerZ=target().z,scaleFactor=target().size;
   function layout(){
-    for(const [i,{root,feature}] of bays.entries()){
-      root.rotation.y=state.portrait?1.18:0;
-      feature.rotation.y=state.portrait?0:[0,-.2,-.07][i];
-    }
+    stations.forEach(g=>{g.rotation.y=state.portrait?Math.PI/2:0;});
     revision++;
   }
   function select(){
     hover(-1);
     if(!visible3D())return;
     const project=state.mode==='project';
-    populate(0);
-    if(project)populate(state.active);
-    stations.forEach((g,i)=>{
-      g.visible=i===0?(!project||state.zone!==0||state.active===0):project&&i===state.active;
-    });
-    bays.forEach(({feature},i)=>{feature.visible=!project||i!==state.zone;});
+    if(project&&[2,3,4].includes(state.active)&&!enclosures.has(state.active)){
+      const {cell}=enclosure(stations[state.active],state.active);
+      enclosures.set(state.active,cell);
+    }
+    for(const [i,cell] of enclosures)cell.visible=project&&i===state.active;
     stage.dataset.currentStation=project?String(state.active):'';
     revision++;
     wake();
   }
-  function positionCamera(){
+  function positionCamera(travel){
     const {portrait,unit,mid}=state;
     const mix=THREE.MathUtils.lerp;
     const w=stage.clientWidth,h=stage.clientHeight;
-    const yaw=mix(portrait?Math.PI/2:.139,portrait?1.48:.34,detail)+(paused?0:pointer.x*.082);
-    const elevation=mix(portrait?1.01:.657,portrait?.4:.34,detail)+(paused?0:pointer.y*.041);
-    const distance=mix(110,18,detail);
-    const inspectUnit=portrait?Math.min(w/8.15,h/14.7):Math.min(w/12.25,h/7.65);
-    const scale=mix(unit,inspectUnit,detail);
-    const anchorX=portrait?mix(.308,.5,detail):mix(.5,.66,detail);
+    // Pull back slightly while travelling between the two rows, keeping the
+    // target's position in world space so each wheel gesture moves the camera.
+    const close=detail*(1-travel*.28);
+    const yaw=(portrait?Math.PI/2:0)+mix(portrait?0:.115,portrait?.18:.29,close)+(paused?0:pointer.x*.07);
+    const elevation=mix(portrait?1.04:.799,.37,close)+(paused?0:pointer.y*.034);
+    const distance=mix(110,18*scaleFactor,close);
+    const inspectUnit=portrait?Math.min(w/7.6,h/14.7):Math.min(w/11.2,h/7.3);
+    const scale=mix(unit,inspectUnit/scaleFactor,close);
+    const anchorX=portrait?mix(.308,.5,detail):mix(.5,.665,detail);
     const anchorY=mix(mid/h,portrait?.414:.50,detail);
-    focusPoint.set(centerX,mix(1.65,1.83,detail),-.65*detail);
+    const aim=[0,2,3,4].includes(state.active)?1.82:1.42;
+    focusPoint.set(centerX,mix(1.44,aim*scaleFactor,detail),centerZ);
     camera.position.set(Math.sin(yaw)*Math.cos(elevation),Math.sin(elevation),Math.cos(yaw)*Math.cos(elevation))
       .multiplyScalar(distance).add(focusPoint);
     camera.fov=THREE.MathUtils.radToDeg(2*Math.atan(h/(2*scale*distance)));
@@ -549,27 +529,34 @@ function createFactory(){
     return distance;
   }
   const toward=(x,to,speed)=>Math.abs(x-to)<.0004?to:x+(to-x)*speed;
-  const targetX=()=>state.mode==='project'?bays[state.zone].root.position.x:0;
   function draw(delta=0){
-    const speed=reduced.matches||paused?1:1-Math.exp(-delta*6.5);
+    const speed=reduced.matches||paused?1:1-Math.exp(-delta*8.6);
+    const next=target();
     detail=toward(detail,Number(state.mode==='project'),speed);
-    centerX=toward(centerX,targetX(),speed);
+    centerX=toward(centerX,next.x,speed);
+    centerZ=toward(centerZ,next.z,speed);
+    scaleFactor=toward(scaleFactor,next.size,speed);
     pointer.lerp(pointerTarget,speed);
-    // On the vertical layout the next bay lies between the viewer and the
-    // current machine. Cut it away as the camera descends into the building.
-    bays.forEach(({root},i)=>{
-      const visible=!state.portrait||detail<.62||root.position.x<centerX+5;
-      if(root.visible!==visible){root.visible=visible;revision++;}
+    const travel=Math.min(1,Math.hypot(centerX-next.x,centerZ-next.z)/4);
+    const distance=positionCamera(travel);
+    if(logistics.visible!==(detail<.5)){logistics.visible=detail<.5;revision++;}
+    stations.forEach((g,i)=>{
+      const p=stops[i];
+      const dx=p.x-centerX,dz=p.z-centerZ;
+      // Cut away equipment between the camera and the selected workstation.
+      const forward=state.portrait?dx:dz,side=state.portrait?dz:dx;
+      const visible=detail<.52||i===state.active||
+        (forward<2&&Math.abs(side)<8.9&&forward>-8);
+      if(g.visible!==visible){g.visible=visible;revision++;}
     });
-    const distance=positionCamera();
     animations.forEach(fn=>fn(time));
     if(stations[0].visible)signals=arm.update(time);
     bays.forEach(({paint},i)=>{
-      paint.opacity=toward(paint.opacity,highlight===i?.19:0,speed);
+      paint.opacity=toward(paint.opacity,highlight===i?.18:0,speed);
     });
     renderOptics(scene,revision,distance,detail,quality);
-    const visible=state.mode==='project'&&Math.abs(centerX-targetX())<1;
-    renderTags(camera,readouts[state.active],time,signals,visible?THREE.MathUtils.smoothstep(detail,.85,1):0);
+    const showTags=state.mode==='project'&&travel<.075;
+    renderTags(camera,readouts[state.active],time,signals,showTags?THREE.MathUtils.smoothstep(detail,.85,1):0);
   }
   function frame(now){
     raf=0;
@@ -582,7 +569,7 @@ function createFactory(){
     last=now;
     if(!paused)time+=delta;
     draw(delta);
-    if(!paused||centerX!==targetX()||detail!==Number(state.mode==='project'))raf=requestAnimationFrame(frame);
+    if(!paused||centerX!==target().x||centerZ!==target().z||detail!==Number(state.mode==='project'))raf=requestAnimationFrame(frame);
   }
   function wake(){
     if(!disposed&&!raf){last=0;raf=requestAnimationFrame(frame);}
@@ -599,28 +586,37 @@ function createFactory(){
   }
   const raycaster=new THREE.Raycaster();
   const projected=new THREE.Vector2();
-  // A single pick volume per bay keeps the whole work area selectable.
-  const bounds=bays.map(()=>new THREE.Box3());
-  const extent=new THREE.Vector3(10.32,4.8,10.8);
-  const center=new THREE.Vector3(),hit=new THREE.Vector3();
+  const floor=new THREE.Plane(new THREE.Vector3(0,1,0),0);
+  const bound=new THREE.Box3(),hit=new THREE.Vector3(),extent=new THREE.Vector3(),center=new THREE.Vector3();
   function pick(event){
     const rect=canvas.getBoundingClientRect();
     projected.set((event.clientX-rect.left)/rect.width*2-1,1-(event.clientY-rect.top)/rect.height*2);
     raycaster.setFromCamera(projected,camera);
     let selected=-1,best=Infinity;
-    for(const [i,{root}] of bays.entries()){
-      center.copy(root.position);center.y=2.25;center.z=.23;
-      bounds[i].setFromCenterAndSize(center,extent);
-      if(!raycaster.ray.intersectBox(bounds[i],hit))continue;
+    for(const {index,x,z,size} of stops){
+      center.set(x,1.4*size,z);
+      extent.set(state.portrait?3.35:4.48,2.88,state.portrait?4.48:3.35).multiplyScalar(size);
+      bound.setFromCenterAndSize(center,extent);
+      if(!raycaster.ray.intersectBox(bound,hit))continue;
       const d=camera.position.distanceToSquared(hit);
-      if(d<best){best=d;selected=i;}
+      if(d<best){best=d;selected=index;}
     }
-    return selected;
+    if(selected>=0)return [stops[selected].zone,selected];
+    if(!raycaster.ray.intersectPlane(floor,hit)||Math.abs(hit.z)>7.2)return [-1,-1];
+    const zone=bays.findIndex((_,i)=>hit.x>=edges[i]&&hit.x<edges[i+1]);
+    return [zone,-1];
   }
   const buttons=[...document.querySelectorAll('#cell-map button')];
-  function hover(i){
-    if(highlight===i)return;
-    highlight=i;
+  const hint=document.querySelector('#map-instruction'),prompt=hint.textContent;
+  function hover(i,index=-1){
+    if(highlight===i&&hovered===index)return;
+    highlight=i;hovered=index;
+    marker.removeFromParent();
+    if(index>=0){
+      marker.material.color.copy(bays[i].paint.color);
+      stations[index].add(marker);
+    }
+    hint.textContent=index>=0?stops[index].title:prompt;
     canvas.style.cursor=i>=0?'pointer':'';
     buttons.forEach((b,k)=>b.classList.toggle('hot',k===i));
     wake();
@@ -633,14 +629,15 @@ function createFactory(){
   });
   canvas.addEventListener('pointermove',e=>{
     if(e.pointerType!=='mouse')return;
-    if(state.mode==='factory')hover(pick(e));
+    if(state.mode==='factory')hover(...pick(e));
     if(!paused){pointerTarget.set(e.clientX/innerWidth-.5,e.clientY/innerHeight-.5);wake();}
   });
   canvas.addEventListener('pointerleave',()=>{hover(-1);pointerTarget.set(0,0);wake();});
   canvas.addEventListener('click',e=>{
     if(state.mode!=='factory')return;
-    const index=pick(e);
-    if(index>=0)window.dispatchEvent(new CustomEvent('factory-select',{detail:index}));
+    const [zone,index]=pick(e);
+    if(index>=0)window.dispatchEvent(new CustomEvent('factory-visit',{detail:index}));
+    else if(zone>=0)window.dispatchEvent(new CustomEvent('factory-select',{detail:zone}));
   });
   function labelMotion(){
     motionButton.setAttribute('aria-pressed',String(paused));

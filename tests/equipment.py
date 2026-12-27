@@ -56,6 +56,28 @@ with sync_playwright() as p:
 
     expect(page.locator('#portfolio')).to_have_attribute('data-mode', 'factory')
     factory_eye = camera_position()
+    # Check the overview before any selection can populate or reposition a station.
+    # World coordinates distinguish machines with matching local offsets in different bays.
+    machines = page.evaluate("""() => equipmentQA.stations.map(group => {
+        const position = group.getWorldPosition(group.position.clone());
+        const scale = group.getWorldScale(group.scale.clone());
+        let visible = group.visible, meshes = 0;
+        group.traverseAncestors(parent => { visible = visible && parent.visible; });
+        group.traverseVisible(node => {
+            if (node.isMesh && node.material.visible && node.geometry.attributes.position.count) meshes++;
+        });
+        return {
+            index: group.userData.stopIndex, bay: group.parent.name,
+            position: position.toArray(), scale: scale.toArray(), visible, meshes
+        };
+    })""")
+    assert [m['index'] for m in machines] == list(range(11)), machines
+    assert [m['bay'] for m in machines] == ['Bay 1']*5 + ['Bay 2']*3 + ['Bay 3']*3, machines
+    assert len({tuple(m['position']) for m in machines}) == 11, machines
+    for machine in machines:
+        # Two plinth meshes alone would mean the equipment has not been built yet.
+        assert machine['visible'] and min(machine['scale']) > 0 and machine['meshes'] > 2, machine
+
     page.locator('#cell-map button[data-zone="0"]').click()
     expect(page.locator('#portfolio')).to_have_attribute('data-mode', 'project')
     check_project(0)

@@ -63,8 +63,16 @@ with sync_playwright() as p:
     expect(page.locator('#cell-map strong')).to_have_text(['2025 – Present','2020 – 2023','2018 – 2025'])
     expect(page.locator('#cell-map small')).to_have_text('+ 2024 contract')
     starts=['PLC AI Studio','Water Treatment SCADA','EV Battery Management']
-    # Pick each model directly. One click opens its first project.
-    for i,(x,y) in enumerate([(365,370),(720,391),(1085,420)]):
+    expect(page.locator('#cell-map em')).to_have_text(['05 projects','03 projects','03 projects'])
+    # Every workstation, including the second row, must have its own hit target.
+    centers=[(292,301),(450,320),(600,344),(325,432),(525,444),(824,364),
+             (736,465),(878,473),(1094,390),(1032,482),(1171,500)]
+    titles=page.evaluate("factoryStops.map(p=>p.title)")
+    for index,(x,y) in enumerate(centers):
+        page.mouse.move(x,y)
+        expect(page.locator('#map-instruction')).to_have_text(titles[index])
+    # Pick each chapter's first model directly.
+    for i,(x,y) in enumerate([centers[0],centers[5],centers[8]]):
         page.mouse.click(x,y)
         expect(page.locator('#portfolio')).to_have_attribute('data-mode','project')
         expect(page.locator('#station-title')).to_have_text(starts[i])
@@ -74,33 +82,55 @@ with sync_playwright() as p:
         page.keyboard.press('Escape')
         expect(page.locator(f'#cell-map [data-zone="{i}"]')).to_be_focused()
         page.wait_for_function("() => !document.querySelector('#cell-map').hidden", polling='raf')
-    # Keyboard access, project links and continuous previous/next between periods.
+    # A chapter starts at its first project. Scroll/key gestures stay inside it.
     page.keyboard.press('Enter')
     expect(page.locator('#station-title')).to_have_text(starts[2])
     page.keyboard.press('ArrowLeft')
-    expect(page.locator('#station-title')).to_have_text('ForTex-Viewer')
-    page.keyboard.press('ArrowRight')
     expect(page.locator('#station-title')).to_have_text(starts[2])
-    page.locator('#sequence [data-stop="4"]').click()
-    expect(page.locator('#station-title')).to_have_text('Variable Control Technology Development')
-    page.locator('#project-next').click()
-    expect(page.locator('#station-title')).to_have_text(starts[1])
-    expect(page.locator('#station-category')).to_contain_text('2024 contract')
-    expect(page.locator('#position')).to_have_text('06 / 11')
-    page.go_back()
-    expect(page.locator('#sequence [aria-current]')).to_have_attribute('data-stop','4')
-    page.go_forward()
-    expect(page.locator('#station-title')).to_have_text(starts[1])
-    page.locator('#sequence [data-stop="10"]').click()
+    page.keyboard.press('ArrowRight')
+    expect(page.locator('#station-title')).to_have_text('JourneyMate')
+    page.locator('#project-back').click()
+    expect(page.locator('#station-title')).to_have_text(starts[2])
+    page.locator('#factory-back').click()
+    page.mouse.click(*centers[7])
+    expect(page.locator('#station-title')).to_have_text('ForTex-Viewer')
+    expect(page.locator('#position')).to_have_text('03 / 03')
     page.locator('#project-next').click()
     expect(page.locator('#cell-map')).to_be_visible()
     page.locator('#cell-map [data-zone="0"]').click()
     expect(page.locator('#station-title')).to_have_text(starts[0])
+    expect(page.locator('#position')).to_have_text('01 / 05')
+    expect(page.locator('#sequence button:visible')).to_have_count(5)
     check_signals(page,plc=True)
     page.locator('#station-open').click()
     expect(page.locator('#dialog-title')).to_have_text('PLC AI Studio')
+    page.mouse.wheel(0,200)
     page.keyboard.press('Escape')
     expect(page.locator('#station-open')).to_be_focused()
+    expect(page.locator('#station-title')).to_have_text(starts[0])
+    # A trackpad gesture can include a long tail of small delta events.
+    page.evaluate('''() => {
+        window.dispatchEvent(new WheelEvent('wheel',{deltaY:100,ctrlKey:true}));
+        for(let i=0;i<20;i++)window.dispatchEvent(new WheelEvent('wheel',{deltaY:10}));
+    }''')
+    expect(page.locator('#station-title')).to_have_text('Local LLM × LabVIEW')
+    page.mouse.wheel(0,-100)
+    expect(page.locator('#station-title')).to_have_text(starts[0])
+    for i in range(1,5):
+        page.wait_for_timeout(220)
+        page.mouse.wheel(0,100)
+        expect(page.locator('#position')).to_have_text(f'0{i+1} / 05')
+        expect(page.locator('#station-title')).to_have_text(titles[i])
+    page.wait_for_timeout(220)
+    page.mouse.wheel(0,200)
+    expect(page.locator('#station-title')).to_have_text(titles[4])
+    expect(page.locator('#project-next')).to_have_text('Overview →')
+    page.go_back()
+    expect(page.locator('#sequence [aria-current]')).to_have_attribute('data-stop','3')
+    page.go_forward()
+    expect(page.locator('#station-title')).to_have_text(titles[4])
+    page.locator('#sequence [data-stop="2"]').click()
+    expect(page.locator('#station-title')).to_have_text(titles[2])
     page.locator('#factory-back').click()
     expect(page.locator('#cell-map')).to_be_visible()
     page.locator('.mode-nav [data-mode="list"]').click()
@@ -147,12 +177,17 @@ with sync_playwright() as p:
             });
         }'''), (w,h)
         page.screenshot(path=str(out/f'map-{w}.png'))
-    page.touchscreen.tap(120,444)
+    page.touchscreen.tap(157,470)
     expect(page.locator('#station-title')).to_have_text(starts[1])
     check_signals(page)
     page.screenshot(path=str(out/'mobile-water.png'))
+    expect(page.locator('#station-category')).to_contain_text('2024 contract')
+    cdp=page.context.new_cdp_session(page)
+    for event,y in [('touchStart',430),('touchMove',320),('touchEnd',None)]:
+        cdp.send('Input.dispatchTouchEvent',{'type':event,'touchPoints':[{'x':150,'y':y}] if y else []})
+    expect(page.locator('#station-title')).to_have_text('Industrial Embedded Controllers')
     page.locator('#project-back').tap()
-    expect(page.locator('#station-title')).to_have_text('Variable Control Technology Development')
+    expect(page.locator('#station-title')).to_have_text(starts[1])
     page.locator('#factory-back').tap()
     page.locator('#cell-map [data-zone="0"]').tap()
     expect(page.locator('#station-title')).to_have_text(starts[0])
@@ -186,7 +221,7 @@ with sync_playwright() as p:
     fallback.keyboard.press('Escape')
     expect(fallback.locator('.project-name[data-project="water"]')).to_be_focused()
     fallback.locator('.wordmark').click()
-    fallback.touchscreen.tap(126,575)
+    fallback.locator('#cell-map [data-zone="2"]').tap()
     expect(fallback.locator('#dialog-title')).to_have_text(starts[2])
     fallback.keyboard.press('Escape')
     expect(fallback.locator('#list-panel')).to_be_visible()
@@ -197,8 +232,8 @@ with sync_playwright() as p:
     fallback.locator('.project-name[data-project="plc-ai"]').click()
     expect(fallback.locator('#dialog-title')).to_have_text('PLC AI Studio')
     assert not re.search(r'[가-힣]',fallback.locator('body').inner_text())
-    allowed={urljoin(url+'/', 'assets/'+asset) for asset in ['factory-hall.webp','factory-hall-mobile.webp']}
+    allowed={urljoin(url+'/', 'assets/'+asset) for asset in ['factory-stations.webp','factory-stations-mobile.webp']}
     assert set(images)==allowed, set(images)
     assert not errors,errors
     browser.close()
-    print('PASS factory picking, keyboard, touch, year selection and cross-period navigation, project notes, anchored sensor labels, mobile layouts, reduced motion, no project photos, deep links, history, WebGL fallback')
+    print('PASS factory picking, keyboard, touch swipes, year selection, gesture locking and section bounds, project notes, anchored sensor labels, mobile layouts, reduced motion, no project photos, deep links, history, WebGL fallback')
