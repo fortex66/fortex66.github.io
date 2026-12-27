@@ -205,7 +205,8 @@ export function buildWorks(root,kit,extra=0) {
         beam(.27,.164,.241,navy,railX,6.523,z);
       }
       for(let i=0;i<6+extra;i++){
-        if(i<5+extra&&i%3===(side<0?0:1))balancer(side,8.1-i*11+(side<0?2.17:.63));
+        // Park the retractable cables between stops, clear of both displays.
+        if(i<5+extra&&i%3===(side<0?0:1))balancer(side,8.1-i*11+4.96);
       }
     }
   }

@@ -60,11 +60,11 @@ export function frameRoad(camera,dolly,w,h,portrait){
   const narrow=1-smoothstep(w/h,.55,1.5);
   const z=carrierZ(progress);
   const x=lerp(-1.54+.3*passing,-4.3,finish);
-  const height=lerp(4.7+1.37*narrow+.16*passing,3.1+narrow,finish);
-  const behind=lerp(9.8-.27*narrow,6.7,finish);
-  const yaw=lerp(.093-.028*passing,.501+.066*narrow,finish);
+  const height=lerp(4.7+1.37*narrow+.16*passing,3.7+narrow,finish);
+  const behind=lerp(9.8-.27*narrow,7.85,finish);
+  const yaw=lerp(.093-.028*passing,.357+.03*narrow,finish);
   const tilt=lerp(.236+.06*narrow+.008*passing,.221+.11*narrow,finish);
-  const focal=Math.min(w*lerp(.561+.033*narrow,.82,finish),h*1.106)*(1-.02*passing);
+  const focal=Math.min(w*lerp(.561+.033*narrow,.625,finish),h*1.106)*(1-.02*passing);
   camera.clearViewOffset();
   camera.aspect=w/h;
   camera.near=.16;camera.far=196;
@@ -120,6 +120,21 @@ function fitOut(hall,kit,stops){
     panels.position.set(assemblyX-1.25,0,bayZ(i));
     panels.rotation.y=Math.PI/2;
     fixed.add(panels);
+    // Rear service cabinets, power trunking and floor markings behind the
+    // left benches keep their footprints readable in the roof cutaway.
+    for(const s of [-1,1]){
+      const x=s*3.45;
+      box(panels,1.21,2.31,.92,trim,x,1.16,-1.29);
+      box(panels,1.11,2.06,.045,zinc,x,1.19,-.81);
+      box(panels,.068,.49,.086,black,x+.428,1.22,-.75);
+      for(let k=0;k<4;k++)box(panels,.69,.048,.06,trim,x,1.7+.085*k,-.761);
+      for(const d of [-1,1]){
+        box(panels,1.38,.008,.081,gold,s*3.64,.024,.93+d*3.76);
+        box(panels,.081,.008,1.42,gold,s*4.29,.024,.93+d*3.09);
+      }
+    }
+    box(panels,5.76,.33,.59,trim,0,.216,-1.41);
+    box(panels,5.76,.065,.46,rail,0,.41,-1.42);
     const cabinets=i===0?[]:stops[i]?.id==='water'?[-4.27]:[-4.27,4.27];
     for(const x of cabinets){
       part(.81,.145,.89,trim,x,.083,-.12);
@@ -239,7 +254,7 @@ export function buildRoad(renderer,kit,builders,stops){
   const reflect=buildAisle(renderer,hall,kit,carrier,apron,building);
   const line=new THREE.Group();hall.add(line);
   const bays=fitOut(line,kit,stops);
-  buildSupply(line,kit,count);
+  const prepareBench=buildSupply(line,kit,builders);
   // Tooling follows the physical assembly sequence, independent of the
   // project models displayed along the right side of the hall.
   const machines=[
@@ -251,7 +266,7 @@ export function buildRoad(renderer,kit,builders,stops){
     const group=new THREE.Group(),auxiliary=new THREE.Group();
     group.position.z=auxiliary.position.z=carrierZ(i);
     line.add(group,auxiliary);
-    tools[i]={group,tick:machines[i](group,kit,i),auxiliary,
+    tools[i]={group,bench:prepareBench(stops[i],bayZ(i)),tick:machines[i](group,kit,i),auxiliary,
       inspect:builders.buildAuxiliaryArms(auxiliary,kit,i)};
   }
   function place(i,station){
@@ -294,8 +309,8 @@ export function buildRoad(renderer,kit,builders,stops){
       const visible=!!plan||(i>=progress-1.02&&i<=progress+3.5);
       if(visible&&!tools[i])prepareTools(i);
       if(!tools[i])continue;
-      const {group,tick,auxiliary,inspect}=tools[i];
-      group.visible=auxiliary.visible=visible;
+      const {group,tick,auxiliary,inspect,bench}=tools[i];
+      group.visible=auxiliary.visible=bench.visible=visible;
       if(!visible)continue;
       inspect(carrier.position.z-group.position.z,time);
       const [x,y,z]=vehicleContact(i,progress);

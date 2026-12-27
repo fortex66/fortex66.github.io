@@ -135,25 +135,14 @@ export function buildGantry(parent,kit,index){
   const mastX=tail?1.49:0,mastZ=tail?.254:index===3?-.131:0;
   const mid=tail?3.48:roof?1.34:.52;
   const depth=7.4;
-  // The windshield station is floor supported. Suspended runway beams
-  // leave the adjacent roof cell and the rear closure fixture accessible.
-  if(index!==3){
-    for(const x of [-3.76,3.76])box(track,.158,.175,depth+.71,steel,x,8.62,mid);
-    for(const z of [mid-depth/2,mid+depth/2])box(track,7.93,.187,.188,steel,0,8.534,z);
-  }
+  // Suspend all three runways so the windshield hoist leaves a clear
+  // view of the vision cameras and project board on the left.
+  for(const x of [-3.76,3.76])box(track,.158,.175,depth+.71,steel,x,8.62,mid);
+  for(const z of [mid-depth/2,mid+depth/2])box(track,7.93,.187,.188,steel,0,8.534,z);
   for(const x of tail?[mastX]:[-3.42,3.42]){
     for(const z of [mid-depth/2,mid+depth/2]){
-      if(index===3){
-        box(track,.627,.243,.674,trim,x,.138,z);
-        box(track,.353,7.59,.352,shell,x,3.904,z);
-        box(track,.382,.933,.377,orange,x,.716,z);
-        box(track,.39,.159,.39,trim,x,1.071,z);
-        box(track,.139,5.953,.027,cobalt,x,4.209,z+.179);
-        box(track,.511,.219,.647,steel,x,7.52,z);
-      }else{
-        box(track,.155,.984,.155,steel,x,8.178,z);
-        box(track,.35,.152,.454,cobalt,x,7.797,z);
-      }
+      box(track,.155,.984,.155,steel,x,8.178,z);
+      box(track,.35,.152,.454,cobalt,x,7.797,z);
     }
     box(track,.264,.327,depth+.482,cobalt,x,7.693,mid);
     for(const y of [7.535,7.845])box(track,.394,.065,depth+.461,steel,x,y,mid);

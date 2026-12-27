@@ -1,185 +1,182 @@
 import * as THREE from '../vendor/three.module.min.js';
 
-// One short transfer bed per operation. Local +X follows the line, +Z
-// faces the assembly aisle. Only the dunnage and parts change between bays.
-export function buildSupply(parent,kit,count){
-  const {geom,mesh,batchStatic,steel,graphite,shell,cobalt,trim,black,orange,light}=kit;
-  const glass=kit.standard(0x315878,.82,.19);
-  const cell=new THREE.Group();
-  cell.name='Parts supply';
-  parent.add(cell);
-  const cube=geom('supply-beam',()=>new THREE.BoxGeometry());
-  const roll=geom('supply-roller',()=>new THREE.CylinderGeometry(1,1,1,8,1,true));
-  const hub=geom('supply-hub',()=>new THREE.CylinderGeometry(1,1,1,12));
-  const tire=geom('supply-tire',()=>new THREE.LatheGeometry([
-    [.23,-.12],[.32,-.12],[.37,-.08],[.37,.08],[.32,.12],[.23,.12]
-  ].map(p=>new THREE.Vector2(...p)),20));
-  function beam(g,m,x,y,z,w,h,d){
-    const p=mesh(g,cube,m,x,y,z);
-    p.scale.set(w,h,d);
-    return p;
-  }
-  function drum(g,m,x,y,z,r,d,shape=hub){
-    const p=mesh(g,shape,m,x,y,z);
-    p.scale.set(r,d,r);
-    p.rotation.x=Math.PI/2;
-  }
+// The left bench shows the hardware behind the project across the aisle.
+// Each unit is built with its opposite bay and can be culled independently.
+export function buildSupply(parent,kit,{buildProcessUnit,buildStudyUnit}){
+  const {standard,mesh,geom,texture}=kit;
+  const lit=color=>new THREE.MeshBasicMaterial({color,toneMapped:false});
+  const palette={
+    ...Object.fromEntries(['black','trim','steel','white','cobalt','orange','rubber','light'].map(k=>[k,kit[k]])),
+    blue:standard(0x0088df),yellow:standard(0xffb819),
+    leaf:standard(0x259357,.16,.7),lime:standard(0x82cd42,.16,.6),
+    green:lit(0x52ffae),cyan:lit(0x6fe9ff),red:lit(0xff3a36),amber:lit(0xffb232)
+  };
+  const cube=geom('unit-cube',()=>new THREE.BoxGeometry());
+  const drum=geom('unit-cylinder',()=>new THREE.CylinderGeometry(1,1,1,16));
+  const plane=geom('unit-screen',()=>new THREE.PlaneGeometry());
+  return function prepare(stop,z){
+    const bench=new THREE.Group(),paint=new THREE.Group(),signals=new THREE.Group();
+    bench.name='Equipment · '+stop.title;
+    bench.userData.project=stop.id;
+    // The last rack faces back along the aisle beside the delivery gate,
+    // remaining visible when the car turns into a three-quarter view.
+    const end=stop.id==='smartfarm';
+    bench.position.set(end?-5.38:-7.59,.76,z-(end?3.12:0));
+    bench.rotation.y=end?0:.64;
+    bench.add(paint,signals);
+    parent.add(bench);
+    function piece(shape,material,x,y,z){
+      return mesh(material.isMeshBasicMaterial?signals:paint,shape,material,x,y,z);
+    }
+    function box(w,h,d,m,x,y,z){
+      const p=piece(cube,m,x,y,z);p.scale.set(w,h,d);return p;
+    }
+    function cyl(r,h,m,x,y,z){
+      const p=piece(drum,m,x,y,z);p.scale.set(r,h,r);return p;
+    }
+    function sphere(r,m,x,y,z){
+      return piece(geom('unit-sphere:'+r,()=>new THREE.SphereGeometry(r,12,8)),m,x,y,z);
+    }
+    function ring(r,t,m,x,y,z){
+      return piece(geom('unit-ring:'+r+':'+t,()=>new THREE.TorusGeometry(r,t,6,28)),m,x,y,z);
+    }
+    function tube(points,r,m){
+      const curve=new THREE.CatmullRomCurve3(points.map(p=>new THREE.Vector3(...p)));
+      return piece(new THREE.TubeGeometry(curve,points.length*3,r,6),m,0,0,0);
+    }
+    function screen(w,h,x,y,z,draw){
+      const map=texture(draw,512,Math.round(512*h/w));
+      const p=piece(plane,new THREE.MeshBasicMaterial({map,toneMapped:false}),x,y,z);
+      p.scale.set(w,h,1);return p;
+    }
+    const b={...palette,box,cyl,sphere,ring,tube,screen};
+    // Plinth, toe kick, access hatches and levelling pads.
+    box(4.8,.13,2.12,b.steel,0,-.065,0);
+    box(4.76,.08,2.09,b.cobalt,0,-.17,0);
+    box(4.59,.416,1.98,b.trim,0,-.42,0);
+    for(const x of [-1.5,0,1.5]){
+      box(1.46,.342,.04,b.white,x,-.42,1);
+      box(.31,.044,.06,b.black,x,-.329,1.04);
+    }
+    for(const x of [-2.01,2.01])for(const z of [-.84,.84])cyl(.144,.13,b.black,x,-.695,z);
+    if(['battery','journey','smartfarm'].includes(stop.id))buildStudyUnit(stop.id,b);
+    else if(['g90','vision','process','water'].includes(stop.id))buildProcessUnit(stop.id,b);
+    else buildControls(stop.id,b);
+    kit.batchEnamel(paint,true);
+    signals.traverse(o=>{o.castShadow=false;});
+    kit.batchStatic(signals);
+    return bench;
+  };
+}
 
-  // Plinths, conveyor drive and outward-facing sill of the roller track.
-  function bed(g){
-    for(const x of [-3.44,0,3.44]){
-      beam(g,trim,x,.082,0,.41,.158,1.94);
-      for(const s of [-1,1])beam(g,steel,x,.411,s*.782,.16,.69,.146);
-      beam(g,graphite,x,.718,0,.23,.124,1.906);
+function buildControls(id,b){
+  const {box,cyl,screen,trim,black,cobalt,white,steel,green,cyan,amber}=b;
+  function display(x,y,w,h,paint){
+    box(w+.16,h+.17,.24,black,x,y,.23);
+    screen(w,h,x,y,.355,paint);
+    box(.12,.025,.018,cyan,x+w*.42,y-h/2-.046,.36);
+    box(.22,y-h/2,.24,steel,x,(y-h/2)/2,0);
+    box(.85,.07,.55,black,x,.045,0);
+  }
+  function controls(x,y,z){
+    box(1.29,.37,.27,white,x,y,z);
+    for(const [j,m] of [green,black,amber,b.red].entries()){
+      const u=x-.447+j*.295;
+      cyl(.119,.034,trim,u,y,z+.146).rotation.x=Math.PI/2;
+      cyl(.082,j===3?.13:.052,m,u,y,z+.17).rotation.x=Math.PI/2;
     }
-    beam(g,trim,0,.821,0,7.73,.144,1.834);
-    for(const s of [-1,1]){
-      beam(g,cobalt,0,.863,s*.972,7.85,.255,.118);
-      beam(g,steel,0,.995,s*.972,7.83,.036,.14);
+  }
+  if(id==='plc-ai'){
+    // Open cabinet. DIN rails, CPU, digital I/O, terminal blocks, patch cords.
+    box(2.5,2.71,.95,white,-1.013,1.355,-.24);
+    box(2.29,2.46,.084,trim,-1.013,1.367,.25);
+    for(const y of [.5,1.14,1.97,2.4])box(2.148,.104,.099,steel,-1.02,y,.337);
+    for(let i=0;i<8;i++){
+      const x=-1.997+.28*i;
+      box(.24,1.13,.37,i<2?cobalt:black,x,1.742,.496);
+      box(.179,.081,.033,i<2?white:cyan,x,2.19,.69);
+      for(let j=0;j<4;j++)box(.059,.056,.035,(i+j)%3?green:amber,x-.046,2.016-j*.124,.695);
+      box(.198,.235,.046,b.rubber,x,1.334,.692);
+      b.tube([[x,1.31,.691],[x,1.19,.856],[x-.051,.91,.781],[x,.75,.595]],.029,i%2?b.blue:b.orange);
+      box(.235,.26,.24,white,x,.68,.479);
+      box(.059,.207,.02,i%2?b.blue:b.orange,x,.68,.608);
+      box(.22,.172,.22,steel,x,.336,.456);
     }
-    for(let i=-12;i<=12;i++)drum(g,steel,i*.308,.886,0,.117,1.84,roll);
-    beam(g,graphite,-1.579,.521,0,2.566,.492,1.81);
-    for(const x of [-2.21,-.95]){
-      beam(g,shell,x,.521,.923,1.223,.425,.041);
-      beam(g,trim,x+.428,.521,.958,.051,.168,.032);
-    }
-    // The taller reserve rack sits behind the transfer bed. Clearances
-    // between levels leave a sight line through to the hall wall.
-    for(const x of [-3.87,3.87]){
-      for(const z of [-3.86,-1.61]){
-        beam(g,steel,x,1.796,z,.149,3.59,.151);
-        beam(g,trim,x,.085,z,.312,.17,.317);
-        beam(g,orange,x,.449,z,.165,.512,.164);
+    display(1.3,1.66,1.76,1.36,ladder);
+    controls(1.3,.487,.457);
+  }else if(id==='local-llm'){
+    // Local inference servers with a front patch bay and a signal monitor.
+    for(const x of [-1.65,-.34]){
+      box(1.265,2.68,1.12,trim,x,1.34,-.14);
+      for(const s of [-1,1])box(.059,2.53,.133,steel,x+s*.579,1.34,.44);
+      for(let i=0;i<7;i++){
+        const y=.32+i*.331;
+        box(1.086,.285,.175,black,x,y,.501);
+        for(let j=0;j<5;j++)box(.113,.167,.053,steel,x-.413+.14*j,y,.61);
+        box(.214,.043,.054,i%3?cyan:green,x+.341,y,.61);
       }
-      beam(g,graphite,x,3.569,-2.734,.212,.176,2.56);
     }
-    beam(g,cobalt,0,3.615,-1.51,7.98,.288,.231);
-    beam(g,steel,0,3.784,-1.51,7.984,.065,.282);
-    beam(g,light,0,3.441,-1.462,7.425,.056,.065);
-    for(const y of [.363,1.794]){
-      beam(g,graphite,0,y,-2.69,7.846,.128,2.346);
-      for(const x of [-2.465,0,2.465]){
-        beam(g,cobalt,x,y+.398,-2.68,2.22,.655,1.819);
-        beam(g,trim,x,y+.754,-2.68,2.31,.076,1.895);
-        beam(g,shell,x-.648,y+.514,-1.759,.46,.164,.035);
+    display(1.34,1.56,1.754,1.74,(c,w,h)=>{
+      c.fillStyle='#07132b';c.fillRect(0,0,w,h);
+      c.fillStyle='#ebfaff';c.font='bold 114px Arial';c.fillText('LLM',121,152);
+      for(let i=0;i<25;i++){
+        const a=38+200*Math.sin(i*.38)**2*Math.sin(i*1.85)**2;
+        c.fillStyle=i%4?'#62dcff':'#baa6ff';c.fillRect(36+18*i,321-a/2,10,a);
       }
-    }
-  }
-
-  function wheel(g,x,y,z){
-    mesh(g,tire,black,x,y,z).rotation.x=Math.PI/2;
-    drum(g,steel,x,y,z,.255,.25);
-    drum(g,graphite,x,y,z+.129,.211,.015);
-    for(let i=0;i<3;i++)beam(g,steel,x,y,z+.152,.042,.449,.024).rotation.z=i*Math.PI/3;
-    drum(g,shell,x,y,z+.173,.065,.038);
-  }
-
-  // Tapered glazing, supported on its lower edge in a tilted stillage.
-  function pane(g,w,h,base,rake,frame){
-    const corners=[[-w/2,base,0],[w/2,base,0],[.412*w,base+h,-rake],[-.412*w,base+h,-rake]];
-    const shape=geom('supply-glass-'+[w,h,base,rake],()=>{
-      const geometry=new THREE.BufferGeometry();
-      geometry.setAttribute('position',new THREE.Float32BufferAttribute(corners.flat(),3));
-      geometry.setAttribute('uv',new THREE.Float32BufferAttribute([0,0,1,0,1,1,0,1],2));
-      geometry.setIndex([0,1,2,2,3,0]);
-      geometry.computeVertexNormals();
-      return geometry;
     });
-    mesh(g,shape,glass);
-    if(base<.65){
+  }else if(id==='embedded'){
+    // An exposed controller board with headers and ribbon cable to a Qt HMI.
+    box(2.47,2.55,.288,white,-1,1.29,-.15);
+    box(2.24,2.32,.133,b.leaf,-1,1.29,.065);
+    box(.95,.9,.148,black,-1,1.34,.236);
+    box(.61,.56,.031,trim,-1,1.34,.321);
+    for(let i=0;i<11;i++){
+      const d=(i-5)*.082;
       for(const s of [-1,1]){
-        const x=s*w*.337;
-        beam(g,trim,x,base/2,0,.122,base,.197);
-        beam(g,steel,x,(base+.73*h)/2,-.73*rake-.039,.048,base+.73*h,.06);
+        box(.178,.038,.065,steel,-1+s*.551,1.34+d,.183);
+        box(.038,.168,.065,steel,-1+d,1.34+s*.52,.183);
       }
+      box(.16,.219,.231,i%2?b.blue:cobalt,-1+2.27*d,2.224,.26);
+      box(.14,.19,.153,white,-1+2.27*d,.409,.23);
     }
-    const axis=new THREE.Vector3(1,0,0);
-    const vertices=corners.map(p=>new THREE.Vector3(...p));
-    vertices.forEach((a,i)=>{
-      const b=vertices[(i+1)%4],v=b.clone().sub(a);
-      const edge=beam(g,frame,0,0,0,v.length()+.031,.054,.069);
-      edge.position.lerpVectors(a,b,.5);
-      edge.quaternion.setFromUnitVectors(axis,v.normalize());
-    });
+    for(const x of [-1.868,-.132])for(let k=0;k<4;k++)box(.246,.224,.159,trim,x,.798+k*.318,.23);
+    display(1.26,1.5,1.766,1.46,trend);
+    controls(1.26,.452,.51);
+  }else if(id==='viewer'){
+    // The PLC data viewer spans a pair of industrial displays.
+    display(-.97,1.731,2.468,1.7,trend);
+    display(1.32,1.731,1.686,1.7,ladder);
+    box(3.789,.441,.73,white,0,.249,.322);
+    for(let i=0;i<12;i++){
+      box(.218,.199,.067,trim,i*.292-1.605,.234,.701);
+      box(.12,.059,.019,i%4?green:amber,i*.292-1.605,.295,.748);
+    }
   }
+}
 
-  function load(g,i){
-    // Local Y zero is the upper surface of the transfer pallet.
-    switch(i){
-      case 0: // Nested stamped crossmembers
-        beam(g,cobalt,0,.128,0,1.811,.178,1.006);
-        for(const y of [.258,.513,.768]){
-          beam(g,steel,0,y,0,1.64,.167,.856);
-          for(const side of [-1,1]){
-            beam(g,shell,side*.676,y+.106,0,.195,.163,1.064);
-            beam(g,graphite,side*.227,y+.076,0,.127,.095,.69);
-          }
-        }
-        break;
-      case 1: // Paired cabin seats
-        for(const x of [-.39,.39]){
-          beam(g,steel,x,.077,0,.45,.151,.674);
-          beam(g,black,x,.234,.091,.581,.185,.624);
-          beam(g,graphite,x,.562,-.187,.54,.784,.141).rotation.x=-.167;
-          beam(g,steel,x,.96,-.254,.165,.081,.021);
-          beam(g,black,x,1.073,-.272,.296,.224,.141);
-          for(const s of [-1,1])beam(g,black,x+s*.235,.546,-.119,.095,.677,.165).rotation.x=-.167;
-        }
-        break;
-      case 2: // Pairs of lamp modules on two shelves
-        for(const x of [-.838,.838])beam(g,steel,x,.481,0,.048,.96,.683);
-        for(const y of [.072,.54]){
-          beam(g,graphite,0,y,0,1.71,.057,.704);
-          for(const x of [-.39,.39]){
-            beam(g,black,x,y+.197,0,.718,.286,.412);
-            for(const dx of [-.185,0,.185])drum(g,steel,x+dx,y+.177,.21,.069,.079);
-            beam(g,light,x,y+.303,.209,.632,.024,.017);
-          }
-        }
-        break;
-      case 3: // Windscreen
-        pane(g,1.56,.906,.11,.48,trim);
-        break;
-      case 4: // Panoramic roof in a shallow cradle
-        pane(g,1.464,.756,.163,.901,steel);
-        break;
-      case 5: // Outer door skin and upper frame
-      case 7: // Liftgate
-        beam(g,shell,0,.361,0,i===5?1.177:1.595,.638,.178);
-        beam(g,steel,0,.683,0,i===5?1.217:1.61,.053,.214);
-        beam(g,trim,i===5?-.334:0,.551,.096,i===5?.204:.473,.054,.03);
-        pane(g,i===5?1.14:1.58,.52,.698,.202,shell);
-        break;
-      case 6: // Side window and mirror modules
-        pane(g,1.181,.563,.277,.132,trim);
-        for(const x of [-.542,.542])beam(g,shell,x,.441,.148,.196,.129,.265);
-        break;
-      case 8: case 9:
-        for(const x of [-.409,.409])wheel(g,x,.45,0);
-        break;
-      case 10: // Bumper and lower lip
-        beam(g,shell,0,.325,0,1.579,.44,.289);
-        beam(g,trim,0,.217,.161,1.42,.128,.071);
-        for(const s of [-1,1])beam(g,shell,s*.817,.354,-.148,.213,.443,.529).rotation.y=-s*.31;
-        break;
+function ladder(c,w,h){
+  c.fillStyle='#071c30';c.fillRect(0,0,w,h);
+  c.fillStyle='#7fd9ff';c.fillRect(0,0,w,26);
+  for(const x of [37,464])c.fillRect(x,54,9,h-91);
+  for(let j=0;j<4;j++){
+    const y=64+(j+.5)*(h-123)/4;
+    c.fillStyle=j%2?'#91b9d5':'#52ffb1';
+    c.fillRect(37,y,427,6);
+    for(const x of [118,234]){
+      c.fillRect(x-13,y-19,7,42);c.fillRect(x+13,y-19,7,42);
+      c.clearRect(x-6,y,19,6);
     }
+    c.beginPath();c.arc(390,y,23,0,Math.PI*2);
+    c.strokeStyle=c.fillStyle;c.lineWidth=7;c.stroke();
   }
-  for(let i=0;i<count;i++){
-    const bay=new THREE.Group();
-    bay.position.set(-6.832,0,5-11*i);
-    bay.rotation.y=Math.PI/2;
-    cell.add(bay);
-    bed(bay);
-    for(const x of [-2.5,0,2.5]){
-      beam(bay,trim,x,1.063,0,2.215,.119,1.691);
-      beam(bay,steel,x,1.145,0,2.167,.053,1.65);
-      const rack=new THREE.Group();
-      rack.position.set(x,1.172,0);
-      rack.rotation.y=-.58;
-      bay.add(rack);
-      for(const s of [-1,1])beam(rack,cobalt,s*.567,.054,-.098,.108,.108,1.073);
-      load(rack,i);
-    }
+}
+function trend(c,w,h){
+  c.fillStyle='#0b1e38';c.fillRect(0,0,w,h);
+  c.fillStyle='#146498';c.fillRect(0,0,w,41);
+  for(let y=75;y<h;y+=44){c.fillStyle='#294764';c.fillRect(20,y,w-40,3);}
+  for(const [i,color] of ['#4cfcdc','#ffbc4e','#61b7ff'].entries()){
+    c.beginPath();c.lineWidth=10;c.strokeStyle=color;
+    for(let x=20;x<w-20;x+=5)c.lineTo(x,86+i*(h-135)/3+33*Math.sin(x/45+i)+21*Math.sin(x/17+i));
+    c.stroke();
   }
-  batchStatic(cell);
 }

@@ -18,8 +18,9 @@ with sync_playwright() as p:
     def instrument(route):
         response = route.fetch()
         source = response.text().replace(
+            'import {buildRoad,followRoad}', 'import {buildRoad,followRoad,frameRoad}').replace(
             "window.dispatchEvent(new CustomEvent('factory-ready'",
-            "window.equipmentQA={stations,camera,vehicleContact,get road(){return road},at(t){time=t;draw();}};"
+            "window.equipmentQA={THREE,frameRoad,stations,camera,vehicleContact,get road(){return road},at(t){time=t;draw();}};"
             "window.dispatchEvent(new CustomEvent('factory-ready'")
         route.fulfill(response=response, body=source)
 
@@ -158,7 +159,24 @@ with sync_playwright() as p:
         if(!onScreen(carrier) || planCamera.getWorldDirection(carrier.position.clone()).y>-.85)return false;
         return bays.every((bay,i)=>{
             if(!stations[i].visible || stations[i].parent!==bay || !onScreen(bay))return false;
-            const {group,tick}=tools[i];
+            // Both sides must show the same project. Test the actual meshes
+            // and signs, including the last rack beside the delivery gate.
+            const {THREE,frameRoad}=equipmentQA;
+            const {group,tick,bench}=tools[i], stop=factoryStops[i];
+            const sign=root.getObjectByName('Sign · '+stop.title);
+            if(!sign || !bench.visible || bench.userData.project!==stop.id ||
+               bench.position.x>=0 || bay.position.x<=0 || !onScreen(bench))return false;
+            const bounds=new THREE.Box3().setFromObject(bench,true);
+            if(bounds.max.x>-2.8 || bounds.min.y<-.01 || bounds.max.y<2.3 ||
+               bounds.max.y>3.65 || Math.abs(bench.position.z-bay.position.z)>4)return false;
+            const camera=new THREE.PerspectiveCamera();
+            for(const [w,h] of [[1440,900],[390,844],[844,390]]){
+                frameRoad(camera,{position:i,travel:0,finish:i===10?1:0},w,h,h>w);
+                const title=sign.getWorldPosition(new THREE.Vector3()).project(camera);
+                const machine=bounds.getCenter(new THREE.Vector3()).project(camera);
+                if(!(title.y>machine.y && title.y<.88 && machine.y>-.6 &&
+                     title.x>-.92 && title.x<-.2 && machine.x>-.92 && machine.x<-.2))return false;
+            }
             if(!group.visible || !onScreen(group))return false;
             const find=name=>group.getObjectByName(name);
             const heads=group.children.filter(o=>o.name==='Tool spindle');
@@ -284,4 +302,4 @@ with sync_playwright() as p:
     assert before==page.locator('canvas').screenshot()
     assert not errors, errors
     browser.close()
-    print('PASS one vehicle, reversible assembly, optical gauge, hoists, door and wheel fixtures, robots, overhead continuity, lazy project fixtures, all 11 stations, gripper signals, overhead optics, robot layout, nozzle/workpiece alignment, remote SCADA, animated telemetry, charge/discharge reversal, reduced motion')
+    print('PASS paired project benches and signs, one vehicle, reversible assembly, optical gauge, hoists, door and wheel fixtures, robots, overhead continuity, lazy project fixtures, all 11 stations, gripper signals, overhead optics, robot layout, nozzle/workpiece alignment, remote SCADA, animated telemetry, charge/discharge reversal, reduced motion')

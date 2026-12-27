@@ -10,8 +10,8 @@ export function buildLineServices(building,kit,stops,carrierZ){
   const red=kit.standard(0xd63019,.27,.38);
   const live=new THREE.MeshBasicMaterial({color:0x76ffbb,toneMapped:false});
   const ready=new THREE.MeshBasicMaterial({color:0x285360,toneMapped:false});
-  const lamps=[];
-  const face=geom('line-sign',()=>new THREE.PlaneGeometry(2.82,.78));
+  const boards=[];
+  const face=geom('line-sign',()=>new THREE.PlaneGeometry(4.23,.991));
   const wire=texture((c,w,h)=>{
     c.fillStyle='#162332';
     c.fillRect(0,0,w,2);c.fillRect(0,0,2,h);
@@ -34,23 +34,47 @@ export function buildLineServices(building,kit,stops,carrierZ){
     }
   },256,160),toneMapped:false});
   const bar=(...args)=>box(fixed,...args);
-  function board(i,title,z){
-    const x=-4.83;
-    for(const dx of [-.89,.89]){
-      bar(.051,1.66,.052,steel,x+dx,5.77,z);
-      bar(.17,.14,.19,trim,x+dx,5.024,z);
+  // Readable from the approaching car. Longer project names have a
+  // short shop-floor name here and keep their full title in the caption.
+  const names={
+    g90:'G90 · GV90',vision:'Vision Active Align',process:'Variable Control',
+    water:'Water SCADA',embedded:'Embedded Control',battery:'EV Battery'
+  };
+  function board(stop,z){
+    const {index:i,id,zone}=stop;
+    const sign=new THREE.Group();
+    sign.name='Sign · '+stop.title;
+    const end=i===stops.length-1;
+    sign.position.set(end?-5.38:-6.55,end?4.23:4.54,z-(end?6.01:2.13));
+    sign.rotation.y=end?0:.46;
+    building.add(sign);
+    const frame=new THREE.Group();
+    sign.add(frame);
+    box(frame,3.51,.086,.086,steel,0,2.076,0);
+    for(const dx of [-1.57,1.57]){
+      box(frame,.065,1.54,.073,steel,dx,1.32,0);
+      box(frame,.18,.15,.22,trim,dx,.57,0);
     }
-    bar(2.98,.926,.16,trim,x,4.63,z);
-    bar(2.936,.064,.215,steel,x,5.072,z);
+    box(frame,4.41,1.15,.16,trim);
+    box(frame,4.38,.055,.201,steel,0,.562,0);
+    kit.batchEnamel(frame,true);
     const map=texture((c,w,h)=>{
-      c.fillStyle='#0b1b2d';c.fillRect(0,0,w,h);
-      c.fillStyle='#1a5793';c.fillRect(0,0,151,h);
-      c.fillStyle='#f3faff';c.textAlign='center';
-      c.font='bold 107px Arial';c.fillText(String(i+1).padStart(2,'0'),75,119);
-      c.font='bold 52px Arial';c.fillText(title.toUpperCase(),391,94,437);
-    },640,176);
-    mesh(inserts,face,new THREE.MeshBasicMaterial({map,toneMapped:false}),x,4.63,z+.094);
-    lamps.push(box(building,1.83,.041,.018,ready,x+.32,4.422,z+.107));
+      const accent=['#73deff','#ffbf71','#bba8ff'][zone];
+      c.fillStyle='#08182a';c.fillRect(0,0,w,h);
+      c.fillStyle=accent;c.fillRect(0,0,201,h);
+      c.textAlign='center';c.textBaseline='middle';
+      c.fillStyle='#06172b';c.font='bold 128px Arial';
+      c.fillText(String(i+1).padStart(2,'0'),100,h*.52);
+      c.fillStyle='#f4faff';
+      const name=names[id]||stop.title;
+      c.font='bold 97px Arial';
+      c.font='bold '+Math.min(97,Math.floor(97*756/c.measureText(name).width))+'px Arial';
+      c.fillText(name,611,h*.49);
+    },1024,240);
+    const label=mesh(sign,face,new THREE.MeshBasicMaterial({map,toneMapped:false}),0,0,.091);
+    label.castShadow=false;
+    const lamp=box(sign,3.06,.034,.024,ready,.405,-.433,.104);
+    boards.push({label,lamp});
   }
   // Safety interlocks, access gates and local reset terminals stay clear
   // of the right-hand exhibit. The tallest panels protect the robot side.
@@ -119,10 +143,11 @@ export function buildLineServices(building,kit,stops,carrierZ){
       box(inserts,3.535,.072,.106,lamps,0,3.343,d+.088);
     }
   }
-  for(const {index:i,operation} of stops){
+  for(const stop of stops){
+    const i=stop.index;
     const z=carrierZ(i);
+    board(stop,z);
     if(i<stops.length-1){
-      board(i,operation,z-2.44);
       terminal(i===5||i===8||i===9?-1:1,z+2.91);
     }
     if([1,2,6,10].includes(i)){
@@ -139,6 +164,10 @@ export function buildLineServices(building,kit,stops,carrierZ){
   inserts.traverse(o=>{o.castShadow=false;});
   kit.batchStatic(inserts);
   return progress=>{
-    for(let i=0;i<lamps.length;i++)lamps[i].material=Math.abs(i-progress)<.37?live:ready;
+    for(let i=0;i<boards.length;i++){
+      const {label,lamp}=boards[i],distance=Math.abs(i-progress);
+      lamp.material=distance<.37?live:ready;
+      label.material.color.setScalar(1-.84*THREE.MathUtils.smoothstep(distance,.14,.82));
+    }
   };
 }
