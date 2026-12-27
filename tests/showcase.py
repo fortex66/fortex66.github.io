@@ -38,6 +38,7 @@ def inspect_station(page, plc=False):
     page.locator('#station-open').click()
     expect(page.locator('#project-dialog')).to_be_hidden()
     expect(page.locator('#station-summary')).to_be_visible()
+    expect(page.locator('#zone-nav')).to_be_hidden()
     expect(page.locator('#station-open')).to_have_text('Project notes')
     expect(page.locator('#road-back')).to_be_visible()
     check_signals(page, plc)
@@ -54,12 +55,16 @@ with sync_playwright() as p:
     browser=p.chromium.launch(executable_path=os.environ.get('CHROMIUM_PATH'),args=['--no-sandbox','--enable-webgl','--use-angle=swiftshader','--enable-unsafe-swiftshader'])
     page=browser.new_page(viewport={'width':1440,'height':900},reduced_motion='reduce')
     page.set_default_timeout(120000)  # Allow software WebGL shader compilation in CI.
+    expect.set_options(timeout=30000)  # A software-rendered frame can finish after the DOM updates.
     errors,images=[],[]
     page.on('pageerror',lambda e:errors.append(str(e)))
     page.on('request',record_image)
     page.goto(url,wait_until='networkidle');page.wait_for_selector('.webgl-ready')
     assert page.locator('.mode-nav button').all_text_contents()==['ROAD','OVERVIEW','LIST','ABOUT']
     assert page.locator('#motion-toggle').get_attribute('aria-pressed')=='true'
+    expect(page.locator('#signals')).to_be_hidden()
+    expect(page.locator('#zone-nav button')).to_have_count(3)
+    expect(page.locator('#zone-nav button[aria-current]')).to_have_attribute('data-zone','0')
     page.screenshot(path=str(out/'road.png'))
     inspect_station(page, plc=True)
     page.screenshot(path=str(out/'plc-detail.png'))
@@ -155,7 +160,7 @@ with sync_playwright() as p:
         page.locator('.mode-nav [data-mode="road"]').click()
         page.keyboard.press('Home')
         assert page.evaluate('document.documentElement.scrollWidth<=innerWidth && document.documentElement.scrollHeight<=innerHeight')
-        for selector in ['.site-header','#station-card','.road-footer']:
+        for selector in ['.site-header','#station-card','#zone-nav','.road-footer']:
             r=page.locator(selector).bounding_box()
             assert r['x']>=0 and r['y']>=0 and r['x']+r['width']<=w+1 and r['y']+r['height']<=h,(selector,w,r)
         page.screenshot(path=str(out/f'road-{w}.png'))
@@ -191,7 +196,7 @@ with sync_playwright() as p:
     fallback.keyboard.press('Escape');fallback.locator('.mode-nav [data-mode="about"]').click()
     assert not fallback.locator('.scene-fallback').is_visible()
     assert not re.search(r'[가-힣]',fallback.locator('body').inner_text())
-    allowed={urljoin(url.rstrip('/')+'/', 'assets/'+asset) for asset in ['hall.webp','line.webp','line-mobile.webp']}
+    allowed={urljoin(url.rstrip('/')+'/', 'assets/'+asset) for asset in ['aisle-line.webp','aisle-line-mobile.webp']}
     assert not set(images)-allowed, set(images)-allowed
     assert not errors,errors
     browser.close()

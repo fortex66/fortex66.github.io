@@ -1,6 +1,14 @@
 # Eonsang Son — The Factory Road
 
-A Three.js portfolio built as one continuous conveyor route with straight project lanes and gently curved career transitions. Eleven stations represent the existing automation, industrial software, applied AI, and web projects. A responsive still from the first station appears while the browser initializes the interactive scene.
+One continuous conveyor runs through three factory cells. The three-dimensional scene presents eleven projects covering automation, industrial software, applied AI and web development. A compressed frame from the same scene appears while Three.js initializes.
+
+| Cell | Career chapter | Project stations |
+| --- | --- | --- |
+| A · Cyan | SL Corporation | 01–05 |
+| B · Amber | Industrial Automation Company | 06–08 |
+| C · Violet | University Years | 09–11 |
+
+Selecting a cell jumps to its first station. An elevated camera follows the inspection robot along the line and passes through a scanning gate between cells. Camera height, heading and viewing distance stay constant through the bends. Selecting a station brings the camera closer and displays its simulated signals.
 
 ## Four views
 
@@ -19,7 +27,7 @@ The road and list share three career chapters: SL Corporation (2025.07–present
 
 The factory is an illustrative digital twin. All readouts are local simulations, independent of actual factory networks, equipment and production data. The first gripper uses inverse kinematics to raise and lower the workpiece. Its grip state, part sensor and projected label positions follow the same cycle. Other stations illustrate each project's workflow, from validating a local model's tool call to monitoring charge and discharge cycles.
 
-The interactive foreground uses original procedural Three.js geometry. The distant hall is a generated WebP backdrop. The desktop and portrait placeholders are compressed stills rendered from the same scene with the HTML interface hidden. No project photographs or legacy recordings are requested.
+The hall, service racks, conveyors, inspection gates and equipment use procedural Three.js geometry. A cached directional depth map shadows the static structures. The lighting pass follows the inspection robot and reduces sampling on slower devices. The desktop and portrait placeholders are compressed stills rendered from the same scene with the HTML interface hidden. No project photographs or legacy recordings are requested.
 
 All interface text and diagrams are English. Public project descriptions, roles, dates, collaborators, and links are preserved. Confidential automotive/process descriptions remain abstract. The university name is omitted; the Computer Science bachelor's degree and dates remain.
 
@@ -36,7 +44,7 @@ The local preview uses port 4173. The build verifies `dist/` and regenerates has
 
 Three.js is vendored locally. The page loads the renderer after the initial view has painted. Opening LIST or ABOUT directly skips the 3D download until a visitor navigates to the factory. Models are built on demand near the camera. OVERVIEW brings in all stations. The renderer uses instancing, material batches and locally generated reflection textures, with depth shading and resolution adjusted for frame time.
 
-The scene entry imports the robot, workcell, batching, lighting, optics and signal labels from `twin/`. The build adds a content revision to these module URLs. Keep the source modules and generated entry points together.
+The scene entry imports the hall, services, transfer gates, robot, workcell, batching, lighting, optics and signal labels from `twin/`. The build adds a content revision to these module URLs. Keep the source modules and generated entry points together.
 
 ## Accessibility and fallback
 
@@ -50,4 +58,4 @@ python3 tests/showcase.py
 python3 tests/equipment.py
 ```
 
-Browser checks cover proportional forward/reverse scrolling; drag, keyboard, and slider controls; all eleven overview markers and route jumps; project dialogs, content, and focus; responsive layouts; motion pause; the image allowlist, synchronized pick-and-place signals; mode deep links; and WebGL fallback.
+Browser checks cover scrolling, dragging, keyboard controls, slider controls, cell shortcuts, camera distance on both bends, inspection zoom, all eleven overview markers, project dialogs, keyboard focus, responsive layouts, motion pause, the image allowlist, synchronized pick-and-place signals, deep links and WebGL fallback.
