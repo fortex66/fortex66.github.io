@@ -40,6 +40,9 @@ export function buildVehicle(kit) {
   car.add(g);
   const paint=metal(0xdbe3ec), flange=metal(0x929daa), inside=metal(0x53606d), recess=metal(0x303944);
   const bright=metal(0xffffff), black=metal(0x19232c), glass=metal(0x26405b);
+  kit.hallFinish(paint,.69,.23);
+  kit.hallFinish(glass,.36,.09);
+  kit.hallFinish(bright,.69,.23);
   const headlamp=new THREE.MeshBasicMaterial({side:THREE.DoubleSide,toneMapped:false});
   const tail=headlamp.clone();
 

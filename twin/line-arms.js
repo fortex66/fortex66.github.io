@@ -21,7 +21,7 @@ function makeLinks(kit,service=false){
   const arm=group('Shoulder'),fore=group('Elbow'),wrist=group('Tool spindle');
   const foot=group('Anchor plinth'),probe=group('Optical head'),clamp=group('Locating jaws');
   const cube=geom('servo-box',()=>new THREE.BoxGeometry());
-  const hub=geom('servo-hub',()=>new THREE.CylinderGeometry(1,1,1,16));
+  const hub=geom('servo-hub',()=>new THREE.CylinderGeometry(1,1,1,28));
   const hex=geom('servo-hex',()=>new THREE.CylinderGeometry(1,1,1,6));
   function box(g,m,x,y,z,w,h,d){
     const p=mesh(g,cube,m,x,y,z);

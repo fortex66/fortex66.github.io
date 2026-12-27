@@ -143,6 +143,30 @@ with sync_playwright() as p:
     expect(page.locator('#portfolio')).to_have_attribute('data-mode', 'factory')
     check_car(5)
     assert page.evaluate("""() => {
+        // Sample the same clock used by ROAD, with every bench already
+        // prepared by OVERVIEW. Rewinding must restore each moving part.
+        const {tools}=equipmentQA.road;
+        const probes=['I/O feedback','Inference activity','Photometer carriage',
+            'Transfer nest','Retractable dispenser','Recirculation pump','Output bank',
+            'Sample input','Charge and discharge instruments','Itinerary flight','Irrigation carriage'];
+        return probes.every((name,i)=>{
+            const {bench,operate}=tools[i];
+            const part=bench.getObjectByName(name);
+            if(!part)throw Error('Missing '+name);
+            const pose=t=>{
+                operate(t);
+                const p=i===8?part.children[0]:part;
+                const values=[...p.position.toArray(),...p.quaternion.toArray(),...p.scale.toArray()];
+                if(!values.every(Number.isFinite))throw Error('Invalid pose for '+name);
+                return values.join('/');
+            };
+            const start=pose(0);
+            if([.38,1.62,2.75,8.35].every(t=>pose(t)===start)||pose(0)!==start)
+                throw Error('Motion or replay failed for '+name);
+            return true;
+        });
+    }""")
+    assert page.evaluate("""() => {
         const {stations,road:{bays,tools,carrier,planCamera}}=equipmentQA;
         if(bays.length!==11 || tools.filter(Boolean).length!==11 ||
            stations.filter(Boolean).length!==11)return false;
@@ -302,4 +326,4 @@ with sync_playwright() as p:
     assert before==page.locator('canvas').screenshot()
     assert not errors, errors
     browser.close()
-    print('PASS paired project benches and signs, one vehicle, reversible assembly, optical gauge, hoists, door and wheel fixtures, robots, overhead continuity, lazy project fixtures, all 11 stations, gripper signals, overhead optics, robot layout, nozzle/workpiece alignment, remote SCADA, animated telemetry, charge/discharge reversal, reduced motion')
+    print('PASS motion and replay on 11 left benches, paired project signs, one vehicle, reversible assembly, optical gauge, hoists, door and wheel fixtures, robots, overhead continuity, lazy project fixtures, gripper signals, overhead optics, robot layout, nozzle/workpiece alignment, remote SCADA, animated telemetry, charge/discharge reversal, reduced motion')

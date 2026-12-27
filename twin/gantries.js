@@ -32,8 +32,12 @@ function inspection(parent,kit){
     // of cameras looking inwards at the rocker panel and roof rail.
     box(truck,.79,.157,1.34,trim,x,.366,0);
     rounded(truck,.74,.39,1.22,shell,x,.614,0);
-    box(truck,.49,2.38,.66,trim,x,1.98,0);
-    box(truck,.32,2.13,.69,shell,s*3.056,1.922,0);
+    rounded(truck,.49,2.38,.66,trim,x,1.98,0);
+    rounded(truck,.32,2.13,.69,shell,s*3.056,1.922,0);
+    for(const y of [.967,2.889]){
+      for(const u of [-.087,.087])
+        cylinder(truck,.022,.018,steel,s*3.056+u,y,.351).rotation.x=Math.PI/2;
+    }
     box(truck,.187,1.79,.026,cobalt,s*3.051,1.96,.355);
     box(truck,.124,.094,.026,orange,s*3.051,2.711,.371);
     box(truck,.56,.13,.753,steel,x,3.107,0);
@@ -55,7 +59,14 @@ function inspection(parent,kit){
     kit.tube(truck,[[x,2.676,-.327],[x,2.976,-.592],[x,.82,-.714],[x,.61,-.548]],.04,trim);
 
     // Sloped shoulders leave the sightline down the line open.
-    box(arch,.514,.559,.755,shell,x,3.46,0);
+    rounded(arch,.514,.559,.755,shell,x,3.46,0);
+    rounded(arch,.376,.382,.05,trim,x,3.46,.382,.025);
+    for(const [r,d,m] of [[.153,.09,steel],[.119,.128,trim],[.077,.132,cobalt]]){
+      cylinder(arch,r,d,m,x,3.46,.407).rotation.x=Math.PI/2;
+    }
+    cylinder(leds,.043,.018,blue,x,3.46,.476).rotation.x=Math.PI/2;
+    kit.tube(arch,[[x,3.7,0],[x,3.962,-.086],[s*2.71,4.183,-.107],
+      [s*2.36,4.23,-.13],[s*2.13,4.125,-.13]],.041,trim);
     box(arch,.24,1.055,.632,shell,s*2.488,3.673,0).rotation.z=s*.855;
     box(arch,.17,1.003,.59,trim,s*2.382,3.547,0).rotation.z=s*.855;
     box(leds,.081,.926,.602,light,s*2.304,3.462,0).rotation.z=s*.855;
@@ -65,10 +76,14 @@ function inspection(parent,kit){
     cylinder(leds,.114,.023,blue,s*1.201,3.408,0);
     for(let k=0;k<4;k++)box(arch,.034,.15,.021,trim,s*(1.65+.08*k),4.035,.346);
   }
-  box(arch,4.29,.465,.678,shell,0,4.041,0);
+  rounded(arch,4.29,.465,.678,shell,0,4.041,0,.065);
+  box(arch,3.96,.09,.52,trim,0,4.282,-.026);
   box(arch,4.066,.193,.604,trim,0,3.781,0);
-  box(arch,2.955,.222,.041,cobalt,0,4.009,.346);
-  box(leds,2.491,.035,.024,blue,0,4.01,.371);
+  rounded(arch,2.955,.238,.068,trim,0,4.024,.346,.022);
+  box(arch,2.71,.084,.032,cobalt,0,4.024,.384);
+  box(leds,2.625,.029,.021,blue,0,4.024,.403);
+  for(const s of sides)for(const y of [3.91,4.151])
+    cylinder(arch,.024,.031,steel,s*2.018,y,.344).rotation.x=Math.PI/2;
   for(const s of sides)box(leds,4.001,.067,.079,light,0,3.676,s*.281);
   batchEnamel(bed,true);batchEnamel(truck);batchEnamel(arch);batchEnamel(extension);
   for(const lighting of [leds,lamps]){

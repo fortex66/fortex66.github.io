@@ -104,7 +104,7 @@ export function optics(renderer, camera) {
           }
           col=sum*.1;
         }
-        if(detailed && d<focus+4. && col.a>.95){
+        if(detailed && d<focus+5. && col.a>.95){
           vec2 r=vec2(.95,.54);
           float occ=0.;
           for(int i=0;i<9;i++){
@@ -118,7 +118,8 @@ export function optics(renderer, camera) {
             occ+=shape*(hit.x+hit.y);
             r=mat2(-.737,.676,-.676,-.737)*r;
           }
-          col.rgb*=max(.28,1.-occ*(overview ? .062 : .087)*strength);
+          float falloff=1.-smoothstep(focus+1.,focus+5.,d);
+          col.rgb*=max(.32,1.-occ*(overview ? .078 : .087)*strength*falloff);
         }
         float shade=shadow(pos);
         vec3 film=mix(vec3(1.04,1.10,1.14),vec3(.31,.41,.53),shade);
@@ -126,18 +127,24 @@ export function optics(renderer, camera) {
         vec2 pos2=vUv-.5;
         film*=1.-ground*min(.84,dot(pos2,pos2)*1.9);
         if(overview){
-          film=mix(vec3(1.07,1.08,1.1),vec3(.49,.55,.64),shade);
+          film=mix(vec3(1.11,1.11,1.1),vec3(.42,.51,.65),shade);
+          // Overlapping pools of light under the 5.5 m ceiling bays.
+          // Keep the inspection aisle bright and let the rear cells recede.
+          float interior=strength*(1.-smoothstep(7.,10.,pos.y));
+          float pool=.5+.5*cos((pos.z-1.02)*1.142397);
+          float falloff=smoothstep(14.,32.,d);
+          film*=mix(1.,.87+.245*pool-.28*falloff,interior);
           // Local contrast plus a small halo from high-output LED strips.
           vec3 glare=vec3(0.);
           if(detailed){
-            vec2 tap=vec2(2.7,1.24);
+            vec2 tap=vec2(2.25,1.04);
             for(int i=0;i<8;i++){
-              glare+=max(texture2D(frame,vUv+tap*pixel).rgb-.62,0.);
-              // Keep a tight, constant radius around bright station lettering.
-              tap=mat2(-.737,.676,-.676,-.737)*tap;
+              glare+=max(texture2D(frame,vUv+tap*pixel).rgb-.71,0.);
+              tap=mat2(-.83,.76,-.76,-.83)*tap;
             }
           }
-          col.rgb=pow(col.rgb*film,vec3(1.055))+.08*glare;
+          col.rgb=pow(col.rgb*film,vec3(1.045))+.098*glare;
+          col.rgb=mix(col.rgb,vec3(.087,.146,.237),.26*falloff*interior);
           // Project the scanner's light plane onto the visible sheet metal.
           // Reusing scene depth lets the stripe follow every roof rib and
           // aperture and keeps it off the deck and the equipment alongside.
@@ -145,7 +152,7 @@ export function optics(renderer, camera) {
             float dz=abs(pos.z-gaugeZ);
             float beam=1.-smoothstep(.009,.034,dz);
             float spill=1.-smoothstep(0.,.125,dz);
-            col.rgb+=vec3(.015,.47,.96)*(beam+.21*spill);
+            col.rgb+=vec3(.015,.54,1.)*(beam+.28*spill);
           }
         }else col.rgb*=film;
         // Fade the far floor into the studio backdrop on tall screens.

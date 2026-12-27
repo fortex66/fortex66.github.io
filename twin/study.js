@@ -225,16 +225,29 @@ function leafGeometry() {
   return leaf;
 }
 
-export function buildFarm(g,kit) {
-  const {box,mesh,geom,standard,white,steel,graphite,black,aluminum}=kit;
+export function planting(g,{mesh,geom,standard}) {
   const leaves=[0x389351,0x76c852,0xb1db57].map(color=>{
     const paint=standard(color,.05,.58);
     paint.side=THREE.DoubleSide;
     return paint;
   });
+  const blade=geom('farm-leaf',leafGeometry);
+  return (x,y,z,seed,size=1)=>{
+    for(let j=0;j<12;j++) {
+      const v=mesh(g,blade,leaves[(j+seed)%3],x,y,z);
+      const turn=j*2.4+seed;
+      const scale=size*(.9+.131*Math.sin(turn*1.94));
+      v.rotation.y=turn;
+      v.scale.set(scale,scale*(j<7?.84:1.16),j<7?scale*1.04:scale*.53);
+    }
+  };
+}
+
+export function buildFarm(g,kit) {
+  const {box,mesh,geom,standard,white,steel,graphite,black,aluminum}=kit;
   const forest=standard(0x126150,.38,.36);
   const lit=new THREE.MeshBasicMaterial({color:0xe3ffed,toneMapped:false});
-  const blade=geom('farm-leaf',leafGeometry);
+  const plant=planting(g,kit);
   const pot=geom('farm-cup',()=>new THREE.CylinderGeometry(.145,.109,.15,12));
   let seed=0;
   function tray(x,y,z,n) {
@@ -245,14 +258,7 @@ export function buildFarm(g,kit) {
     for(let i=0;i<n;i++) {
       const cx=x+(i-(n-1)/2)*.516;
       mesh(g,pot,graphite,cx,y+.137,z);
-      for(let j=0;j<12;j++) {
-        const v=mesh(g,blade,leaves[(j+seed)%3],cx,y+.194,z);
-        const turn=j*2.4+seed;
-        const scale=.9+.131*Math.sin(turn*1.94);
-        v.rotation.y=turn;
-        v.scale.set(scale,scale*(j<7?.84:1.16),j<7?scale*1.04:scale*.53);
-      }
-      seed++;
+      plant(cx,y+.194,z,seed++);
     }
   }
 

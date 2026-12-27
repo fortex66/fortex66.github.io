@@ -10,6 +10,7 @@ import {buildLineArms,buildAuxiliaryArms} from './twin/line-arms.js';
 import {buildLineServices} from './twin/line-services.js';
 import {buildWorks} from './twin/works.js';
 import {buildAisle,buildBench} from './twin/aisle.js';
+import {buildControls} from './twin/control-units.js';
 import {buildProcessUnit} from './twin/process-units.js';
 import {buildStudyUnit} from './twin/study-units.js';
 import {buildSupply} from './twin/supply.js';
@@ -17,11 +18,11 @@ import {buildVehicle,vehicleContact} from './twin/bodywork.js';
 import {buildCarrier} from './twin/carrier.js';
 import {buildFixture} from './twin/fixtures.js';
 import {buildServices} from './twin/services.js';
-import {buildFarm,buildJourney} from './twin/study.js';
+import {buildFarm,buildJourney,planting} from './twin/study.js';
 import {buildEmbedded,buildViewer} from './twin/console.js';
 import {dressCell} from './twin/hall.js';
 import {optics} from './twin/optics.js';
-import {studioPaint} from './twin/lighting.js';
+import {studioPaint,hallFinish} from './twin/lighting.js';
 import {buildArm} from './twin/arm.js';
 import {buildCell} from './twin/cell.js';
 import {batchStatic,batchEnamel} from './twin/batch.js';
@@ -82,7 +83,8 @@ function createFactory(){
 
   const kit={batchStatic,mesh,geom,box,cylinder,rounded,ring,sphere,tube,standard,texture,white,steel,black,aluminum,graphite,rubber,cobalt,amber,glow};
 
-  const enamel=standard(0xffffff,.35,.32).clone();
+  const enamel=hallFinish(standard(0xffffff,.35,.32).clone());
+  kit.hallFinish=hallFinish;
   enamel.vertexColors=true;
   kit.batchEnamel=(group,shadow)=>batchEnamel(group,enamel,shadow);
   kit.shell=standard(0xdbe4ef,.22,.35);
@@ -90,7 +92,7 @@ function createFactory(){
   kit.light=new THREE.MeshBasicMaterial({color:0xf6fcff,toneMapped:false,fog:false});
   kit.orange=standard(0xff941a,.23,.33);
   let road,benchBuilt=false;
-  const builders={buildAisle,buildWorks,buildExterior,buildSky,frameDeparture,buildVehicle,vehicleContact,buildCarrier,buildLineArms,buildAuxiliaryArms,buildGantry,buildFitter,buildLineServices,buildSupply,buildProcessUnit,buildStudyUnit};
+  const builders={buildAisle,buildWorks,buildExterior,buildSky,frameDeparture,buildVehicle,vehicleContact,buildCarrier,buildLineArms,buildAuxiliaryArms,buildGantry,buildFitter,buildLineServices,buildSupply,planting,buildControls,buildProcessUnit,buildStudyUnit};
   function platform(stop,index){
     const group=new THREE.Group();
     group.name='station-'+stop.id;
@@ -611,7 +613,11 @@ function createFactory(){
   }
   function setResolution(){
     const w=stage.clientWidth,h=stage.clientHeight;
-    const ratio=quality*Math.min(Math.max(devicePixelRatio,1.16),1.75,Math.sqrt(2650000/Math.max(w*h,1)));
+    // Supersample fine cables and metal edges when the frame budget
+    // allows it. Retain the lower tiers for slower GPUs and swipes.
+    const high=quality>.99;
+    const density=THREE.MathUtils.clamp(devicePixelRatio,high?1.33:1.16,high?2:1.75);
+    const ratio=quality*Math.min(density,Math.sqrt((high?3300000:2650000)/Math.max(w*h,1)));
     renderer.setDrawingBufferSize(w,h,ratio);
   }
   function resize(){

@@ -266,7 +266,7 @@ export function buildRoad(renderer,kit,builders,stops){
     const group=new THREE.Group(),auxiliary=new THREE.Group();
     group.position.z=auxiliary.position.z=carrierZ(i);
     line.add(group,auxiliary);
-    tools[i]={group,bench:prepareBench(stops[i],bayZ(i)),tick:machines[i](group,kit,i),auxiliary,
+    tools[i]={group,...prepareBench(stops[i],bayZ(i)),tick:machines[i](group,kit,i),auxiliary,
       inspect:builders.buildAuxiliaryArms(auxiliary,kit,i)};
   }
   function place(i,station){
@@ -312,6 +312,8 @@ export function buildRoad(renderer,kit,builders,stops){
       const {group,tick,auxiliary,inspect,bench}=tools[i];
       group.visible=auxiliary.visible=bench.visible=visible;
       if(!visible)continue;
+      // Use the same clock on both sides. Skip work on distant benches.
+      if(!plan&&line.visible&&Math.abs(progress-i)<1.4)tools[i].operate(time);
       inspect(carrier.position.z-group.position.z,time);
       const [x,y,z]=vehicleContact(i,progress);
       const gaugeZ=tick(carrier.position.z-group.position.z,time,[x,vehicle.car.position.y+y,-z],

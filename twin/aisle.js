@@ -91,7 +91,7 @@ export function buildAisle(renderer,scene,kit,vehicles,extra=0,ground=scene){
         vec2 edge=1.-smoothstep(vec2(.42),vec2(.5),abs(uv-.5));
         float n=texture2D(grain,p*.174).r-.5;
         float n2=texture2D(grain,p*.057).r-.5;
-        vec3 sky=textureLod(reflected,uv+vec2(n,n2)*.034,2.57+n*2.4).rgb;
+        vec3 sky=textureLod(reflected,uv+vec2(n,n2)*.027,2.25+n*2.4).rgb;
         vec2 seam=abs(fract((p-vec2(2.,1.))/vec2(4.,5.))-.5);
         float joint=smoothstep(.498,.5,max(seam.x,seam.y));
         float aisle=1.-smoothstep(4.8,6.4,abs(p.x));
@@ -106,7 +106,8 @@ export function buildAisle(renderer,scene,kit,vehicles,extra=0,ground=scene){
         float reflection=pow(max(cos((p.x+0.05*p.y)*1.67+n*.75),0.),18.);
         coat+=vec3(.05,.067,.093)*reflection*aisle;
         coat*=1.+n*.32+n2*.48-joint*.49;
-        vec3 color=coat+sky*(.26+.31*n)*weight*edge.x*edge.y;
+        float grazing=1.-abs(normalize(cameraPosition-point).y);
+        vec3 color=coat+sky*(.14+.35*grazing+.25*n)*weight*edge.x*edge.y;
         float distanceToEye=length(cameraPosition-point);
         gl_FragColor=vec4(mix(color,vec3(.047,.07,.108),smoothstep(25.,105.,distanceToEye)),1.);
         #include <colorspace_fragment>

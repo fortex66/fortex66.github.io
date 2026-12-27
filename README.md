@@ -23,7 +23,7 @@ The address bar stores the view. [Water Treatment SCADA](https://fortex66.github
 
 All models are illustrative. The browser simulates each signal locally and has no connection to factory networks. The gripper uses inverse kinematics to lift and release a workpiece. The part sensor, grip state and projected labels follow the same cycle. The water plant shows simulated measurements on its SCADA screen. The battery bench tracks charge, discharge and current direction.
 
-Each project occupies both sides of the aisle. A hanging board identifies the project above its left-hand equipment. For PLC AI Studio, an open control cabinet and a ladder diagram face the robotic cell. Water Treatment SCADA pairs a pump and filtration skid with the monitoring console. JourneyMate uses a miniature city and route markers to illustrate its travel planner.
+Each project occupies both sides of the aisle. The equipment under the hanging sign shares a clock with the opposite cell. Watch the PLC inputs and ladder diagram as the robot picks up a part. At Vision Robot Active Align, the stage moves between three cameras and locks onto the target. The next station lays down a bead of material, lifts the nozzle and returns it to the start. In the last bay, a travelling sprayer waters three rows of crops.
 
 The assembly stages are a visual guide to the tour. The project notes describe my actual work at each stop. In ROAD, a travelling optical gauge scans the bare body. Robots fit seats and lamps, overhead vacuum grippers lower the glass, and side fixtures position the doors. The car receives its mirrors and liftgate before the front and rear wheels meet the five-spindle tightening tools. At the light booth, the tools retract, the lamps come on and the camera moves closer to the finished car.
 
@@ -33,7 +33,7 @@ The grippers and their parts use the same position along the line, so they stay 
 
 OVERVIEW uses an orthographic camera above the same Three.js models. It hides the roof and aligns the stations with eleven controls, left to right in landscape and top to bottom in portrait. Changing views preserves the selected stop. ROAD builds nearby equipment as needed and reuses it for close-ups.
 
-The first frame is a compressed render of the same Three.js scene. The project notes and progress marks work while the local modules load. Repeated robot arms share geometry. The renderer caches reflections and shadows and adapts resolution to frame time. It suspends drawing in dialogs, text views and hidden tabs. Project photos and recordings are never requested.
+The first frame is a compressed render of the same Three.js scene. The project notes and progress marks work while the local modules load. Repeated robot arms share geometry. The renderer caches floor reflections and shadows, projects ceiling lights onto moving surfaces and adapts resolution to frame time. Only nearby left-hand stations animate on ROAD. Their electronic displays refresh at 12 Hz. Drawing pauses in dialogs, text views and hidden tabs. Project photos and recordings are never requested.
 
 ## Accessibility
 
