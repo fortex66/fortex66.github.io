@@ -1,27 +1,26 @@
 import * as THREE from '../vendor/three.module.min.js';
 
-// Rake light across the aisles. Bake the nearby structural silhouettes only
-// when the camera moves into a new section. The moving tool is excluded.
+// Cache a single shadow atlas for the current set of visible models.
 function skylight(renderer){
-  const view=new THREE.OrthographicCamera(-23,23,15,-15,1,65);
+  const view=new THREE.OrthographicCamera(-23,23,19,-19,1,65);
   const size=Math.min(renderer.capabilities.maxTextureSize,1536);
   const target=new THREE.WebGLRenderTarget(size,size*.625,{
     depthTexture:new THREE.DepthTexture(size,size*.625)
   });
   const material=new THREE.MeshDepthMaterial({side:THREE.DoubleSide});
   const transform=new THREE.Matrix4();
-  let center=Infinity;
-  function capture(scene,x){
-    if(Math.abs(center-x)<6)return;
-    center=x;
-    view.position.set(x-9,28,14);
+  let revision;
+  function capture(scene,key){
+    if(revision===key)return;
+    revision=key;
+    view.position.set(-9,28,10);
     view.up.set(0,0,1);
-    view.lookAt(x,0,2);
+    view.lookAt(0,0,0);
     view.updateMatrixWorld();
     transform.multiplyMatrices(view.projectionMatrix,view.matrixWorldInverse);
     const hidden=[];
     scene.traverseVisible(obj=>{
-      if(obj.isSprite || obj.name==='road-carrier' || obj.name==='Pick arm' || obj.name==='Housing' ||
+      if(obj.isSprite || obj.name==='Pick arm' || obj.name==='Housing' ||
          (obj.isMesh&&(!obj.castShadow || obj.material.transparent))){
         hidden.push(obj);
         obj.visible=false;
@@ -49,9 +48,9 @@ export function optics(renderer, camera) {
   const size=new THREE.Vector2();
   const uniforms={
     frame:{value:target.texture}, depth:{value:target.depthTexture},
-    detailed:{value:true},near:{value:camera.near},far:{value:camera.far},
+    detailed:{value:true},overview:{value:false},near:{value:camera.near},far:{value:camera.far},
     inverseVP:{value:new THREE.Matrix4()},sunVP:{value:sun.transform},
-    skyDepth:{value:sun.depth},cell:{value:new THREE.Vector3()},
+    skyDepth:{value:sun.depth},
     pixel:{value:new THREE.Vector2()},focus:{value:8},strength:{value:1}
   };
   const material=new THREE.ShaderMaterial({
@@ -65,8 +64,8 @@ export function optics(renderer, camera) {
     fragmentShader:`
       uniform sampler2D frame, depth, skyDepth;
       uniform mat4 inverseVP, sunVP;
-      uniform bool detailed;
-      uniform vec3 cell;
+      uniform bool detailed,overview;
+
       uniform float near,far,focus,strength;
       uniform vec2 pixel;
       varying vec2 vUv;
@@ -94,8 +93,8 @@ export function optics(renderer, camera) {
         vec3 pos=P.xyz/P.w;
         vec4 col=texture2D(frame,vUv);
         float d=near*far/(far-z*(far-near));
-        float blur=smoothstep(focus+2.2,focus+8.,d)*strength;
-        if(detailed && blur>.02){
+        float blur=smoothstep(focus+4.,focus+10.,d)*strength;
+        if(!overview && detailed && blur>.02){
           vec2 r=vec2(blur*2.8,0.);
           vec4 sum=col*2.;
           for(int i=0;i<8;i++){
@@ -120,29 +119,39 @@ export function optics(renderer, camera) {
           }
           col.rgb*=max(.28,1.-occ*.087*strength);
         }
-        vec2 q=(pos.xz-cell.xz)*vec2(.208,.184);
-        float lit=exp(-dot(q,q));
-        vec3 film=vec3(.37,.47,.60)+lit*vec3(.94,.78,.64);
-        float windowWash=exp(-.018*pow(abs(pos.z-10.8),2.))*smoothstep(6.,10.,pos.z);
-        film+=windowWash*vec3(.19,.26,.33);
         float shade=shadow(pos);
-        film*=mix(vec3(1.),vec3(.23,.31,.42),shade);
-        vec3 glow=col.rgb*col.rgb;
-        col.rgb=mix(col.rgb,col.rgb*film+glow*.16,strength);
-        col.rgb*=1.-blur*.32;
-        col.rgb+=strength*windowWash*vec3(.007,.021,.035);
-        gl_FragColor=col;
+        vec3 film=mix(vec3(1.04,1.10,1.14),vec3(.31,.41,.53),shade);
+        float ground=1.-smoothstep(-.84,-.81,pos.y);
+        vec2 pos2=vUv-.5;
+        film*=1.-ground*min(.84,dot(pos2,pos2)*1.9);
+        if(overview){
+          film=mix(vec3(1.07,1.08,1.1),vec3(.49,.55,.64),shade);
+          // Local contrast plus a small halo from high-output LED strips.
+          vec3 glare=vec3(0.);
+          if(detailed){
+            vec2 tap=vec2(2.7,1.24);
+            for(int i=0;i<8;i++){
+              glare+=max(texture2D(frame,vUv+tap*pixel).rgb-.62,0.);
+              tap=mat2(-.867,.747,-.747,-.867)*tap;
+            }
+          }
+          col.rgb=pow(col.rgb*film,vec3(1.055))+.11*glare;
+        }else col.rgb*=film;
+        // Fade the far floor into the studio backdrop on tall screens.
+        float haze=overview?0.:smoothstep(focus+23.,focus+56.,d);
+        gl_FragColor=mix(col,vec4(.004,.008,.015,1.),haze);
         #include <colorspace_fragment>
       }`
   });
   screen.add(new THREE.Mesh(new THREE.PlaneGeometry(2,2),material));
-  return (scene,cell,focus,amount,quality)=>{
+  return (scene,key,focus,amount,quality)=>{
     uniforms.detailed.value=quality>.8;
-    sun.capture(scene,cell.x);
+    uniforms.overview.value=key===-1;
+    sun.capture(scene,key);
     renderer.getDrawingBufferSize(size);
     target.setSize(size.x,size.y);
     uniforms.inverseVP.value.multiplyMatrices(camera.matrixWorld,camera.projectionMatrixInverse);
-    uniforms.cell.value.copy(cell);
+
     uniforms.pixel.value.set(1/size.x,1/size.y);
     uniforms.focus.value=focus;
     uniforms.strength.value=amount;

@@ -1,61 +1,53 @@
-# Eonsang Son — The Factory Road
+# Eonsang Son — The Factory Floor
 
-One continuous conveyor runs through three factory cells. The three-dimensional scene presents eleven projects covering automation, industrial software, applied AI and web development. A compressed frame from the same scene appears while Three.js initializes.
+Explore eleven projects in manufacturing software, industrial automation, applied AI and web development through an interactive automotive assembly hall. Choose a date to enter a chapter, or go directly to a project from **LIST**.
 
-| Cell | Career chapter | Project stations |
-| --- | --- | --- |
-| A · Cyan | SL Corporation | 01–05 |
-| B · Amber | Industrial Automation Company | 06–08 |
-| C · Violet | University Years | 09–11 |
+| Period | Career chapter | Project models | Projects |
+| --- | --- | --- | --- |
+| [2025–Present](https://fortex66.github.io/#cell/sl) | SL Corporation | PLC engineering cell, local LLM console, headlamp line, vision alignment cell and dispensing robot | 01–05 |
+| [2020–2023 and a 2024 contract](https://fortex66.github.io/#cell/automation) | Industrial Automation Company | Water treatment SCADA, embedded control board and PLC visualization console | 06–08 |
+| [2018–2025](https://fortex66.github.io/#cell/undergraduate) | University Years | Battery test bench, trip planning map and hydroponic growing rack | 09–11 |
 
-Selecting a cell jumps to its first station. An elevated camera follows the inspection robot along the line and passes through a scanning gate between cells. Camera height, heading and viewing distance stay constant through the bends. Selecting a station brings the camera closer and displays its simulated signals.
+## Exploring the factory
 
-## Four views
+- **FACTORY** looks down an assembly aisle. Select a body carrier or assembly cell for SL Corporation, a parts robot for industrial automation, or an inspection tunnel for the university projects. The same choices are available as date buttons on the left or below the scene.
+- Drag the factory view to look around. Release to return to the starting view. Use the play control to pause or resume motion. Drag the time slider to pause at a particular point in the 24-second cycle.
+- Scroll, swipe, use the arrow keys or choose **Previous** and **Next project** to move one machine at a time within the selected period. The counter and desktop progress bar follow that period.
+- Scroll and swipe gestures stop at the first and last project. Choose **Overview** at either end to return to the floor and pick another period.
+- **Project notes** opens a project's description, system diagram, role and tools. Escape closes the notes or returns from the project to the full floor. **Factory overview** returns at any point.
+- **LIST** groups all projects by career chapter. Select a project title for its notes or **Inspect** to see its 3D model.
+- **ABOUT** covers professional experience, education and contact links.
 
-- **ROAD** follows the operator aisle. Scroll, drag or swipe to move continuously. The arrow buttons and Page Up / Page Down move one station at a time. Select a machine or choose **Explore project** to see its simulated signals. **Project notes** opens the full description. Choose **Next project** to stay in the inspection view, or **Back to road** to resume the tour.
-- **OVERVIEW:** the same factory viewed from above, with eleven selectable station markers. Selecting one returns to its exact point on ROAD.
-- **LIST:** a direct, text-only index of every project. Open project details or use the adjacent road link to visit its station.
-- **ABOUT:** identity, professional experience, education, and contact links.
+The address bar stores the selected view. For example, [Water Treatment SCADA](https://fortex66.github.io/#project/water) opens directly in the water treatment project. It was contract work in June–September 2024 for the automation company where I worked from October 2020 to June 2023.
 
-The timeline marks each station at its actual distance along the conveyor. Arrow keys move along the route and Home/End reach its endpoints. In the inspection view, use Left and Right to change stations and Escape to return. Portrait layouts rotate the overview camera to fit the route vertically, with recent work at the top.
+## Scenes and data
 
-## Career sequence
+All models are illustrative. The browser simulates each signal locally and has no connection to factory networks. The gripper uses inverse kinematics to lift and release a workpiece. The part sensor, grip state and projected labels follow the same cycle. The water plant shows simulated measurements on its SCADA screen. The battery bench tracks charge, discharge and current direction.
 
-The road and list share three career chapters: SL Corporation (2025.07–present), Industrial Automation Company (employment 2020.10–2023.06; contract work in 2024), and University Years (2018.03–2025.02). These periods overlap, so this is a career-chapter sequence, not a globally date-sorted list. Within a chapter, projects without confirmed dates retain an editorial order; no dates are invented. ForTex-Viewer is dated 2021 at the automation company. Water Treatment SCADA is dated 2024.06–2024.09 and placed in the automation company chapter as contract work commissioned by that company, after the employment period.
+The assembly hall is an original Three.js model created for navigation. Four platforms carry unfinished vehicle bodies through the center aisle. Seven autonomous mobile robots transport parts past ten assembly cells and two optical inspection tunnels. The blue route markings and sensor projections illustrate the traffic flow. The browser constructs the detailed project models the first time you enter each chapter.
 
-## Content and visuals
+The first frame is a compressed render of the same Three.js scene. The dates and station positions respond to input while the local modules load. Repeated parts share instanced geometry. The renderer caches reflections and shadows and adapts resolution to frame time. It suspends drawing in dialogs, text views and hidden tabs. Project photos and recordings are never requested.
 
-The factory is an illustrative digital twin. All readouts are local simulations, independent of actual factory networks, equipment and production data. The first gripper uses inverse kinematics to raise and lower the workpiece. Its grip state, part sensor and projected label positions follow the same cycle. Other stations illustrate each project's workflow, from validating a local model's tool call to monitoring charge and discharge cycles.
+## Accessibility
 
-The hall, service racks, conveyors, inspection gates and equipment use procedural Three.js geometry. A cached directional depth map shadows the static structures. The lighting pass follows the inspection robot and reduces sampling on slower devices. The desktop and portrait placeholders are compressed stills rendered from the same scene with the HTML interface hidden. No project photographs or legacy recordings are requested.
-
-All interface text and diagrams are English. Public project descriptions, roles, dates, collaborators, and links are preserved. Confidential automotive/process descriptions remain abstract. The university name is omitted; the Computer Science bachelor's degree and dates remain.
-
-The navigation follows the user's description of Robin Payot's ROAD / OVERVIEW / LIST / ABOUT experience, adapted into a factory conveyor. No reference code or assets are used.
+Each period and project has a keyboard-accessible button. The motion control pauses ambient movement. Reduced motion also disables camera easing. The text views load directly without downloading the 3D engine. If WebGL is unavailable, the dates, equipment and project links open the corresponding project notes in the text index.
 
 ## Development
 
 ```sh
-npm run preview
 npm run build
+npm run preview
 ```
 
-The local preview uses port 4173. The build verifies `dist/` and regenerates hashed entry-point CSS/JS files. Commit source and matching bundles together for GitHub Pages; retain older tracked bundles for cached HTML.
+Open `http://localhost:4173/dist/` to inspect the build. The build script verifies static assets, regenerates hashed CSS and JavaScript entry points and adds version identifiers to imports from `twin/`. Commit the updated entry points and source files together for GitHub Pages. Older tracked bundles support clients with cached HTML.
 
-Three.js is vendored locally. The page loads the renderer after the initial view has painted. Opening LIST or ABOUT directly skips the 3D download until a visitor navigates to the factory. Models are built on demand near the camera. OVERVIEW brings in all stations. The renderer uses instancing, material batches and locally generated reflection textures, with depth shading and resolution adjusted for frame time.
-
-The scene entry imports the hall, services, transfer gates, robot, workcell, batching, lighting, optics and signal labels from `twin/`. The build adds a content revision to these module URLs. Keep the source modules and generated entry points together.
-
-## Accessibility and fallback
-
-The full portfolio remains available through LIST and ABOUT without WebGL. Equipment picking has equivalent HTML actions. Project dialogs restore focus. Overview markers and the progress slider are keyboard accessible. Reduced motion disables idle motion and easing; the ambient-motion control can also pause the scene. Rendering stops while content panels or dialogs are open, or when the tab is hidden.
-
-## Verification
+With Python Playwright and Chromium installed, run the browser checks against the server.
 
 ```sh
-export CHROMIUM_PATH=/usr/bin/chromium SCREENSHOT_DIR=/absolute/path
+export CHROMIUM_PATH=/usr/bin/chromium
+export PORTFOLIO_URL=http://localhost:4173/dist/
 python3 tests/showcase.py
 python3 tests/equipment.py
 ```
 
-Browser checks cover scrolling, dragging, keyboard controls, slider controls, cell shortcuts, camera distance on both bends, inspection zoom, all eleven overview markers, project dialogs, keyboard focus, responsive layouts, motion pause, the image allowlist, synchronized pick-and-place signals, deep links and WebGL fallback.
+The checks cover the three chapter entrances, the timeline, all eleven project models, wheel gestures, section boundaries, touch and keyboard navigation, responsive layouts, vehicle motion, lazy model creation, animated equipment, sensor anchors, project notes, direct links, browser history, reduced motion, image requests and WebGL fallback. Set `SCREENSHOT_DIR` to keep the captures in a specific directory.

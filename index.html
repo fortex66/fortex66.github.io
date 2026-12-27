@@ -11,60 +11,58 @@
     />
     <meta
       property="og:title"
-      content="Eonsang Son — The Factory Road"
+      content="Eonsang Son — The Factory"
     />
     <meta
       property="og:description"
-      content="Follow the factory line. Explore Eonsang Son’s industrial software, automation, applied AI, and career."
+      content="An automotive smart factory, three career periods and eleven projects. Explore Eonsang Son’s work in software, automation and applied AI."
     />
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://fortex66.github.io/" />
     <title>Eonsang Son — Manufacturing Software Engineer</title>
     <link rel="icon" href="./assets/factory.svg" type="image/svg+xml" />
-    <link rel="preload" as="image" href="./assets/aisle-line.webp" media="(orientation: landscape)" fetchpriority="high" />
-    <link rel="preload" as="image" href="./assets/aisle-line-mobile.webp" media="(orientation: portrait)" fetchpriority="high" />
-    <link rel="stylesheet" href="./main-2b38933e5703.css" />
+    <link rel="preload" as="image" href="./assets/factory-works.webp" media="(orientation: landscape) and (min-width:651px), (orientation: landscape) and (max-height:500px)" fetchpriority="high" />
+    <link rel="preload" as="image" href="./assets/factory-works-mobile.webp" media="(max-aspect-ratio: 1/1), (max-width:650px) and (min-height:501px)" fetchpriority="high" />
+    <link rel="stylesheet" href="./main-ab2a75bb90b5.css" />
     <script defer src="./data-bc77902ec330.js"></script>
-    <script defer src="./main-027af46c2880.js"></script>
+    <script defer src="./main-c93299a89d70.js"></script>
 
   </head>
   <body>
     <a class="skip-link" href="#list">Skip to project list</a>
     <header class="site-header">
-      <button class="wordmark" data-mode="road" aria-label="Eonsang Son, return to road">EONSANG SON<span>Manufacturing Software Engineer</span></button>
+      <button class="wordmark" data-mode="factory" aria-label="Eonsang Son, return to the factory">EONSANG SON<span>Manufacturing Software Engineer</span></button>
       <nav aria-label="Portfolio views" class="mode-nav">
-        <button data-mode="road" aria-current="page">ROAD</button>
-        <button data-mode="overview">OVERVIEW</button>
+        <button data-mode="factory" aria-current="page">FACTORY</button>
         <button data-mode="list">LIST</button>
         <button data-mode="about">ABOUT</button>
       </nav>
     </header>
-    <main id="portfolio" data-mode="road">
+    <main id="portfolio" data-mode="factory">
       <h1 class="sr-only">Eonsang Son — Software, automation, and applied AI</h1>
-      <div id="scene-viewport" data-src="./scene-bcad19b85477.js">
+      <div id="scene-viewport" data-src="./scene-0549db1ed046.js">
         <picture>
-          <source media="(orientation: portrait)" srcset="./assets/aisle-line-mobile.webp" />
-          <img id="first-frame" src="./assets/aisle-line.webp" alt="" fetchpriority="high" />
+          <source media="(max-aspect-ratio: 1/1), (max-width:650px) and (min-height:501px)" srcset="./assets/factory-works-mobile.webp" />
+          <img id="first-frame" src="./assets/factory-works.webp" alt="" fetchpriority="high" />
         </picture>
-        <canvas id="identity-canvas" aria-label="Three career spaces along a factory conveyor with gently curved transitions. Scroll or drag to follow the line. Overview and List provide direct access to every project."></canvas>
+        <canvas id="identity-canvas" aria-label="Explore the smart factory. Choose a date, robot cell, mobile robot or inspection tunnel."></canvas>
         <div id="signals" hidden aria-hidden="true">
           <svg xmlns="http://www.w3.org/2000/svg"></svg>
         </div>
-        <div class="scene-fallback" hidden>Static view · <button data-mode="list">All projects →</button></div>
-        <span id="object-tooltip" hidden aria-hidden="true"></span>
       </div>
-      <div id="overview-markers" hidden aria-label="Factory project stations"></div>
-      <section id="station-card" aria-labelledby="station-title">
-        <p id="station-category">Cell A &nbsp;/&nbsp; SL Corporation</p>
-        <h2 id="station-title">PLC AI Studio</h2>
-        <p id="station-summary" hidden></p>
-        <button id="station-open">Explore project <svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 16 16 4M5 4h11v11" stroke="currentColor" fill="none" stroke-width="2"/></svg></button>
-      </section>
-      <nav id="zone-nav" aria-label="Factory cells">
-        <button data-zone="0" aria-label="Cell A, SL Corporation" aria-current="location"><span>A</span>SL</button>
-        <button data-zone="1" aria-label="Cell B, Industrial Automation Company"><span>B</span>Automation</button>
-        <button data-zone="2" aria-label="Cell C, University Years"><span>C</span>University</button>
+      <nav id="cell-map" aria-label="Explore a career period">
+        <button data-zone="0"><em>01</em><strong>2025 – Present</strong><span>SL Corporation</span></button>
+        <button data-zone="1"><em>02</em><strong>2020 – 2023</strong><span>Industrial Automation</span><small>+ 2024 contract</small></button>
+        <button data-zone="2"><em>03</em><strong>2018 – 2025</strong><span>University</span></button>
       </nav>
+      <button id="factory-back" hidden>← Factory overview</button>
+      <section id="station-card" aria-labelledby="station-title" hidden>
+        <p id="station-category"></p>
+        <h2 id="station-title"></h2>
+        <p id="station-summary"></p>
+        <button id="station-open">Project notes</button>
+        <span id="simulation">Simulation</span>
+      </section>
       <section id="list-panel" class="content-panel" aria-labelledby="list-title" hidden>
         <div class="panel-heading"><h2 id="list-title">Selected work<span> / 11</span></h2><p>PRESENT → EARLIER WORK</p></div>
         <div id="project-list" tabindex="-1"></div>
@@ -78,22 +76,27 @@
           <div class="about-contact"><a href="mailto:fortex66@naver.com">Email →</a><a href="https://github.com/fortex66" target="_blank" rel="noopener noreferrer">GitHub →</a><a href="https://fortex66.tistory.com/" target="_blank" rel="noopener noreferrer">Journal →</a></div>
         </div>
       </section>
-      <p id="road-status" class="sr-only" aria-live="polite"></p>
+      <p id="status" class="sr-only" aria-live="polite"></p>
     </main>
-    <footer class="road-footer">
+    <footer class="factory-footer">
+      <span id="map-hint"><span id="map-instruction">Select a line to explore</span></span>
       <div id="detail-actions" hidden>
-        <button id="road-back">← Back to road</button>
-        <span>Simulation</span>
+        <button id="project-back">← Previous</button>
+        <span id="scroll-cue"></span>
+        <nav id="sequence" aria-label="Jump to project"></nav>
+        <span id="position"></span>
         <button id="project-next">Next project →</button>
       </div>
-      <div class="road-scrubber">
-        <span id="road-position">01 / 11</span>
-        <button id="road-prev" aria-label="Previous project" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg></button>
-        <button id="road-next" aria-label="Next project"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></button>
-        <div class="track"><div id="ticks" aria-hidden="true"></div><input id="road-progress" type="range" min="0" max="1000" value="0" aria-label="Position along the factory road" /></div>
+      <div id="playback">
+        <button hidden id="motion-toggle" aria-pressed="false" aria-label="Pause ambient motion"><span aria-hidden="true"></span></button>
+        <input type="range" id="scrub" hidden min="0" max="24" step="0.01" value="0" aria-label="Factory simulation time in seconds" />
+        <span id="clock" hidden aria-hidden="true">00:00.00</span>
       </div>
-      <span id="interaction-hint">Scroll to explore ↓</span>
-      <button id="motion-toggle" aria-pressed="false" aria-label="Pause ambient motion"><span aria-hidden="true"></span></button>
+      <svg id="axes" aria-hidden="true" viewBox="0 0 78 70" fill="currentColor" font-family="Arial" font-weight="bold" font-size="13">
+        <g fill="#49aeff"><path d="M31 44V14h-3l4-9 4 9h-3v30Z"/><text x="39" y="13">Z</text></g>
+        <g fill="#81e15a"><path d="M31 43 51 25 48 22 58 20 54 30 52 27 32 45Z"/><text x="62" y="24">Y</text></g>
+        <g fill="#ff695b"><path d="M32 43 7 34 7 37 31 45 53 51 52 54 62 52 55 45 54 49Z"/><text x="64" y="58">X</text></g>
+      </svg>
     </footer>
     <dialog id="project-dialog" aria-labelledby="dialog-title">
       <div class="dialog-top"><span id="dialog-index">PROJECT / 01</span><button class="dialog-close" aria-label="Close project details">Close ×</button></div>
