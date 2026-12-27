@@ -1,5 +1,7 @@
 import * as THREE from './vendor/three.module.min.js';
 
+import {buildFlow,buildReaders} from './twin/flow.js';
+import {buildFixture} from './twin/fixtures.js';
 import {buildServices} from './twin/services.js';
 import {buildLogistics} from './twin/logistics.js';
 import {buildStructure} from './twin/structure.js';
@@ -27,7 +29,7 @@ function fail(error){console.warn('Factory view unavailable',error);window.dispa
 
 function createFactory(){
   const scene=new THREE.Scene();
-  const camera=new THREE.PerspectiveCamera(38,1,.1,500);
+  const camera=new THREE.PerspectiveCamera(38,1,1.5,500);
   renderer.outputColorSpace=THREE.SRGBColorSpace;
   renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.03;
   scene.add(new THREE.HemisphereLight(0xe1efff,0x304456,1.36));
@@ -68,33 +70,41 @@ function createFactory(){
   }
   function bolts(parent,w,h,z){for(const x of [-w/2,w/2])for(const y of [-h/2,h/2]){const b=cylinder(parent,.035,.025,steel,x,y,z);b.rotation.x=Math.PI/2;}}
 
-  const kit={mesh,geom,box,cylinder,rounded,ring,sphere,tube,standard,texture,white,steel,black,aluminum,graphite,rubber,cobalt,amber,glow};
+  const kit={batchStatic,mesh,geom,box,cylinder,rounded,ring,sphere,tube,standard,texture,white,steel,black,aluminum,graphite,rubber,cobalt,amber,glow};
 
   const building=buildFloor(scene,kit);
   buildStructure(building,kit);
   const logistics=new THREE.Group();
   scene.add(logistics);
   buildLogistics(logistics,kit);
+  buildReaders(logistics,kit);
   batchStatic(logistics);
   batchStatic(building);
-  const edges=window.factoryEdges;
-  const bays=edges.slice(1).map((end,i)=>{
+  const plan=window.factoryPlan;
+  const conveyor=new THREE.Group(),moving=new THREE.Group();
+  conveyor.name='Transfer line';moving.name='Work carriers';
+  scene.add(conveyor,moving);
+  const moveCarriers=buildFlow(conveyor,kit,moving);
+  batchStatic(conveyor);
+  const bays=plan.areas.map((parts,i)=>{
     const root=new THREE.Group();
     root.name='Bay '+(i+1);
     scene.add(root);
-    const paint=highlightFloor(scene,kit,(edges[i]+end)*.5,i);
+    const paint=highlightFloor(scene,kit,parts,i);
     return {root,paint};
   });
   function platform(stop,index){
     const group=new THREE.Group();
     group.name='station-'+stop.id;
     group.userData.stopIndex=index;
-    group.position.set(stop.x,.012,stop.z);
+    group.position.set(stop.x,stop.baseY,stop.z);
     group.scale.setScalar(stop.size);
     bays[stop.zone].root.add(group);
     if(index){
-      rounded(group,4.56,.14,3.4,graphite,0,.086,0,.07);
-      rounded(group,4.45,.03,3.3,standard(0x6a8192,.46,.43),0,.163,0,.03);
+      const fixture=new THREE.Group();
+      buildFixture(fixture,kit,stop.id);
+      batchStatic(fixture);
+      group.add(fixture);
     }
     stations.push(group);
   }
@@ -483,13 +493,22 @@ function createFactory(){
   marker.position.y=.045;
   const focusPoint=new THREE.Vector3();
   const visible3D=()=>state.mode==='factory'||state.mode==='project';
-  const overview={x:0,z:0,size:1};
+  const overview={x:0,z:0,size:1,baseY:0};
   const target=()=>state.mode==='project'?stops[state.active]:overview;
   let revision=0,highlight=-1,hovered=-1;
   let detail=Number(state.mode==='project');
   let centerX=target().x,centerZ=target().z,scaleFactor=target().size;
+  let baseY=target().baseY;
   function layout(){
-    stations.forEach(g=>{g.rotation.y=state.portrait?Math.PI/2:0;});
+    stations.forEach((g,i)=>{
+      const stop=stops[i];
+      g.rotation.y=state.portrait?Math.PI/2:0;
+      g.position.set(stop.x,stop.baseY,stop.z);
+      g.scale.setScalar(stop.size);
+    });
+    centerZ=target().z;
+    baseY=target().baseY;
+    scaleFactor=target().size;
     revision++;
   }
   function select(){
@@ -512,15 +531,16 @@ function createFactory(){
     // Pull back slightly while travelling between the two rows, keeping the
     // target's position in world space so each wheel gesture moves the camera.
     const close=detail*(1-travel*.28);
-    const yaw=(portrait?Math.PI/2:0)+mix(portrait?0:.115,portrait?.18:.29,close)+(paused?0:pointer.x*.07);
-    const elevation=mix(portrait?1.04:.799,.37,close)+(paused?0:pointer.y*.034);
-    const distance=mix(110,18*scaleFactor,close);
+    const view=portrait?plan.tall:plan.wide;
+    const yaw=mix(view.yaw,portrait?Math.PI/2-.19:.29,detail)+(paused?0:pointer.x*.049);
+    const elevation=mix(view.elevation,.37,close)+(paused?0:pointer.y*.034);
+    const distance=mix(plan.distance,18*scaleFactor,close);
     const inspectUnit=portrait?Math.min(w/7.6,h/14.7):Math.min(w/11.2,h/7.3);
     const scale=mix(unit,inspectUnit/scaleFactor,close);
-    const anchorX=portrait?mix(.308,.5,detail):mix(.5,.665,detail);
+    const anchorX=mix(state.originX,portrait?.5:.665,detail);
     const anchorY=mix(mid/h,portrait?.414:.50,detail);
     const aim=[0,2,3,4].includes(state.active)?1.82:1.42;
-    focusPoint.set(centerX,mix(1.44,aim*scaleFactor,detail),centerZ);
+    focusPoint.set(centerX,mix(plan.height,aim*scaleFactor+baseY,detail),centerZ);
     camera.position.set(Math.sin(yaw)*Math.cos(elevation),Math.sin(elevation),Math.cos(yaw)*Math.cos(elevation))
       .multiplyScalar(distance).add(focusPoint);
     camera.fov=THREE.MathUtils.radToDeg(2*Math.atan(h/(2*scale*distance)));
@@ -536,6 +556,7 @@ function createFactory(){
     centerX=toward(centerX,next.x,speed);
     centerZ=toward(centerZ,next.z,speed);
     scaleFactor=toward(scaleFactor,next.size,speed);
+    baseY=toward(baseY,next.baseY,speed);
     pointer.lerp(pointerTarget,speed);
     const travel=Math.min(1,Math.hypot(centerX-next.x,centerZ-next.z)/4);
     const distance=positionCamera(travel);
@@ -549,6 +570,7 @@ function createFactory(){
         (forward<2&&Math.abs(side)<8.9&&forward>-8);
       if(g.visible!==visible){g.visible=visible;revision++;}
     });
+    moveCarriers(time);
     animations.forEach(fn=>fn(time));
     if(stations[0].visible)signals=arm.update(time);
     bays.forEach(({paint},i)=>{
@@ -593,18 +615,17 @@ function createFactory(){
     projected.set((event.clientX-rect.left)/rect.width*2-1,1-(event.clientY-rect.top)/rect.height*2);
     raycaster.setFromCamera(projected,camera);
     let selected=-1,best=Infinity;
-    for(const {index,x,z,size} of stops){
-      center.set(x,1.4*size,z);
-      extent.set(state.portrait?3.35:4.48,2.88,state.portrait?4.48:3.35).multiplyScalar(size);
+    for(const {index,x,z,size,baseY} of stops){
+      center.set(x,1.44*size+baseY,z);
+      extent.set(state.portrait?3.34:4.52,2.92,state.portrait?4.52:3.34).multiplyScalar(size);
       bound.setFromCenterAndSize(center,extent);
       if(!raycaster.ray.intersectBox(bound,hit))continue;
       const d=camera.position.distanceToSquared(hit);
       if(d<best){best=d;selected=index;}
     }
     if(selected>=0)return [stops[selected].zone,selected];
-    if(!raycaster.ray.intersectPlane(floor,hit)||Math.abs(hit.z)>7.2)return [-1,-1];
-    const zone=bays.findIndex((_,i)=>hit.x>=edges[i]&&hit.x<edges[i+1]);
-    return [zone,-1];
+    if(!raycaster.ray.intersectPlane(floor,hit))return [-1,-1];
+    return [plan.zoneAt(hit.x,hit.z),-1];
   }
   const buttons=[...document.querySelectorAll('#cell-map button')];
   const hint=document.querySelector('#map-instruction'),prompt=hint.textContent;
@@ -614,6 +635,7 @@ function createFactory(){
     marker.removeFromParent();
     if(index>=0){
       marker.material.color.copy(bays[i].paint.color);
+      marker.position.y=(.045-stops[index].baseY)/stops[index].size;
       stations[index].add(marker);
     }
     hint.textContent=index>=0?stops[index].title:prompt;

@@ -65,8 +65,8 @@ with sync_playwright() as p:
     starts=['PLC AI Studio','Water Treatment SCADA','EV Battery Management']
     expect(page.locator('#cell-map em')).to_have_text(['05 projects','03 projects','03 projects'])
     # Every workstation, including the second row, must have its own hit target.
-    centers=[(292,301),(450,320),(600,344),(325,432),(525,444),(824,364),
-             (736,465),(878,473),(1094,390),(1032,482),(1171,500)]
+    centers=[(238,284),(416,274),(595,296),(770,309),(953,310),(1127,311),
+             (1102,466),(916,452),(708,451),(523,447),(330,434)]
     titles=page.evaluate("factoryStops.map(p=>p.title)")
     for index,(x,y) in enumerate(centers):
         page.mouse.move(x,y)
@@ -177,7 +177,7 @@ with sync_playwright() as p:
             });
         }'''), (w,h)
         page.screenshot(path=str(out/f'map-{w}.png'))
-    page.touchscreen.tap(157,470)
+    page.touchscreen.tap(284,561)
     expect(page.locator('#station-title')).to_have_text(starts[1])
     check_signals(page)
     page.screenshot(path=str(out/'mobile-water.png'))
@@ -232,7 +232,7 @@ with sync_playwright() as p:
     fallback.locator('.project-name[data-project="plc-ai"]').click()
     expect(fallback.locator('#dialog-title')).to_have_text('PLC AI Studio')
     assert not re.search(r'[가-힣]',fallback.locator('body').inner_text())
-    allowed={urljoin(url+'/', 'assets/'+asset) for asset in ['factory-stations.webp','factory-stations-mobile.webp']}
+    allowed={urljoin(url+'/', 'assets/'+asset) for asset in ['factory-production.webp','factory-production-mobile.webp']}
     assert set(images)==allowed, set(images)
     assert not errors,errors
     browser.close()

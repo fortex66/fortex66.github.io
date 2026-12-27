@@ -19,7 +19,7 @@ with sync_playwright() as p:
         response = route.fetch()
         source = response.text().replace(
             "window.dispatchEvent(new CustomEvent('factory-ready'",
-            "window.equipmentQA={stations,camera,at(t){time=t;draw();}};"
+            "window.equipmentQA={stations,camera,conveyor,moving,moveCarriers,at(t){time=t;draw();}};"
             "window.dispatchEvent(new CustomEvent('factory-ready'")
         route.fulfill(response=response, body=source)
 
@@ -77,6 +77,30 @@ with sync_playwright() as p:
     for machine in machines:
         # Two plinth meshes alone would mean the equipment has not been built yet.
         assert machine['visible'] and min(machine['scale']) > 0 and machine['meshes'] > 2, machine
+
+    # Both rows face one U-shaped conveyor. Carriers remain tangent to the
+    # centreline on the return bend and travel in opposite directions on the runs.
+    assert page.evaluate('''() => {
+        const {stations,conveyor,moving,moveCarriers}=equipmentQA;
+        const order=stations.map(m=>m.position.x);
+        if(!order.slice(1,6).every((x,i)=>x>order[i]) ||
+           !order.slice(6).every((x,i)=>x<order[i+5]))return false;
+        if(!conveyor.getObjectByName('Tapered return rollers') ||
+           !conveyor.getObjectByName('Steel conveyor rollers') || moving.children.length!==12)return false;
+        const parts=moving.children;
+        const initial=parts.map(o=>o.position.clone());
+        moveCarriers(.5);
+        const valid=parts.every((o,i)=>{
+            const {x,z}=o.position;
+            const r=Math.hypot(Math.max(0,x-14.48),z-1.27);
+            const change=o.position.distanceTo(initial[i]);
+            return Math.abs(r-3.15)<.001 && change>.43 && change<.44;
+        });
+        const forward=parts[0].position.x>initial[0].x;
+        const back=parts[9].position.x<initial[9].x;
+        moveCarriers(0);
+        return valid && forward && back;
+    }''')
 
     page.locator('#cell-map button[data-zone="0"]').click()
     expect(page.locator('#portfolio')).to_have_attribute('data-mode', 'project')

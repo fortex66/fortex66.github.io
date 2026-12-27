@@ -160,7 +160,7 @@ function buildConveyor(group,kit,{blue,chrome,navy,amber}) {
   // A dark axle line between polished steel rollers.
   for(let i=0;i<37;i++){
     const x=-3.225+i*.15;
-    cylinder(group,.069,1.112,chrome,x,1.003,.65).rotation.x=Math.PI/2;
+    cylinder(group,.069,1.112,kit.standard(0xa2b5c7,.62,.48),x,1.003,.65).rotation.x=Math.PI/2;
   }
   for (const x of [-1.2,.26]) {
     box(group,.084,.138,.093,graphite,x,1.08,1.31);
