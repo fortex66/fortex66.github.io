@@ -1,11 +1,11 @@
 import * as THREE from './vendor/three.module.min.js';
 
-import {buildFlow,buildReaders} from './twin/flow.js';
+import {buildFab} from './twin/fab.js';
+import {buildWaferArm} from './twin/fab-robot.js';
+import {buildFabTool} from './twin/fab-tool.js';
+import {buildCluster} from './twin/fab-cluster.js';
 import {buildFixture} from './twin/fixtures.js';
 import {buildServices} from './twin/services.js';
-import {buildLogistics} from './twin/logistics.js';
-import {buildStructure} from './twin/structure.js';
-import {buildFloor,highlightFloor} from './twin/campus.js';
 import {buildFarm,buildJourney} from './twin/study.js';
 import {buildEmbedded,buildViewer} from './twin/console.js';
 import {dressCell} from './twin/hall.js';
@@ -72,32 +72,13 @@ function createFactory(){
 
   const kit={batchStatic,mesh,geom,box,cylinder,rounded,ring,sphere,tube,standard,texture,white,steel,black,aluminum,graphite,rubber,cobalt,amber,glow};
 
-  const building=buildFloor(scene,kit);
-  buildStructure(building,kit);
-  const logistics=new THREE.Group();
-  scene.add(logistics);
-  buildLogistics(logistics,kit);
-  buildReaders(logistics,kit);
-  batchStatic(logistics);
-  batchStatic(building);
   const plan=window.factoryPlan;
-  const conveyor=new THREE.Group(),moving=new THREE.Group();
-  conveyor.name='Transfer line';moving.name='Work carriers';
-  scene.add(conveyor,moving);
-  const moveCarriers=buildFlow(conveyor,kit,moving);
-  batchStatic(conveyor);
-  const bays=plan.areas.map((parts,i)=>{
-    const root=new THREE.Group();
-    root.name='Bay '+(i+1);
-    scene.add(root);
-    const paint=highlightFloor(scene,kit,parts,i);
-    return {root,paint};
-  });
+  const bays=buildFab(scene,kit,plan,{arm:buildWaferArm,tool:buildFabTool,cluster:buildCluster});
   function platform(stop,index){
     const group=new THREE.Group();
     group.name='station-'+stop.id;
     group.userData.stopIndex=index;
-    group.position.set(stop.x,stop.baseY,stop.z);
+    group.position.set(stop.x,stop.baseY,0);
     group.scale.setScalar(stop.size);
     bays[stop.zone].root.add(group);
     if(index){
@@ -106,7 +87,8 @@ function createFactory(){
       batchStatic(fixture);
       group.add(fixture);
     }
-    stations.push(group);
+    group.visible=false;
+    stations[index]=group;
   }
   function column(parent,x,y,z,height=2.6){box(parent,.1,height,.1,aluminum,x,y+height/2,z);box(parent,.3,.035,.3,steel,x,y,z);}
   function robot(parent,x,z,scale=1,options={}){
@@ -243,7 +225,7 @@ function createFactory(){
       paint(ctx,t);map.needsUpdate=true;
     };
     render(0);let lastTime=0;
-    // The distant overview uses each dashboard's initial frame. Upload new
+    // Neighboring stations show the initial chart frame. Upload new
     // high-resolution chart textures only for the machine under inspection.
     animateStation(station,t=>{
       if(state.mode!=='project'||state.active!==station.userData.stopIndex||Math.abs(t-lastTime)<.1)return;
@@ -441,13 +423,12 @@ function createFactory(){
     fade.addColorStop(0,'#fff');fade.addColorStop(.2,'#fff9');fade.addColorStop(.45,'#fff3');fade.addColorStop(1,'#fff0');
     ctx.fillStyle=fade;ctx.fillRect(0,0,w,h);
   },64,64);
-  stops.forEach(platform);
+
   const staticProjects={embedded:buildEmbedded,viewer:buildViewer,journey:buildJourney,smartfarm:buildFarm};
   const machines={g90:lampCell,vision:visionCell,process:dispensingCell,
     water:waterCell,battery:batteryCell,'local-llm':llmMonitoring};
 
-  // The overview and close-ups share actual station meshes. Only the large
-  // protective frame around a robot is added on approach.
+  // Build the selected career’s project models only on first inspection.
   function enclosure(g,i){
     const cell=new THREE.Group();
     const {plc}=buildCell(cell,kit,i);
@@ -462,7 +443,10 @@ function createFactory(){
     return {cell,plc};
   }
   const enclosures=new Map();
-  for(const {index:i,id} of stops){
+  function prepareStation(stop){
+    const {index:i,id}=stop;
+    if(stations[i])return;
+    platform(stop,i);
     const g=stations[i];
     let plc;
     if(i===0){
@@ -487,7 +471,7 @@ function createFactory(){
       ctx.fillRect(x,y,x?-5:5,y?-35:35);
     }
   },256,192);
-  const marker=new THREE.Mesh(new THREE.PlaneGeometry(4.85,3.72),
+  const marker=new THREE.Mesh(new THREE.PlaneGeometry(5.56,3.86),
     new THREE.MeshBasicMaterial({map:corners,transparent:true,depthWrite:false,toneMapped:false}));
   marker.rotation.x=-Math.PI/2;
   marker.position.y=.045;
@@ -495,26 +479,15 @@ function createFactory(){
   const visible3D=()=>state.mode==='factory'||state.mode==='project';
   const overview={x:0,z:0,size:1,baseY:0};
   const target=()=>state.mode==='project'?stops[state.active]:overview;
-  let revision=0,highlight=-1,hovered=-1;
+  let shadowPose=-1,revision=0,highlight=-1,hovered=-1;
   let detail=Number(state.mode==='project');
   let centerX=target().x,centerZ=target().z,scaleFactor=target().size;
   let baseY=target().baseY;
-  function layout(){
-    stations.forEach((g,i)=>{
-      const stop=stops[i];
-      g.rotation.y=state.portrait?Math.PI/2:0;
-      g.position.set(stop.x,stop.baseY,stop.z);
-      g.scale.setScalar(stop.size);
-    });
-    centerZ=target().z;
-    baseY=target().baseY;
-    scaleFactor=target().size;
-    revision++;
-  }
   function select(){
     hover(-1);
     if(!visible3D())return;
     const project=state.mode==='project';
+    if(project)for(const p of stops)if(p.zone===state.zone)prepareStation(p);
     if(project&&[2,3,4].includes(state.active)&&!enclosures.has(state.active)){
       const {cell}=enclosure(stations[state.active],state.active);
       enclosures.set(state.active,cell);
@@ -528,11 +501,10 @@ function createFactory(){
     const {portrait,unit,mid}=state;
     const mix=THREE.MathUtils.lerp;
     const w=stage.clientWidth,h=stage.clientHeight;
-    // Pull back slightly while travelling between the two rows, keeping the
-    // target's position in world space so each wheel gesture moves the camera.
+    // Travel along the selected rail, easing back a little between stations.
     const close=detail*(1-travel*.28);
     const view=portrait?plan.tall:plan.wide;
-    const yaw=mix(view.yaw,portrait?Math.PI/2-.19:.29,detail)+(paused?0:pointer.x*.049);
+    const yaw=mix(view.yaw,portrait?-.19:.29,detail)+(paused?0:pointer.x*.049);
     const elevation=mix(view.elevation,.37,close)+(paused?0:pointer.y*.034);
     const distance=mix(plan.distance,18*scaleFactor,close);
     const inspectUnit=portrait?Math.min(w/7.6,h/14.7):Math.min(w/11.2,h/7.3);
@@ -560,22 +532,35 @@ function createFactory(){
     pointer.lerp(pointerTarget,speed);
     const travel=Math.min(1,Math.hypot(centerX-next.x,centerZ-next.z)/4);
     const distance=positionCamera(travel);
-    if(logistics.visible!==(detail<.5)){logistics.visible=detail<.5;revision++;}
+    const lift=THREE.MathUtils.smoothstep(detail,.08,.47);
+    const open=THREE.MathUtils.smoothstep(detail,.34,.72);
+    // Only refresh the cached depth map once the lift has settled.
+    const pose=open===1?1:lift===0?0:-1;
+    if(pose!==shadowPose){
+      shadowPose=pose;
+      if(pose!==-1)revision++;
+    }
+    function showObject(object,value){
+      if(object.visible!==value){object.visible=value;revision++;}
+    }
+    bays.forEach((line,i)=>{
+      const selected=i===state.zone;
+      const inFront=plan.lines[i]>plan.lines[state.zone];
+      showObject(line.root,!inFront||detail<.63);
+      // Lower the cleanroom shell below the access floor, then lift the
+      // project fixtures through the same footprint. The rail never moves.
+      line.machines.position.y=selected?-4.2*lift:0;
+      showObject(line.machines,!selected||lift<1);
+      line.update(time);
+      line.paint.opacity=toward(line.paint.opacity,highlight===i?.18:0,speed);
+    });
     stations.forEach((g,i)=>{
       const p=stops[i];
-      const dx=p.x-centerX,dz=p.z-centerZ;
-      // Cut away equipment between the camera and the selected workstation.
-      const forward=state.portrait?dx:dz,side=state.portrait?dz:dx;
-      const visible=detail<.52||i===state.active||
-        (forward<2&&Math.abs(side)<8.9&&forward>-8);
-      if(g.visible!==visible){g.visible=visible;revision++;}
+      showObject(g,open>0&&p.zone===state.zone);
+      g.position.y=p.baseY-(1-open)*5;
     });
-    moveCarriers(time);
     animations.forEach(fn=>fn(time));
-    if(stations[0].visible)signals=arm.update(time);
-    bays.forEach(({paint},i)=>{
-      paint.opacity=toward(paint.opacity,highlight===i?.18:0,speed);
-    });
+    if(stations[0]?.visible)signals=arm.update(time);
     renderOptics(scene,revision,distance,detail,quality);
     const showTags=state.mode==='project'&&travel<.075;
     renderTags(camera,readouts[state.active],time,signals,showTags?THREE.MathUtils.smoothstep(detail,.85,1):0);
@@ -602,7 +587,7 @@ function createFactory(){
     renderer.setDrawingBufferSize(w,h,ratio);
   }
   function resize(){
-    setResolution();layout();
+    setResolution();
     if(visible3D())draw();
     wake();
   }
@@ -615,9 +600,9 @@ function createFactory(){
     projected.set((event.clientX-rect.left)/rect.width*2-1,1-(event.clientY-rect.top)/rect.height*2);
     raycaster.setFromCamera(projected,camera);
     let selected=-1,best=Infinity;
-    for(const {index,x,z,size,baseY} of stops){
-      center.set(x,1.44*size+baseY,z);
-      extent.set(state.portrait?3.34:4.52,2.92,state.portrait?4.52:3.34).multiplyScalar(size);
+    for(const {index,bayX,bayWidth,z} of stops){
+      center.set(bayX,1.73,z);
+      extent.set(bayWidth,3.46,3.53);
       bound.setFromCenterAndSize(center,extent);
       if(!raycaster.ray.intersectBox(bound,hit))continue;
       const d=camera.position.distanceToSquared(hit);
@@ -635,8 +620,9 @@ function createFactory(){
     marker.removeFromParent();
     if(index>=0){
       marker.material.color.copy(bays[i].paint.color);
-      marker.position.y=(.045-stops[index].baseY)/stops[index].size;
-      stations[index].add(marker);
+      marker.position.set(stops[index].bayX,.08,0);
+      marker.scale.x=stops[index].bayWidth/5.5;
+      bays[i].root.add(marker);
     }
     hint.textContent=index>=0?stops[index].title:prompt;
     canvas.style.cursor=i>=0?'pointer':'';
@@ -675,7 +661,7 @@ function createFactory(){
   document.addEventListener('visibilitychange',wake);
   window.addEventListener('factory-resume',wake);
   canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();disposed=true;cancelAnimationFrame(raf);fail('WebGL context lost');});
-  setResolution();layout();select();draw();labelMotion();
+  setResolution();select();draw();labelMotion();
   stage.classList.add('webgl-ready');
   window.dispatchEvent(new CustomEvent('factory-ready'));
 }

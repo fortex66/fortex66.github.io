@@ -6,24 +6,24 @@ const eras = [
   {id:'undergraduate', title:'University Years', period:'2018.03 — 2025.02', projects:['battery','journey','smartfarm']}
 ];
 const stops = eras.flatMap((era,zone)=>era.projects.map(id=>({...projects.find(p=>p.id===id),zone,era:era.id,eraTitle:era.title,period:era.period}))).map((p,index)=>({...p,index}));
-// Follow a single U-shaped transfer line. The work areas and the two cameras
-// are shared by the 3D renderer and the lightweight first-frame hit test.
-const positions=[-14.8,-9.25,-4,1.25,6.5,11.75,11.1,5.6,.1,-5.4,-10.9];
+// A separate cleanroom transport line for each chapter. The first frame,
+// hit targets and Three.js camera use these same coordinates.
+const lines=[-9.15,0,9.15];
+const positions=[-11.5,-5.75,0,5.75,11.5,-11.5,0,11.5,-11.5,0,11.5];
 for(const p of stops){
-  Object.assign(p,{x:positions[p.index],
-    order:eras[p.zone].projects.indexOf(p.id)});
+  const x=positions[p.index];
+  Object.assign(p,{x,z:lines[p.zone],size:p.index===0?.9:1.04,
+    // Auxiliary processors beside the outer tools belong to the same project.
+    bayWidth:p.zone===0||x===0?5.5:11.25,
+    bayX:p.zone===0?x:x*.75,
+    baseY:p.index===0?.012:.676,order:eras[p.zone].projects.indexOf(p.id)});
 }
 window.factoryStops=stops;
-const areas=[
-  [[-18.8,9.1,-8.5,-.63]],
-  [[9.1,18.8,-8.5,-.63],[2.85,18.8,-.63,8.5]],
-  [[-18.8,2.85,-.63,8.5]]
-];
 function zoneAt(x,z){
-  return areas.findIndex(parts=>parts.some(([l,r,b,f])=>x>=l&&x<=r&&z>=b&&z<=f));
+  return Math.abs(x)>15.65?-1:lines.findIndex(line=>z>line-3.8&&z<line+4.26);
 }
-window.factoryPlan={areas,zoneAt,distance:135,height:2.14,
-  wide:{yaw:.075,elevation:.74},tall:{yaw:1.51,elevation:.97}};
+window.factoryPlan={lines,zoneAt,distance:142,height:1.38,
+  wide:{yaw:.152,elevation:.743},tall:{yaw:-1.50,elevation:.95}};
 const portfolio=document.querySelector('#portfolio');
 const dialog=document.querySelector('#project-dialog');
 const content=document.querySelector('#dialog-content');
@@ -81,24 +81,12 @@ const viewport=window.matchMedia('(max-aspect-ratio: 1/1), (max-width: 650px) an
 function frame(){
   const w=stage.clientWidth,h=stage.clientHeight;
   const portrait=viewport.matches;
-  // Fit the complete line above the career links, including the return bend.
-  // Orient the operator side toward the short end on phones. Leave the same
-  // clearance for both runs and for the cabinets on the perimeter wall.
-  if(portrait!==state.portrait)for(const p of stops){
-    const rear=p.index<6;
-    p.z=(rear?-4.28:2.02)-(portrait?.51:0);
-    p.size=portrait?(p.index===0?.72:.94):(p.index===0?1:rear?1.08:1.12);
-    p.baseY=p.index===0?.012:p.size*.65;
-  }
-  // On tablets use the room beside the line for the links, leaving the full
-  // height for the return bend. Phones keep the links within thumb reach.
-  const side=portrait&&w>=540&&w/h>=.56;
-  const extra=Math.min(116,Math.max(0,(w-400)*.36));
-  const unit=side?Math.min(w/33,(h-175)/36.6):portrait?
-    Math.min(w/21.8,(h-240-extra)/36.6):Math.min(w/41.45,h/25.25,(h-110)/21.8);
-  const mid=side?h*.514:portrait?(h-extra)*.5-19:h*.446;
-  Object.assign(state,{portrait,unit:Math.max(1,unit),mid,originX:side?.316:.5});
-  portfolio.classList.toggle('side-legend',side);
+  // Place the dates at the head of each track. A phone sees the same three
+  // lines lengthwise, with a label directly underneath each one.
+  const extra=Math.min(112,Math.max(0,(w-400)*.28));
+  const unit=portrait?Math.min(w/29.6,(h-231-extra)/31):Math.min(w/45.4,(h-118)/24.4);
+  const mid=portrait?(h-extra)*.5-17:h*.481;
+  Object.assign(state,{portrait,unit:Math.max(1,unit),mid,originX:portrait?.477:.60});
   portfolio.style.setProperty('--u',state.unit+'px');
   portfolio.style.setProperty('--mid',mid+'px');
   portfolio.classList.toggle('portrait',portrait);
@@ -272,11 +260,11 @@ stage.addEventListener('click',event=>{
     const side=u*(1-(height*a+along*b)/plan.distance);
     return [c*side+s*along,-s*side+c*along];
   };
+  const [x,z]=groundAt(1.73);
   for(const p of stops){
-    const [x,z]=groundAt(p.baseY+1.32*p.size);
-    if(Math.abs(x-p.x)<(portrait?1.94:2.32)*p.size&&Math.abs(z-p.z)<2.38)return visit(p.index);
+    if(Math.abs(x-p.bayX)<p.bayWidth/2&&Math.abs(z-p.z)<2.12)return visit(p.index);
   }
-  const area=zoneAt(...groundAt(0));
+  const area=zoneAt(...groundAt(.65));
   if(area>=0)chooseCell(area);
 });
 for(const b of zoneButtons)b.addEventListener('click',()=>chooseCell(+b.dataset.zone));
