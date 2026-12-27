@@ -1,15 +1,15 @@
 # Eonsang Son — The Factory Road
 
-A Three.js portfolio built as one continuous conveyor route with straight project lanes and gently curved career transitions. Eleven stations represent the existing automation, industrial software, applied AI, and web projects. The scene starts immediately, with no entry gate or game mechanics.
+A Three.js portfolio built as one continuous conveyor route with straight project lanes and gently curved career transitions. Eleven stations represent the existing automation, industrial software, applied AI, and web projects. A responsive still from the first station appears while the browser initializes the interactive scene.
 
 ## Four views
 
-- **ROAD** follows a small inspection robot along the conveyor. Scroll or drag to move continuously. The previous and next buttons and Page Up / Page Down move one station at a time, including across the longer career transitions. Select a machine or choose **Explore project** to read its story.
+- **ROAD** follows the operator aisle. Scroll, drag or swipe to move continuously. The arrow buttons and Page Up / Page Down move one station at a time. Select a machine or choose **Explore project** to see its simulated signals. **Project notes** opens the full description. Choose **Next project** to stay in the inspection view, or **Back to road** to resume the tour.
 - **OVERVIEW:** the same factory viewed from above, with eleven selectable station markers. Selecting one returns to its exact point on ROAD.
 - **LIST:** a direct, text-only index of every project. Open project details or use the adjacent road link to visit its station.
 - **ABOUT:** identity, professional experience, education, and contact links.
 
-The timeline marks each station at its actual distance along the conveyor. A cyan edge highlights the nearest platform. Arrow keys move along the route and Home/End reach its endpoints. Portrait layouts rotate the overview camera to fit the route vertically, with recent work at the top.
+The timeline marks each station at its actual distance along the conveyor. Arrow keys move along the route and Home/End reach its endpoints. In the inspection view, use Left and Right to change stations and Escape to return. Portrait layouts rotate the overview camera to fit the route vertically, with recent work at the top.
 
 ## Career sequence
 
@@ -17,7 +17,9 @@ The road and list share three career chapters: SL Corporation (2025.07–present
 
 ## Content and visuals
 
-The factory is a conceptual presentation of the project portfolio, not a reconstruction of an employer's production line. All equipment is original procedural geometry: robot cells, inspection gantries, controllers, tanks, battery modules, and abstract software diagrams. No project photos, screenshots, or GIF recordings are displayed or requested. Historical assets remain for cached versions of the site.
+The factory is an illustrative digital twin. All readouts are local simulations, independent of actual factory networks, equipment and production data. The first gripper uses inverse kinematics to raise and lower the workpiece. Its grip state, part sensor and projected label positions follow the same cycle. Other stations illustrate each project's workflow, from validating a local model's tool call to monitoring charge and discharge cycles.
+
+The interactive foreground uses original procedural Three.js geometry. The distant hall is a generated WebP backdrop. The desktop and portrait placeholders are compressed stills rendered from the same scene with the HTML interface hidden. No project photographs or legacy recordings are requested.
 
 All interface text and diagrams are English. Public project descriptions, roles, dates, collaborators, and links are preserved. Confidential automotive/process descriptions remain abstract. The university name is omitted; the Computer Science bachelor's degree and dates remain.
 
@@ -32,7 +34,9 @@ npm run build
 
 The local preview uses port 4173. The build verifies `dist/` and regenerates hashed entry-point CSS/JS files. Commit source and matching bundles together for GitHub Pages; retain older tracked bundles for cached HTML.
 
-Three.js is vendored locally. Route geometry, project equipment, diagrams, studio reflections, and typography textures are generated in the browser. Conveyor slats and supports use instanced geometry. No external models, font services, image services, or HDR maps are required.
+Three.js is vendored locally. The page loads the renderer after the initial view has painted. Opening LIST or ABOUT directly skips the 3D download until a visitor navigates to the factory. Models are built on demand near the camera. OVERVIEW brings in all stations. The renderer uses instancing, material batches and locally generated reflection textures, with depth shading and resolution adjusted for frame time.
+
+The scene entry imports the robot, workcell, batching, lighting, optics and signal labels from `twin/`. The build adds a content revision to these module URLs. Keep the source modules and generated entry points together.
 
 ## Accessibility and fallback
 
@@ -41,7 +45,9 @@ The full portfolio remains available through LIST and ABOUT without WebGL. Equip
 ## Verification
 
 ```sh
-CHROMIUM_PATH=/usr/bin/chromium SCREENSHOT_DIR=/absolute/path python3 tests/showcase.py
+export CHROMIUM_PATH=/usr/bin/chromium SCREENSHOT_DIR=/absolute/path
+python3 tests/showcase.py
+python3 tests/equipment.py
 ```
 
-Browser checks cover proportional forward/reverse scrolling; drag, keyboard, and slider controls; all eleven overview markers and route jumps; project dialogs, content, and focus; responsive layouts; motion pause; no photo/recording requests; mode deep links; and WebGL fallback.
+Browser checks cover proportional forward/reverse scrolling; drag, keyboard, and slider controls; all eleven overview markers and route jumps; project dialogs, content, and focus; responsive layouts; motion pause; the image allowlist, synchronized pick-and-place signals; mode deep links; and WebGL fallback.

@@ -32,6 +32,20 @@ with sync_playwright() as p:
 
     # Ambient gestures never move the carrier along the route; scrolling does.
     visit(0)
+    # The callouts must reflect the same mechanical cycle as the gripper.
+    assert page.evaluate("""() => {
+        const machine=equipmentQA.stations[0], part=machine.getObjectByName('Housing');
+        const arm=machine.getObjectByName('Forearm');
+        const state=()=>[...document.querySelectorAll('.readout b')].map(e=>e.textContent).join('/');
+        const anchor=()=>document.querySelector('#signals circle').getAttribute('cy');
+        equipmentQA.at(0);
+        const y=part.position.y, angle=arm.rotation.z, start=anchor();
+        if(state()!=='Open/Detected/Run')return false;
+        equipmentQA.at(3.8);
+        if(state()!=='Closed/Clear/Run'||part.position.y<=y||angle===arm.rotation.z||anchor()===start)return false;
+        equipmentQA.at(7.4);
+        return state()==='Open/Detected/Run' && Math.abs(y-part.position.y)<.001;
+    }""")
     initial_carrier = page.evaluate('equipmentQA.carrier.position.toArray()')
     assert page.evaluate('''() => {
         const carrier=equipmentQA.carrier,head=carrier.getObjectByName('companion-head');

@@ -12,7 +12,13 @@ export async function versionAssets() {
     ["main", "js"],
     ["scene", "js"],
   ]) {
-    const content = await readFile(`${stem}.${extension}`);
+    let content = await readFile(`${stem}.${extension}`, "utf8");
+    if (stem === "scene") {
+      for (const [path] of content.matchAll(/\.\/twin\/[\w-]+\.js/g)) {
+        const revision = createHash("sha256").update(await readFile(path)).digest("hex").slice(0, 12);
+        content = content.replace(path, path + "?v=" + revision);
+      }
+    }
     const digest = createHash("sha256").update(content).digest("hex").slice(0, 12);
     const filename = `${stem}-${digest}.${extension}`;
     await writeFile(filename, content);
