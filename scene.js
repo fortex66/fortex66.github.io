@@ -2,7 +2,10 @@ import * as THREE from './vendor/three.module.min.js';
 
 import {buildRoad,followRoad} from './twin/road.js';
 import {buildWaterBay} from './twin/water-bay.js';
+import {buildGantry} from './twin/gantries.js';
+import {buildFitter} from './twin/fitters.js';
 import {buildLineArms} from './twin/line-arms.js';
+import {buildLineServices} from './twin/line-services.js';
 import {buildWorks} from './twin/works.js';
 import {buildAisle,buildBench} from './twin/aisle.js';
 import {buildSupply} from './twin/supply.js';
@@ -17,7 +20,7 @@ import {optics} from './twin/optics.js';
 import {studioPaint} from './twin/lighting.js';
 import {buildArm} from './twin/arm.js';
 import {buildCell} from './twin/cell.js';
-import {batchStatic} from './twin/batch.js';
+import {batchStatic,batchEnamel} from './twin/batch.js';
 import {instrumentation, createReadouts} from './twin/readouts.js';
 
 const stage=document.querySelector('#scene-viewport');
@@ -75,12 +78,15 @@ function createFactory(){
 
   const kit={batchStatic,mesh,geom,box,cylinder,rounded,ring,sphere,tube,standard,texture,white,steel,black,aluminum,graphite,rubber,cobalt,amber,glow};
 
+  const enamel=standard(0xffffff,.35,.32).clone();
+  enamel.vertexColors=true;
+  kit.batchEnamel=(group,shadow)=>batchEnamel(group,enamel,shadow);
   kit.shell=standard(0xdbe4ef,.22,.35);
   kit.trim=standard(0x152133,.31,.42);
   kit.light=new THREE.MeshBasicMaterial({color:0xf6fcff,toneMapped:false,fog:false});
   kit.orange=standard(0xff941a,.23,.33);
   let road,benchBuilt=false;
-  const builders={buildAisle,buildWorks,buildVehicle,vehicleContact,buildCarrier,buildLineArms,buildSupply};
+  const builders={buildAisle,buildWorks,buildVehicle,vehicleContact,buildCarrier,buildLineArms,buildGantry,buildFitter,buildLineServices,buildSupply};
   function platform(stop,index){
     const group=new THREE.Group();
     group.name='station-'+stop.id;

@@ -45,7 +45,24 @@ for(const hz of [30,60,120]){
     assert.equal(dolly.travel,0);
     assert.equal(dolly.finish,goal===10?1:0);
   }
-  for(let i=1;i<=10;i++)travelTo(i);
+  // A wheel step gives the installation time to read before accepting
+  // another sweep. The absolute trajectory should match at all refresh rates.
+  let elapsed=0;
+  const until=p=>{
+    while(dolly.position<p){
+      step(1);
+      elapsed+=dt;
+      assert.ok(elapsed<3);
+    }
+    return elapsed;
+  };
+  const startFit=until(.72);
+  const installed=until(.955);
+  assert.ok(startFit>.85 && startFit<.95);
+  assert.ok(installed-startFit>.77 && installed-startFit<.9);
+  assert.ok(installed>1.67 && installed<1.76);
+  travelTo(1);
+  for(let i=2;i<=10;i++)travelTo(i);
   travelTo(0);
   for(let i=0;i<hz/5;i++)step(1);
   const before=dolly.position;
@@ -75,4 +92,4 @@ for(const [w,h] of sizes){
     }
   }
 }
-console.log('PASS overhead station alignment, both production lines, continuous carrier framing, chapter transitions, reversals and reduced motion');
+console.log('PASS assembly timing, overhead station alignment, both production lines, continuous carrier framing, chapter transitions, reversals and reduced motion');

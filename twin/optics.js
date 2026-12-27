@@ -51,7 +51,7 @@ export function optics(renderer, camera) {
     frame:{value:target.texture}, depth:{value:target.depthTexture},
     road:{value:false},detailed:{value:true},overview:{value:false},near:{value:camera.near},far:{value:camera.far},
     inverseVP:{value:new THREE.Matrix4()},sunVP:{value:sun.transform},
-    skyDepth:{value:sun.depth},
+    skyDepth:{value:sun.depth},gaugeZ:{value:0},
     pixel:{value:new THREE.Vector2()},focus:{value:8},strength:{value:1}
   };
   const material=new THREE.ShaderMaterial({
@@ -67,7 +67,7 @@ export function optics(renderer, camera) {
       uniform mat4 inverseVP, sunVP;
       uniform bool detailed,overview,road;
 
-      uniform float near,far,focus,strength;
+      uniform float near,far,focus,strength,gaugeZ;
       uniform vec2 pixel;
       varying vec2 vUv;
       float distanceAt(vec2 p){
@@ -133,10 +133,20 @@ export function optics(renderer, camera) {
             vec2 tap=vec2(2.7,1.24);
             for(int i=0;i<8;i++){
               glare+=max(texture2D(frame,vUv+tap*pixel).rgb-.62,0.);
-              tap=mat2(-.867,.747,-.747,-.867)*tap;
+              // Keep a tight, constant radius around bright station lettering.
+              tap=mat2(-.737,.676,-.676,-.737)*tap;
             }
           }
-          col.rgb=pow(col.rgb*film,vec3(1.055))+.11*glare;
+          col.rgb=pow(col.rgb*film,vec3(1.055))+.08*glare;
+          // Project the scanner's light plane onto the visible sheet metal.
+          // Reusing scene depth lets the stripe follow every roof rib and
+          // aperture and keeps it off the deck and the equipment alongside.
+          if(road && abs(pos.x)<1.13 && pos.y>.66 && pos.y<2.32){
+            float dz=abs(pos.z-gaugeZ);
+            float beam=1.-smoothstep(.009,.034,dz);
+            float spill=1.-smoothstep(0.,.125,dz);
+            col.rgb+=vec3(.015,.47,.96)*(beam+.21*spill);
+          }
         }else col.rgb*=film;
         // Fade the far floor into the studio backdrop on tall screens.
         float haze=overview?0.:smoothstep(focus+23.,focus+56.,d);
@@ -149,6 +159,7 @@ export function optics(renderer, camera) {
     uniforms.detailed.value=quality>.8;
     uniforms.overview.value=key<0;
     uniforms.road.value=key < -1;
+    uniforms.gaugeZ.value=scene.userData.gaugeZ??-camera.far;
     sun.capture(scene,key);
     renderer.getDrawingBufferSize(size);
     target.setSize(size.x,size.y);

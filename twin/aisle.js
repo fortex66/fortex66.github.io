@@ -1,5 +1,45 @@
 import * as THREE from '../vendor/three.module.min.js';
 
+// One quarter of an 11 m bay. The flush access plates, wheel wear, grated
+// channels and rubber mats share one surface, so nothing floats above the
+// carrier's contact shadow. Mipmaps soften the fine grooves in the distance.
+function guideway(c,w,h){
+  c.fillStyle='#303b49';c.fillRect(0,0,w,h);
+  c.translate(w/2,0);
+  for(const side of [-1,1]){
+    c.save();c.scale(side,1);
+    // Steel access panels with a narrow rubber centre seam.
+    for(let i=0;i<4;i++){
+      const y=i*h/4;
+      const steel=c.createLinearGradient(0,y,0,y+h/4);
+      steel.addColorStop(0,'#a5b6c5');
+      steel.addColorStop(.025,'#788897');
+      steel.addColorStop(.91,'#657482');
+      steel.addColorStop(1,'#475769');
+      c.fillStyle=steel;c.fillRect(8,y+1,232,h/4-3);
+      for(const x of [19,229])for(const dy of [12,h/4-12]){
+        c.fillStyle='#b0becd';c.fillRect(x-3,y+dy-2,6,6);
+        c.fillStyle='#334354';c.fillRect(x-3,y+dy-3,6,5);
+      }
+    }
+    const track=c.createLinearGradient(164,0,213,0);
+    track.addColorStop(0,'#0b172200');track.addColorStop(.5,'#0b172239');track.addColorStop(1,'#0b172200');
+    c.fillStyle=track;c.fillRect(164,0,49,h);
+    c.fillStyle='#9aabba';c.fillRect(243,0,7,h);c.fillRect(278,0,6,h);
+    for(let y=0;y<h;y+=9){
+      c.fillStyle='#546575';c.fillRect(251,y,26,5);
+      c.fillStyle='#8c9eaf';c.fillRect(251,y,26,2);
+    }
+    // The band alongside the track stays clear for tooling.
+    c.fillStyle='#d29e38';c.fillRect(289,0,10,h);
+    for(let x=310;x<479;x+=6){
+      c.fillStyle='#404d5b';c.fillRect(x,4,4,h-8);
+    }
+    c.fillStyle='#6f8192';c.fillRect(481,0,4,h);
+    c.restore();
+  }
+}
+
 // Low-resolution planar reflection of fixed architecture. Mobile units cast
 // contact shadows of their own so the mirror does not need a pass per frame.
 export function buildAisle(renderer,scene,kit,vehicles,extra=0,ground=scene){
@@ -27,6 +67,7 @@ export function buildAisle(renderer,scene,kit,vehicles,extra=0,ground=scene){
   },256,256);
   noise.wrapS=noise.wrapT=THREE.RepeatWrapping;noise.colorSpace=THREE.NoColorSpace;
   const epoxy=new THREE.ShaderMaterial({
+    defines:extra?{ASSEMBLY_DECK:1}:{},
     uniforms:{reflected:{value:target.texture},grain:{value:noise},weight:{value:0},mirrorVP:{value:new THREE.Matrix4()}},
     vertexShader:`
       varying vec3 point;
@@ -38,6 +79,9 @@ export function buildAisle(renderer,scene,kit,vehicles,extra=0,ground=scene){
     fragmentShader:`
       varying vec3 point;
       uniform sampler2D reflected,grain;
+      #ifdef ASSEMBLY_DECK
+        uniform sampler2D deck;
+      #endif
       uniform float weight;
       uniform mat4 mirrorVP;
       void main(){
@@ -53,6 +97,12 @@ export function buildAisle(renderer,scene,kit,vehicles,extra=0,ground=scene){
         float aisle=1.-smoothstep(4.8,6.4,abs(p.x));
         float light=.91+.095*cos(p.y*1.14)+.11*cos(p.x*2.03);
         vec3 coat=vec3(.072,.085,.116)*(.47+.53*aisle)*light;
+        #ifdef ASSEMBLY_DECK
+          float deckMask=1.-smoothstep(2.60,2.74,abs(p.x));
+          vec3 plate=texture2D(deck,vec2(.5+p.x/5.5,(p.y-8.1)/2.75)).rgb;
+          coat=mix(coat,plate*light,deckMask);
+          joint*=1.-deckMask;
+        #endif
         float reflection=pow(max(cos((p.x+0.05*p.y)*1.67+n*.75),0.),18.);
         coat+=vec3(.05,.067,.093)*reflection*aisle;
         coat*=1.+n*.32+n2*.48-joint*.49;
@@ -63,6 +113,11 @@ export function buildAisle(renderer,scene,kit,vehicles,extra=0,ground=scene){
       }
     `
   });
+  if(extra){
+    const deck=texture(guideway,1024,512);
+    deck.wrapT=THREE.RepeatWrapping;
+    epoxy.uniforms.deck={value:deck};
+  }
   const floor=mesh(ground,geom('aisle-floor',()=>new THREE.PlaneGeometry(46,73+more)),epoxy,0,0,-19.5-more/2);
   floor.rotation.x=-Math.PI/2;floor.castShadow=false;
   const paint=new THREE.Group();ground.add(paint);
@@ -74,7 +129,7 @@ export function buildAisle(renderer,scene,kit,vehicles,extra=0,ground=scene){
   for(const s of [-1,1]){
     stroke(s*5.29,-20-more/2,.086,72+more,ochre);
     stroke(s*5.144,-20-more/2,.028,72+more,snow);
-    for(let z=-55-more;z<16;z+=2.4)stroke(s*(extra?1.68:3.175),z,.061,1.16,snow);
+    if(!extra)for(let z=-55;z<16;z+=2.4)stroke(s*3.175,z,.061,1.16,snow);
     for(let z=-50-more;z<=10;z+=11){
       stroke(s*10,z,8.94,.075,ochre);
       for(let i=0;i<7;i++)stroke(s*(5.76+.153*i),z-.32,.078,.64,ochre,s*.54);
@@ -84,8 +139,8 @@ export function buildAisle(renderer,scene,kit,vehicles,extra=0,ground=scene){
   for(const z of [-34,-12,.4]){
     for(const x of [-4.38,4.38])for(let i=0;i<7;i++)stroke(x,z+i*.189,1.21,.083,snow);
   }
-  for(const x of extra?[0]:[-2.5,4.36]){
-    for(let z=-55-more;z<16;z+=.55)stroke(x,z,extra ? .066 : .031,.29,data,0,.009);
+  for(const x of extra?[]:[-2.5,4.36]){
+    for(let z=-55;z<16;z+=.55)stroke(x,z,.031,.29,data,0,.009);
     for(const z of [-28,-18,-6,1,7])stroke(x,z,.157,.157,data,.785,.011);
   }
   for(const z of extra?[]:[-16,-5.25]){

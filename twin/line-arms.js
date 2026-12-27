@@ -5,7 +5,6 @@ const templates=new WeakMap();
 const base=3.58, shoulder=1.20, upper=1.82, lower=2.24, tool=.52;
 const axis=new THREE.Vector3(0,1,0);
 const parked=new THREE.Vector3(.85,.61,0).normalize();
-const vertical=new THREE.Vector3(.16,1,0).normalize();
 const lateral=new THREE.Vector3(1,.06,0).normalize();
 const rear=new THREE.Vector3(.78,.10,.65).normalize();
 
@@ -106,23 +105,7 @@ function makeLinks(kit){
   disk(wrist,steel,0,-.493,0,.034,.046);
   disk(wrist,trim,0,-tool+.009,0,.063,.018);
 
-  // All fittings have the same enamel finish. Preserve the material tint
-  // per vertex in batchStatic's input order for a single draw per link.
-  const enamel=kit.standard(0xffffff,.35,.32).clone();
-  enamel.vertexColors=true;
-  for(const part of [rail,baseplate,arm,fore,wrist]){
-    const count=part.children.reduce((n,m)=>n+m.geometry.attributes.position.count,0);
-    const colors=new Float32Array(3*count);
-    let i=0;
-    for(const m of part.children){
-      const c=m.material.color.clone().multiplyScalar(1/enamel.color.r);
-      for(let n=m.geometry.attributes.position.count;n>0;n--)c.toArray(colors,3*i++);
-      m.material=enamel;
-      m.castShadow=part===rail;
-    }
-    kit.batchStatic(part);
-    part.children[0].geometry.setAttribute('color',new THREE.BufferAttribute(colors,3));
-  }
+  for(const part of [rail,baseplate,arm,fore,wrist])kit.batchEnamel(part,part===rail);
   const status=new THREE.MeshBasicMaterial({color:0x85faff,toneMapped:false});
   disk(wrist,status,0,-.239,0,.143,.024);
   return [rail,baseplate,arm,fore,wrist];
@@ -145,13 +128,12 @@ export function buildLineArms(parent,kit){
   // panel's insertion displacement. Solve directly from signed track offset
   // so rewinding and jumping to a station have the same pose as arrival.
   return function tick(offset,time,contact,release=0,index=0){
-    const top=index===0||index===3||index===4;
-    const tail=index===2||index===7||index===10;
+    const tail=index===2||index===10;
     const fit=smootherstep(offset,-1.85,-.06)*(1-smootherstep(offset,2.25,5.05))*(1-release);
     const pull=1-fit,guard=Math.sin(Math.PI*fit);
-    n.copy(top?vertical:tail?rear:lateral).lerp(parked,pull).normalize();
+    n.copy(tail?rear:lateral).lerp(parked,pull).normalize();
     const x=lerp(2.2,contact[0],fit)+.175*guard*n.x+tool*n.x;
-    const y=lerp(1.42,contact[1],fit)+(top?.51:.14)*guard+tool*n.y;
+    const y=lerp(1.42,contact[1],fit)+.14*guard+tool*n.y;
     const z=lerp(.41,offset+contact[2],1-pull*pull)+(tail?.37:0)*guard+tool*n.z;
     const slide=clamp(z-.45+.05*Math.sin(time*1.7+index),-1.91,3.75);
     const dx=base-x,dy=y-shoulder,dz=z-slide;

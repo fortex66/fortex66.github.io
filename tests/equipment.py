@@ -19,7 +19,7 @@ with sync_playwright() as p:
         response = route.fetch()
         source = response.text().replace(
             "window.dispatchEvent(new CustomEvent('factory-ready'",
-            "window.equipmentQA={stations,camera,get road(){return road},at(t){time=t;draw();}};"
+            "window.equipmentQA={stations,camera,vehicleContact,get road(){return road},at(t){time=t;draw();}};"
             "window.dispatchEvent(new CustomEvent('factory-ready'")
         route.fulfill(response=response, body=source)
 
@@ -142,8 +142,8 @@ with sync_playwright() as p:
     expect(page.locator('#portfolio')).to_have_attribute('data-mode', 'factory')
     check_car(5)
     assert page.evaluate("""() => {
-        const {stations,road:{bays,pairs,carrier,planCamera}}=equipmentQA;
-        if(bays.length!==11 || pairs.filter(Boolean).length!==11 ||
+        const {stations,road:{bays,tools,carrier,planCamera}}=equipmentQA;
+        if(bays.length!==11 || tools.filter(Boolean).length!==11 ||
            stations.filter(Boolean).length!==11)return false;
         let root=carrier, fleet=[];
         while(root.parent)root=root.parent;
@@ -158,20 +158,48 @@ with sync_playwright() as p:
         if(!onScreen(carrier) || planCamera.getWorldDirection(carrier.position.clone()).y>-.85)return false;
         return bays.every((bay,i)=>{
             if(!stations[i].visible || stations[i].parent!==bay || !onScreen(bay))return false;
-            const {group}=pairs[i];
+            const {group,tick}=tools[i];
             if(!group.visible || !onScreen(group))return false;
-            const arms=group.children.filter(o=>o.name==='Rail carriage');
-            const tools=group.children.filter(o=>o.name==='Tool spindle');
-            return arms.length===2 && tools.length===2 && [-1,1].every(s=>{
-                const arm=arms.find(a=>a.position.x*s>0);
-                const tool=tools.find(t=>t.position.x*s>0);
-                if(!arm?.getObjectByName('Shoulder') || !arm.getObjectByName('Elbow') || !tool)return false;
-                // Both tips must reach the doors at the selected bay. The
-                // other tools remain clear of the moving vehicle's footprint.
-                const tip=tool.localToWorld(tool.position.clone().set(0,-.52,0));
-                if(i!==factoryState.active)return Math.abs(tip.x)>1.5;
-                return Math.abs(tip.x*s-1)<.12 && Math.abs(tip.z-carrier.position.z)<.6;
-            });
+            const find=name=>group.getObjectByName(name);
+            const heads=group.children.filter(o=>o.name==='Tool spindle');
+            if(i===0){
+                const arch=find('Inspection arch');
+                if(!arch||heads.length)return false;
+                tick(0,0);const z=arch.position.z;
+                tick(0,2);
+                if(arch.position.z===z)return false;
+                tick(-8,2);
+                return arch.position.y>3 && find('Side scanners').position.z===arch.position.z;
+            }
+            // Verify the endpoints of the actual moving tools, including
+            // the mirrored fixture and the gripper on the overhead bridge.
+            for(const offset of [0,1.4,0]){
+                const [x,y,z]=equipmentQA.vehicleContact(i,i-offset/11);
+                const contact=[x,y+.66,-z];
+                tick(offset,0,contact,0,i);
+                const target=group.position.clone().set(0,contact[1],group.position.z+offset-z);
+                if([3,4,7].includes(i)){
+                    const gripper=find('Vacuum gripper');
+                    if(heads.length || !gripper || !find('Hoist carriage') ||
+                        gripper.getWorldPosition(target.clone()).distanceTo(target)>.002)return false;
+                }else if([5,8,9].includes(i)){
+                    const name=i===5?'Door vacuum frame':'Five-spindle nutrunner';
+                    if(heads.length || group.children.length!==2)return false;
+                    for(const side of group.children){
+                        const tip=side.getObjectByName(name).getWorldPosition(target.clone());
+                        target.x=x*side.scale.x;
+                        if(tip.distanceTo(target)>.002)return false;
+                    }
+                }else{
+                    if(heads.length!==2 || !find('Shoulder') || !find('Elbow'))return false;
+                    for(const head of heads){
+                        const tip=head.localToWorld(target.clone().set(0,-.52,0));
+                        target.x=x*Math.sign(tip.x);
+                        if(tip.distanceTo(target)>.002)return false;
+                    }
+                }
+            }
+            return true;
         });
     }""")
     page.locator('.mode-nav [data-mode=road]').click()
@@ -256,4 +284,4 @@ with sync_playwright() as p:
     assert before==page.locator('canvas').screenshot()
     assert not errors, errors
     browser.close()
-    print('PASS one vehicle, reversible assembly, paired robots, overhead continuity, lazy project fixtures, all 11 stations, gripper signals, overhead optics, robot layout, nozzle/workpiece alignment, remote SCADA, animated telemetry, charge/discharge reversal, reduced motion')
+    print('PASS one vehicle, reversible assembly, optical gauge, hoists, door and wheel fixtures, robots, overhead continuity, lazy project fixtures, all 11 stations, gripper signals, overhead optics, robot layout, nozzle/workpiece alignment, remote SCADA, animated telemetry, charge/discharge reversal, reduced motion')

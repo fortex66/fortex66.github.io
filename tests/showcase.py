@@ -331,6 +331,23 @@ with sync_playwright() as p:
     fallback.keyboard.press('Escape')
     expect(fallback.locator('#station-open')).to_be_focused()
 
+    # Exercise normal-motion wheel pacing independently of GPU frame times.
+    assert fallback.evaluate('''() => {
+        let now=5000;
+        const send=(step,deltaY=100)=>{
+            now+=step;
+            dispatchEvent(new WheelEvent('wheel',{deltaY}));
+            return factoryState.active;
+        };
+        performance.now=()=>now;
+        try {
+            return [send(0,16),send(40,32),send(310),send(400),send(730),
+                    send(300),send(20,-100),send(35,-100)];
+        } finally {
+            delete performance.now;
+        }
+    }''') == [0,1,1,1,1,2,1,1]
+
     # Each overview date opens the chapter's first project notes without WebGL.
     for i,route in enumerate(['overview','factory','overview']):
         fallback.goto(url+'/#'+route)

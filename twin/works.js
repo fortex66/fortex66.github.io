@@ -26,6 +26,42 @@ export function buildWorks(root,kit,extra=0) {
     p.scale.set(r,length,r);
   }
 
+  // Utility trolleys hang outside the moving tooling envelope. A festoon
+  // carries the feed between the fixed stop and the sliding hose reel.
+  function balancer(side,z) {
+    const x=side*5.58;
+    const loop=geom('hall-festoon',()=>new THREE.TubeGeometry(new THREE.CatmullRomCurve3([
+      [0,0,0],[0,-.52,.055],[0,-.65,.255],[0,-.52,.465],[0,0,.52]
+    ].map(p=>new THREE.Vector3(...p))),12,.026,5));
+    for(let i=0;i<4;i++){
+      const stop=z+i*.52;
+      beam(.23,.205,.162,trim,x,6.07,stop);
+      if(i<3)mesh(hall,loop,black,x,6.016,stop);
+    }
+    beam(.31,.21,.56,safety,x,5.942,z);
+    beam(.12,.83,.105,zinc,x,5.54,z);
+    beam(.16,.24,.18,trim,x,5.085,z);
+    // Flanged reel, rubber pendant and spring return line.
+    for(const [dx,r,d,m] of [[0,.265,.26,black],[-.144,.313,.059,safety],
+      [.144,.313,.059,safety],[-.182,.162,.044,trim],[-.21,.085,.034,zinc]]){
+      const disk=mesh(hall,rod,m,x+side*dx,4.84,z);
+      disk.rotation.z=Math.PI/2;disk.scale.set(r,d,r);
+    }
+    const coil=geom('hall-coil',()=>{
+      const helix=[];
+      for(let j=0;j<=54;j++)helix.push(new THREE.Vector3(.084*Math.sin(j*Math.PI/3),
+        -j*.022,.084*Math.cos(j*Math.PI/3)));
+      return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(helix),72,.019,5);
+    });
+    beam(.08,.65,.07,black,x,4.46,z+.22);
+    mesh(hall,coil,rail,x,4.17,z+.136);
+    beam(.044,1.69,.041,trim,x,3.661,z+.136);
+    beam(.131,.414,.135,safety,x,2.765,z+.136);
+    beam(.155,.114,.153,black,x,2.924,z+.136);
+    beam(.067,.153,.052,trim,x-side*.063,2.751,z+.145);
+    beam(.142,.077,.142,trim,x,2.552,z+.136);
+  }
+
   // Bake fine seams and falloff into the large surfaces. The short-axis
   // ceiling ribs soften to a neutral grey as the roof recedes.
   function finish(draw,width,height,repeatX=1,repeatY=1) {
@@ -148,6 +184,26 @@ export function buildWorks(root,kit,extra=0) {
     for(const z of columns)for(const x of [4.68,8.23,17.16]){
       beam(.942,.064,.069,slate,x*side,8.13,z);
       for(const dx of [-.428,.428])beam(.054,.544,.054,zinc,x*side+dx,8.403,z);
+    }
+    if(extra){
+      // A busway, cable tray and lighter tool rail run underneath the
+      // ceiling services, leaving the taller glass-handling bridges free.
+      const length=71.6+more;
+      const railX=side*5.58;
+      beam(.104,.207,length,safety,railX,6.31,midpoint);
+      for(const y of [6.187,6.433])beam(.293,.057,length,y===6.187?trim:safety,railX,y,midpoint);
+      beam(.61,.064,length,slate,side*4.9,6.69,midpoint);
+      for(const x of [4.61,5.19])beam(.047,.151,length,zinc,side*x,6.78,midpoint);
+      for(const [x,m] of [[4.73,black],[4.9,rail],[5.07,trim]])pipe(.078,length,m,side*x,6.814,midpoint);
+      for(let i=0;i<13+extra*2;i++){
+        const z=10.5-i*5.5;
+        for(const x of [4.32,5.58])beam(.055,2.04,.063,zinc,side*x,7.63,z);
+        beam(1.49,.106,.145,slate,side*4.96,6.606,z);
+        beam(.27,.164,.241,navy,railX,6.523,z);
+      }
+      for(let i=0;i<6+extra;i++){
+        if(i<5+extra&&i%3===(side<0?0:1))balancer(side,8.1-i*11+(side<0?2.17:.63));
+      }
     }
   }
 

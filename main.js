@@ -6,12 +6,13 @@ const eras = [
   {id:'undergraduate', title:'University Years', period:'2018.03 — 2025.02', projects:['battery','journey','smartfarm']}
 ];
 const stops = eras.flatMap((era,zone)=>era.projects.map(id=>({...projects.find(p=>p.id===id),zone,era:era.id,eraTitle:era.title,period:era.period}))).map((p,index)=>({...p,index}));
+const phases=['Body scan','Seats','Lamp modules','Windshield','Panoramic roof','Doors','Side glass & mirrors','Liftgate','Front wheels','Rear wheels','Assembly complete'];
 // Each optional close-up inspection uses a chapter-local workbench.
 for(const p of stops){
   const chapter=eras[p.zone].projects,order=chapter.indexOf(p.id);
   const size=p.id==='water' ? .725 : p.index===0 ? .9 : 1.04;
   const baseY=p.index===0||p.id==='water' ? .012 : .676;
-  Object.assign(p,{order,x:5.75*(order-(chapter.length-1)/2),size,baseY});
+  Object.assign(p,{operation:phases[p.index],order,x:5.75*(order-(chapter.length-1)/2),size,baseY});
 }
 window.factoryStops=stops;
 const portfolio=document.querySelector('#portfolio');
@@ -24,7 +25,6 @@ const lineMap=document.querySelector('#line-map');
 const bayMap=document.querySelector('#bay-map');
 const mapHint=document.querySelector('#map-hint');
 const buildStage=document.querySelector('#build-stage');
-const phases=['Body shell','Seats','Lamp modules','Windshield','Panoramic roof','Doors','Side glass & mirrors','Liftgate','Front wheels','Rear wheels','Assembly complete'];
 const back=document.querySelector('#factory-back');
 const motion=document.querySelector('#motion-toggle');
 const projectBack=document.querySelector('#project-back');
@@ -232,6 +232,7 @@ function step(direction){
   visit(i,true);
 }
 // A trackpad gesture can send a tail of tiny events after the fingers lift.
+const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
 let wheelSum=0,lastWheel=0,lastChange=0,locked=false,swipeStart=null;
 function resetGesture(){
   wheelSum=lastWheel=lastChange=0;
@@ -251,15 +252,22 @@ window.addEventListener('wheel',e=>{
   e.preventDefault();
   const now=performance.now();
   const delta=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?innerHeight:1);
-  const reverse=Math.sign(wheelSum)!==Math.sign(delta);
-  if(reverse||now-lastWheel>175||(now-lastChange>280&&Math.abs(delta)>=60)){
+  const reverse=wheelSum*delta<0;
+  const touring=mode!=='project'&&!reducedMotion.matches;
+  // One sweep includes the trackpad's decaying tail. A deliberate reversal
+  // can interrupt the move, even while the carrier is still approaching.
+  const fresh=now-lastWheel>200;
+  lastWheel=now;
+  if(locked&&!reverse){
+    if(touring&&now-lastChange<1700)return;
+    if(!fresh&&(now-lastChange<300||Math.abs(delta)<60))return;
+  }
+  if(reverse||fresh||locked){
     wheelSum=0;
     locked=false;
   }
-  lastWheel=now;
-  if(locked)return;
   wheelSum+=delta;
-  if(Math.abs(wheelSum)<32)return;
+  if(Math.abs(wheelSum)<46)return;
   locked=true;
   lastChange=now;
   browse(Math.sign(wheelSum));
@@ -280,7 +288,7 @@ portfolio.addEventListener('touchmove',e=>{
   if(mode==='road'||mode==='factory'){
     const dx=swipeStart.x-e.touches[0].clientX,dy=swipeStart.y-e.touches[0].clientY;
     const drag=Math.abs(dy)>Math.abs(dx)?dy:dx;
-    state.drag=Math.max(-.82,Math.min(.82,drag/Math.max(180,innerHeight*.42)));
+    state.drag=Math.max(-.52,Math.min(.52,drag/Math.max(320,innerHeight*.72)));
     window.dispatchEvent(new Event('factory-resume'));
   }
 },{passive:false});

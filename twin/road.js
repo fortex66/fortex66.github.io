@@ -11,29 +11,41 @@ const assemblyX=-9.14;
 // critically damped response analytically also handles a mid-flight reversal.
 export function followRoad(start,last){
   let position=start,velocity=0,travel=0,finish=start===last?1:0;
+  let target=start,express=false;
   return {
     get finish(){return finish;},
     get travel(){return travel;},
     get position(){return position;},
     advance(goal,dt,instant,dragging){
       goal=clamp(goal,0,last);
-      if(instant){position=goal;finish=goal===last?1:0;velocity=travel=0;return false;}
+      if(instant){
+        target=position=goal;
+        finish=goal===last?1:0;
+        velocity=travel=0;express=false;
+        return false;
+      }
+      // Give a single fitting about 0.8 s in the last 28% of a bay.
+      // Keep long, explicit jumps (e.g. End) on the faster response.
       const error=position-goal;
-      const omega=dragging?22:6.35/Math.max(1,Math.sqrt(Math.abs(error)));
+      if(goal!==target){
+        express=!dragging&&Math.abs(error)>1.25;
+        target=goal;
+      }
+      const omega=dragging?8:express?6.35/Math.max(1,Math.sqrt(Math.abs(error))):2.85;
       const offset=(velocity+omega*error)*dt;
       const decay=Math.exp(-omega*dt);
       position=clamp(goal+(error+offset)*decay,0,last);
       velocity=(velocity-omega*offset)*decay;
       // Look farther down the lane while moving. Filter speed independently
       // so a jump over several stops never bobs once for every missed bay.
-      const speed=smoothstep(Math.abs(velocity),.05,2.45);
+      const speed=smoothstep(Math.abs(velocity),.05,1.5);
       travel=lerp(travel,speed,1-Math.exp(-dt*8));
       // After the last fitting, withdraw both wrists and ease into a
       // three-quarter view. Reverse input cancels the close-up smoothly.
       const reveal=smoothstep(position,last-.075,last-.018);
       finish=lerp(finish,reveal,1-Math.exp(-dt*6.8));
       if(Math.abs(finish-reveal)<.001)finish=reveal;
-      if(finish===reveal&&Math.abs(position-goal)<.00015&&Math.abs(velocity)<.002&&travel<.001){
+      if(finish===reveal&&Math.abs(position-goal)<.002&&Math.abs(velocity)<.005&&travel<.001){
         position=goal;velocity=travel=0;return false;
       }
       return true;
@@ -202,7 +214,7 @@ function planFloor(kit,count){
 }
 
 export function buildRoad(renderer,kit,builders,stops){
-  const {buildWorks,buildCarrier,buildVehicle,vehicleContact,buildAisle,buildSupply,buildLineArms}=builders;
+  const {buildWorks,buildCarrier,buildVehicle,vehicleContact,buildAisle,buildSupply,buildLineArms,buildGantry,buildFitter}=builders;
   const count=stops.length,apron=count-6;
   const hall=new THREE.Scene();
   const background=new THREE.Color(0x40516a);
@@ -212,17 +224,24 @@ export function buildRoad(renderer,kit,builders,stops){
   sun.position.set(-4,9,7);hall.add(sun);
   const building=new THREE.Group();hall.add(building);
   buildWorks(building,kit,apron);
+  const indicate=builders.buildLineServices(building,kit,stops,carrierZ);
   const vehicle=buildVehicle(kit);
   const carrier=buildCarrier(hall,kit,vehicle.car);
   const reflect=buildAisle(renderer,hall,kit,carrier,apron,building);
   const bays=fitOut(hall,kit,stops);
   buildSupply(hall,kit,count);
-  const pairs=[];
-  function preparePair(i){
+  // Tooling follows the physical assembly sequence, independent of the
+  // project models displayed along the right side of the hall.
+  const machines=[
+    buildGantry,buildLineArms,buildLineArms,buildGantry,buildGantry,
+    buildFitter,buildLineArms,buildGantry,buildFitter,buildFitter,buildLineArms
+  ];
+  const tools=[];
+  function prepareTools(i){
     const group=new THREE.Group();
     group.position.z=carrierZ(i);
     hall.add(group);
-    pairs[i]={group,tick:buildLineArms(group,kit)};
+    tools[i]={group,tick:machines[i](group,kit,i)};
   }
   function place(i,station){
     const socket=bays[i];
@@ -241,20 +260,23 @@ export function buildRoad(renderer,kit,builders,stops){
   function draw(camera,w,h,portrait,dolly,time,optics,quality,moving,plan){
     const progress=dolly.position;
     building.visible=!plan;
+    if(!plan)indicate(progress);
     hall.background=plan?null:background;
     hall.fog=plan?null:fog;
     carrier.position.z=carrierZ(progress);
     vehicle.update(progress);
+    hall.userData.gaugeZ=undefined;
     for(let i=0;i<count;i++){
       const visible=!!plan||(i>=progress-1.02&&i<=progress+3.5);
-      if(visible&&!pairs[i])preparePair(i);
-      if(!pairs[i])continue;
-      const {group,tick}=pairs[i];
+      if(visible&&!tools[i])prepareTools(i);
+      if(!tools[i])continue;
+      const {group,tick}=tools[i];
       group.visible=visible;
       if(!visible)continue;
       const [x,y,z]=vehicleContact(i,progress);
-      tick(carrier.position.z-group.position.z,time,[x,vehicle.car.position.y+y,-z],
+      const gaugeZ=tick(carrier.position.z-group.position.z,time,[x,vehicle.car.position.y+y,-z],
         i===count-1?dolly.finish:0,i);
+      if(i===0)hall.userData.gaugeZ=gaugeZ;
     }
     if(plan){
       if(!floor){floor=planFloor(kit,count);hall.add(floor);}
@@ -272,5 +294,5 @@ export function buildRoad(renderer,kit,builders,stops){
     }
     optics(hall,-2-key,14-5*dolly.finish,.98,quality);
   }
-  return {place,draw,carrier,vehicle,bays,pairs,planCamera};
+  return {place,draw,carrier,vehicle,bays,tools,planCamera};
 }

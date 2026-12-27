@@ -559,17 +559,22 @@ export function buildVehicle(kit) {
     plate(inside,s*1.009,.164,-.009,.008,.021,2.019);
     seam(black,samples(20,-1.29,.99).map(z=>side(z,belt(z))),.019);
   }
+  const quarterWindow=[[-1.922,-1.316],[-1.539,-1.277]];
+  function glassPoint([bottom,upper],u,t){
+    const z=mix(mix(...bottom,u),mix(...upper,u),t);
+    const y=mix(belt(z),top(z)-.112,t);
+    return [edge(y,z)+.006,y,z];
+  }
   function sidelights(s){
     // The upper rail follows the same roof equation as the press tool.
-    for(const [bottom,upper] of [
-      [[-1.922,-1.316],[-1.539,-1.277]],
+    for(const paneEdges of [
+      quarterWindow,
       [[-1.246,-.126],[-1.227,-.151]],
       [[-.049,.954],[-.039,.348]]
     ]){
       const pane=(u,t)=>{
-        const z=mix(mix(...bottom,u),mix(...upper,u),t);
-        const y=mix(belt(z),top(z)-.112,t);
-        return [s*(edge(y,z)+.006),y,z];
+        const [x,y,z]=glassPoint(paneEdges,u,t);
+        return [s*x,y,z];
       };
       surface(glass,samples(10),samples(7),pane);
       for(const end of [0,1])seam(black,samples(9).map(v=>pane(end,v)),.016);
@@ -593,7 +598,17 @@ export function buildVehicle(kit) {
       [.668,1.26,-2.013],[.625,1.373,-1.849],[.577,1.437,-1.736],[.536,1.479,-1.634]];
     const glazing=([w,y,z],u)=>[w*u,y-.028*u*u,z+.052*u*u];
     surface(glass,rearGlass,cross,glazing);
-    for(const s of sides)seam(black,rearGlass.map(row=>glazing(row,s)),.022);
+    // The liftgate brings the painted D-pillar caps. Roll them from the
+    // hatch seal around the pierced flange to the quarter-window seal.
+    const shoulder=[0,.1,.3,.7,1].map(t=>glassPoint(quarterWindow,0,t));
+    shoulder.push([.731,1.416,-1.56],roof(-1.583,1));
+    const pillar=rearGlass.map((row,i)=>[glazing(row,1),shoulder[i]]);
+    for(const s of sides){
+      seam(black,rearGlass.map(row=>glazing(row,s)),.022);
+      surface(paint,pillar,samples(8),([[x,y,z],[a,b,c]],t)=>[
+        s*(mix(x,a,1-(1-t)**3)+.08*t*(1-t)),mix(y,b,t),mix(z,c,t**3)
+      ]);
+    }
     seam(black,cross.map(u=>glazing(rearGlass[0],u)),.023);
     seam(black,[[-.337,1.052,-2.267],[-.161,1.049,-2.273],[.037,1.083,-2.243],[.40,1.097,-2.221]],.016);
     for(const [mat,y,h,d] of [[smoked,.699,.207,0],[tail,.808,.047,.008],[tail,.742,.019,.009]]){
