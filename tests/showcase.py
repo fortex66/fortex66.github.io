@@ -49,7 +49,7 @@ def record_image(request):
         images.append(image_url)
 
 out=Path(os.environ.get('SCREENSHOT_DIR','/tmp/factory-road-qa'));out.mkdir(parents=True,exist_ok=True)
-url=os.environ.get('PORTFOLIO_URL','http://localhost:4173')
+url=os.environ.get('PORTFOLIO_URL','http://localhost:4173').rstrip('/')
 with sync_playwright() as p:
     browser=p.chromium.launch(executable_path=os.environ.get('CHROMIUM_PATH'),args=['--no-sandbox','--enable-webgl','--use-angle=swiftshader','--enable-unsafe-swiftshader'])
     page=browser.new_page(viewport={'width':1440,'height':900},reduced_motion='reduce')
