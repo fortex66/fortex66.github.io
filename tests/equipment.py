@@ -57,12 +57,10 @@ with sync_playwright() as p:
     expect(page.locator('#portfolio')).to_have_attribute('data-mode', 'factory')
     factory_eye = camera_position()
     page.locator('#cell-map button[data-zone="0"]').click()
-    page.wait_for_function("() => factoryState.mode === 'cell' && factoryState.zone === 0")
-    cell_eye = camera_position()
-    page.locator('#cell-panel .cell-project[data-stop="0"]').click()
+    expect(page.locator('#portfolio')).to_have_attribute('data-mode', 'project')
     check_project(0)
     project_eye = camera_position()
-    assert len({tuple(factory_eye), tuple(cell_eye), tuple(project_eye)}) == 3
+    assert factory_eye != project_eye
     # The callouts must reflect the same mechanical cycle as the gripper.
     assert page.evaluate("""() => {
         const machine=equipmentQA.stations[0], part=machine.getObjectByName('Housing');
@@ -78,11 +76,10 @@ with sync_playwright() as p:
         return state()==='Open/Detected/Run' && Math.abs(y-part.position.y)<.001;
     }""")
     page.screenshot(path=str(out/'plc-desktop.png'))
-    page.locator('#project-back').click()
-    page.wait_for_function("""() => factoryState.mode === 'cell' &&
-        document.querySelector('#scene-viewport').dataset.currentStation === ''""")
     page.locator('#factory-back').click()
-    page.wait_for_function("() => factoryState.mode === 'factory'")
+    expect(page.locator('#portfolio')).to_have_attribute('data-mode', 'factory')
+    page.wait_for_function("""() => factoryState.mode === 'factory' &&
+        document.querySelector('#scene-viewport').dataset.currentStation === ''""")
 
     visit(1)
     # Lamps sit between the two robot bases; four vision robots face the fixture.
@@ -160,4 +157,4 @@ with sync_playwright() as p:
     assert before==page.locator('canvas').screenshot()
     assert not errors, errors
     browser.close()
-    print('PASS factory/cell/project framing, all 11 stations, gripper signals, overhead optics, robot layout, nozzle/workpiece alignment, remote SCADA, animated telemetry, charge/discharge reversal, reduced motion')
+    print('PASS direct factory/project navigation and framing, all 11 stations, gripper signals, overhead optics, robot layout, nozzle/workpiece alignment, remote SCADA, animated telemetry, charge/discharge reversal, reduced motion')

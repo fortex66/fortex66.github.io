@@ -15,17 +15,17 @@
     />
     <meta
       property="og:description"
-      content="Explore Eonsang Son’s work in manufacturing software, automation and applied AI through three factory cells."
+      content="One factory, three chapters. Explore Eonsang Son’s work in software, automation and applied AI."
     />
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://fortex66.github.io/" />
     <title>Eonsang Son — Manufacturing Software Engineer</title>
     <link rel="icon" href="./assets/factory.svg" type="image/svg+xml" />
-    <link rel="preload" as="image" href="./assets/factory-map.webp" media="(orientation: landscape) and (min-width:651px), (orientation: landscape) and (max-height:500px)" fetchpriority="high" />
-    <link rel="preload" as="image" href="./assets/factory-map-mobile.webp" media="(max-aspect-ratio: 1/1), (max-width:650px) and (min-height:501px)" fetchpriority="high" />
-    <link rel="stylesheet" href="./main-aaf46a09a150.css" />
+    <link rel="preload" as="image" href="./assets/factory-hall.webp" media="(orientation: landscape) and (min-width:651px), (orientation: landscape) and (max-height:500px)" fetchpriority="high" />
+    <link rel="preload" as="image" href="./assets/factory-hall-mobile.webp" media="(max-aspect-ratio: 1/1), (max-width:650px) and (min-height:501px)" fetchpriority="high" />
+    <link rel="stylesheet" href="./main-08e3d9bdce0a.css" />
     <script defer src="./data-bc77902ec330.js"></script>
-    <script defer src="./main-be3e3d0052c4.js"></script>
+    <script defer src="./main-3ee9e21b5ac4.js"></script>
 
   </head>
   <body>
@@ -40,32 +40,28 @@
     </header>
     <main id="portfolio" data-mode="factory">
       <h1 class="sr-only">Eonsang Son — Software, automation, and applied AI</h1>
-      <div id="scene-viewport" data-src="./scene-50fba3b38326.js">
+      <div id="scene-viewport" data-src="./scene-617b2b9f665d.js">
         <picture>
-          <source media="(max-aspect-ratio: 1/1), (max-width:650px) and (min-height:501px)" srcset="./assets/factory-map-mobile.webp" />
-          <img id="first-frame" src="./assets/factory-map.webp" alt="" fetchpriority="high" />
+          <source media="(max-aspect-ratio: 1/1), (max-width:650px) and (min-height:501px)" srcset="./assets/factory-hall-mobile.webp" />
+          <img id="first-frame" src="./assets/factory-hall.webp" alt="" fetchpriority="high" />
         </picture>
-        <canvas id="identity-canvas" aria-label="Three interactive factory cells. Select a cell or its label to explore the projects."></canvas>
+        <canvas id="identity-canvas" aria-label="Select an area of the factory or a career period to open its first project."></canvas>
         <div id="signals" hidden aria-hidden="true">
           <svg xmlns="http://www.w3.org/2000/svg"></svg>
         </div>
       </div>
-      <nav id="cell-map" aria-label="Choose a factory cell">
-        <button data-zone="0"><small>Cell A <i></i> 05 projects</small><strong>SL Corporation</strong></button>
-        <button data-zone="1"><small>Cell B <i></i> 03 projects</small><strong>Automation</strong></button>
-        <button data-zone="2"><small>Cell C <i></i> 03 projects</small><strong>University</strong></button>
+      <nav id="cell-map" aria-label="Explore a career period">
+        <button data-zone="0"><strong>2025 – Present</strong><span>SL Corporation</span></button>
+        <button data-zone="1"><strong>2020 – 2023</strong><span>Industrial Automation</span><small>+ 2024 contract</small></button>
+        <button data-zone="2"><strong>2018 – 2025</strong><span>University</span></button>
       </nav>
-      <button id="factory-back" hidden>← Factory floor</button>
-      <section id="cell-panel" aria-labelledby="cell-title" hidden>
-        <p class="eyebrow" id="cell-period"></p>
-        <h2 id="cell-title"></h2>
-        <div id="cell-projects"></div>
-      </section>
+      <button id="factory-back" hidden>← Factory overview</button>
       <section id="station-card" aria-labelledby="station-title" hidden>
         <p id="station-category"></p>
         <h2 id="station-title"></h2>
         <p id="station-summary"></p>
         <button id="station-open">Project notes</button>
+        <span id="simulation">Simulation</span>
       </section>
       <section id="list-panel" class="content-panel" aria-labelledby="list-title" hidden>
         <div class="panel-heading"><h2 id="list-title">Selected work<span> / 11</span></h2><p>PRESENT → EARLIER WORK</p></div>
@@ -83,18 +79,14 @@
       <p id="status" class="sr-only" aria-live="polite"></p>
     </main>
     <footer class="factory-footer">
-      <span id="map-hint"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="m5 4 15 8-6 1 4 7-3 1-4-7-4 5Z"/></svg>Select a cell to explore</span>
-      <nav id="zone-nav" aria-label="Switch cell" hidden>
-        <button data-zone="0"><span>A</span> SL</button>
-        <button data-zone="1"><span>B</span> Automation</button>
-        <button data-zone="2"><span>C</span> University</button>
-      </nav>
+      <span id="map-hint"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="m5 4 15 8-6 1 4 7-3 1-4-7-4 5Z"/></svg>Select a period or a machine</span>
       <div id="detail-actions" hidden>
-        <button id="project-back">← Cell</button>
-        <span>Simulation</span>
+        <button id="project-back">← Previous</button>
+        <nav id="sequence" aria-label="Jump to project"></nav>
+        <span id="position"></span>
         <button id="project-next">Next project →</button>
       </div>
-      <button id="motion-toggle" aria-pressed="false" aria-label="Pause ambient motion"><span aria-hidden="true"></span></button>
+      <button hidden id="motion-toggle" aria-pressed="false" aria-label="Pause ambient motion"><span aria-hidden="true"></span></button>
     </footer>
     <dialog id="project-dialog" aria-labelledby="dialog-title">
       <div class="dialog-top"><span id="dialog-index">PROJECT / 01</span><button class="dialog-close" aria-label="Close project details">Close ×</button></div>

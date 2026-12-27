@@ -1,7 +1,9 @@
 import * as THREE from './vendor/three.module.min.js';
 
 import {buildServices} from './twin/services.js';
-import {buildDeck,buildStudio,automationFixtures} from './twin/campus.js';
+import {buildLogistics} from './twin/logistics.js';
+import {buildStructure} from './twin/structure.js';
+import {buildFloor,highlightFloor,automationFixtures} from './twin/campus.js';
 import {buildLab} from './twin/lab.js';
 import {buildWaterworks} from './twin/waterworks.js';
 import {dressCell} from './twin/hall.js';
@@ -68,18 +70,22 @@ function createFactory(){
 
   const kit={mesh,geom,box,cylinder,rounded,ring,sphere,tube,standard,texture,white,steel,black,aluminum,graphite,rubber,cobalt,amber,glow};
 
-  buildStudio(scene,kit);
-  const pods=Array.from({length:3},(_,i)=>{
+  const building=buildFloor(scene,kit);
+  buildStructure(building,kit);
+  buildLogistics(building,kit);
+  batchStatic(building);
+  const bays=[-10.4,0,10.4].map((x,i)=>{
     const root=new THREE.Group(),feature=new THREE.Group();
-    root.name='Cell '+'ABC'[i];
+    root.name='Bay '+(i+1);
+    root.position.set(x,0,-.65);
     scene.add(root);root.add(feature);
-    buildDeck(root,kit,i,batchStatic);
+    const paint=highlightFloor(scene,kit,x,i);
     const fixed=new THREE.Group();
     feature.add(fixed);
     const update=[automationFixtures,buildWaterworks,buildLab][i](fixed,kit,feature);
     batchStatic(fixed);
     if(update)animations.push(t=>{if(root.visible&&feature.visible)update(t);});
-    return {root,feature};
+    return {root,feature,paint};
   });
   function platform(stop,index){
     const group=new THREE.Group();
@@ -87,7 +93,7 @@ function createFactory(){
     group.userData.stopIndex=index;
     group.position.y=.005;
     group.visible=false;
-    pods[stop.zone].root.add(group);
+    bays[stop.zone].root.add(group);
     if(index){
       rounded(group,4.56,.14,3.4,graphite,0,.086,0,.07);
       rounded(group,4.45,.03,3.3,standard(0x6a8192,.46,.43),0,.163,0,.03);
@@ -495,53 +501,46 @@ function createFactory(){
 
   }
 
-  // Lay out the cells in the camera's horizontal plane. The same equipment
-  // stacks in a staggered formation on narrow displays.
-  const heading=.61;
+  // The three periods occupy permanent bays on the same floor. The tall
+  // layout looks along the building from above, with the timeline on its right.
   const focusPoint=new THREE.Vector3();
-  let revision=0,zone=state.zone,zoom=state.mode==='factory'?0:1;
-  let detail=Number(state.mode==='project'),highlight=-1;
-  const visible3D=()=>!['list','about'].includes(state.mode);
+  const visible3D=()=>state.mode==='factory'||state.mode==='project';
+  let revision=0,highlight=-1;
+  let detail=Number(state.mode==='project');
+  let centerX=bays[state.zone].root.position.x*detail;
   function layout(){
-    const coords=state.portrait?[[-4,-13.6],[4,0],[-3.25,11.6]]:[[0,4.65],[-8.15,-4.65],[8.15,-4.65]];
-    coords.forEach(([h,d],i)=>{
-      const x=h*Math.cos(heading)+d*Math.sin(heading);
-      const z=-h*Math.sin(heading)+d*Math.cos(heading);
-      pods[i].root.position.set(x,0,z);
-    });
+    for(const [i,{root,feature}] of bays.entries()){
+      root.rotation.y=state.portrait?1.18:0;
+      feature.rotation.y=state.portrait?0:[0,-.2,-.07][i];
+    }
     revision++;
   }
   function select(){
-    const project=state.mode==='project',map=state.mode==='factory';
-    zone=state.zone;
     hover(-1);
-    if(visible3D()){
-      const index=project?state.active:0;
-      if(project||map||zone===0)populate(index);
-      stations.forEach((g,i)=>{g.visible=i===index&&(project||map||zone===0);});
-      pods.forEach(({root,feature},i)=>{
-        root.visible=map||zone===i;
-        feature.visible=!project;
-      });
-      stage.dataset.currentStation=project?String(index):'';
-      revision++;
-    }
+    if(!visible3D())return;
+    const project=state.mode==='project';
+    populate(0);
+    if(project)populate(state.active);
+    stations.forEach((g,i)=>{
+      g.visible=i===0?(!project||state.zone!==0||state.active===0):project&&i===state.active;
+    });
+    bays.forEach(({feature},i)=>{feature.visible=!project||i!==state.zone;});
+    stage.dataset.currentStation=project?String(state.active):'';
+    revision++;
     wake();
   }
   function positionCamera(){
     const {portrait,unit,mid}=state;
     const mix=THREE.MathUtils.lerp;
     const w=stage.clientWidth,h=stage.clientHeight;
-    const yaw=heading-detail*.32+(paused?0:pointer.x*.075);
-    const elevation=(portrait?.63:.62)-zoom*.105-detail*.19+(paused?0:pointer.y*.04);
-    const distance=mix(64,31,zoom)-detail*12;
-    const cellUnit=portrait?Math.min(w/12.7,h/23):Math.min(w/20.9,h/12.6);
-    const inspectUnit=portrait?Math.min(w/11.45,h/16):Math.min(w/12.6,h/8.3);
-    const scale=mix(unit,cellUnit,zoom)+detail*(inspectUnit-cellUnit);
-    const anchorX=.5+(portrait?0:.188*zoom-.142*detail);
-    const anchorY=mix(mid/h,portrait?.322:.5,zoom)+(portrait?.103:-.053)*detail;
-    focusPoint.copy(pods[zone].root.position).multiplyScalar(zoom);
-    focusPoint.y=1.38+.15*detail;
+    const yaw=mix(portrait?Math.PI/2:.139,portrait?1.48:.34,detail)+(paused?0:pointer.x*.082);
+    const elevation=mix(portrait?1.01:.657,portrait?.4:.34,detail)+(paused?0:pointer.y*.041);
+    const distance=mix(110,18,detail);
+    const inspectUnit=portrait?Math.min(w/8.15,h/14.7):Math.min(w/12.25,h/7.65);
+    const scale=mix(unit,inspectUnit,detail);
+    const anchorX=portrait?mix(.308,.5,detail):mix(.5,.66,detail);
+    const anchorY=mix(mid/h,portrait?.414:.50,detail);
+    focusPoint.set(centerX,mix(1.65,1.83,detail),-.65*detail);
     camera.position.set(Math.sin(yaw)*Math.cos(elevation),Math.sin(elevation),Math.cos(yaw)*Math.cos(elevation))
       .multiplyScalar(distance).add(focusPoint);
     camera.fov=THREE.MathUtils.radToDeg(2*Math.atan(h/(2*scale*distance)));
@@ -550,32 +549,32 @@ function createFactory(){
     return distance;
   }
   const toward=(x,to,speed)=>Math.abs(x-to)<.0004?to:x+(to-x)*speed;
+  const targetX=()=>state.mode==='project'?bays[state.zone].root.position.x:0;
   function draw(delta=0){
-    const speed=reduced.matches?1:1-Math.exp(-delta*7);
-    zoom=toward(zoom,Number(state.mode!=='factory'),speed);
+    const speed=reduced.matches||paused?1:1-Math.exp(-delta*6.5);
     detail=toward(detail,Number(state.mode==='project'),speed);
+    centerX=toward(centerX,targetX(),speed);
     pointer.lerp(pointerTarget,speed);
+    // On the vertical layout the next bay lies between the viewer and the
+    // current machine. Cut it away as the camera descends into the building.
+    bays.forEach(({root},i)=>{
+      const visible=!state.portrait||detail<.62||root.position.x<centerX+5;
+      if(root.visible!==visible){root.visible=visible;revision++;}
+    });
     const distance=positionCamera();
     animations.forEach(fn=>fn(time));
     if(stations[0].visible)signals=arm.update(time);
-    pods.forEach(({root},i)=>{
-      const lift=highlight===i&&state.mode==='factory'&&!paused?.16:0;
-      root.position.y=toward(root.position.y,lift,speed);
+    bays.forEach(({paint},i)=>{
+      paint.opacity=toward(paint.opacity,highlight===i?.19:0,speed);
     });
     renderOptics(scene,revision,distance,detail,quality);
-    renderTags(camera,readouts[state.active],time,signals,state.mode==='project'?detail:0);
+    const visible=state.mode==='project'&&Math.abs(centerX-targetX())<1;
+    renderTags(camera,readouts[state.active],time,signals,visible?THREE.MathUtils.smoothstep(detail,.85,1):0);
   }
   function frame(now){
     raf=0;
     if(disposed||document.hidden||document.querySelector('dialog[open]')||!visible3D()){last=0;return;}
     const elapsed=(now-(last||now))/1000;
-    // The settling tank and the oscilloscope move slowly. At rest, reduce the
-    // frame rate for those two close-ups while keeping navigation responsive.
-    if(!paused&&state.mode==='cell'&&zone!==0&&zoom===1&&detail===0&&
-       pointer.distanceTo(pointerTarget)<.001&&last&&elapsed<.05){
-      raf=requestAnimationFrame(frame);
-      return;
-    }
     if(elapsed>.044){slow++;steady=0;}else if(elapsed>0){slow=0;steady=elapsed<.022?steady+1:0;}
     if(slow>=6&&quality>.74){quality-=.16;slow=0;setResolution();}
     else if(steady>180&&quality<.99){quality+=.16;steady=0;setResolution();}
@@ -583,9 +582,7 @@ function createFactory(){
     last=now;
     if(!paused)time+=delta;
     draw(delta);
-    if(!paused||zoom!==Number(state.mode!=='factory')||detail!==Number(state.mode==='project')){
-      raf=requestAnimationFrame(frame);
-    }
+    if(!paused||centerX!==targetX()||detail!==Number(state.mode==='project'))raf=requestAnimationFrame(frame);
   }
   function wake(){
     if(!disposed&&!raf){last=0;raf=requestAnimationFrame(frame);}
@@ -602,18 +599,17 @@ function createFactory(){
   }
   const raycaster=new THREE.Raycaster();
   const projected=new THREE.Vector2();
-  // Pick the plinth as well as the machinery. Three bounding boxes avoid
-  // testing every small connector on every pointer move.
-  const bounds=pods.map(()=>new THREE.Box3());
-  const extent=new THREE.Vector3(9.5,4.9,7.2);
+  // A single pick volume per bay keeps the whole work area selectable.
+  const bounds=bays.map(()=>new THREE.Box3());
+  const extent=new THREE.Vector3(10.32,4.8,10.8);
   const center=new THREE.Vector3(),hit=new THREE.Vector3();
   function pick(event){
     const rect=canvas.getBoundingClientRect();
     projected.set((event.clientX-rect.left)/rect.width*2-1,1-(event.clientY-rect.top)/rect.height*2);
     raycaster.setFromCamera(projected,camera);
     let selected=-1,best=Infinity;
-    for(const [i,{root}] of pods.entries()){
-      center.copy(root.position);center.y+=1.65;
+    for(const [i,{root}] of bays.entries()){
+      center.copy(root.position);center.y=2.25;center.z=.23;
       bounds[i].setFromCenterAndSize(center,extent);
       if(!raycaster.ray.intersectBox(bounds[i],hit))continue;
       const d=camera.position.distanceToSquared(hit);
@@ -630,6 +626,8 @@ function createFactory(){
     wake();
   }
   buttons.forEach((b,i)=>{
+    b.addEventListener('focus',()=>{if(b.matches(':focus-visible'))hover(i);});
+    b.addEventListener('blur',()=>hover(-1));
     b.addEventListener('pointerenter',()=>hover(i));
     b.addEventListener('pointerleave',()=>hover(-1));
   });

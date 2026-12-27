@@ -1,17 +1,18 @@
 # Eonsang Son — The Factory Floor
 
-An interactive Three.js portfolio of eleven projects in manufacturing software, automation, applied AI and web development. The opening view shows three factory cells. Select any model or its label to explore a chapter of my career.
+A single cutaway factory presents eleven projects in manufacturing software, industrial automation, applied AI and web development. Choose a date range or a machine to open the first project from that part of my career.
 
-| Cell | Career chapter | Model | Projects |
+| Period | Career chapter | Work area | Projects |
 | --- | --- | --- | --- |
-| [A](https://fortex66.github.io/#cell/sl) | SL Corporation | Robot, PLC and conveyor | 01–05 |
-| [B](https://fortex66.github.io/#cell/automation) | Industrial Automation Company | Water treatment plant | 06–08 |
-| [C](https://fortex66.github.io/#cell/undergraduate) | University Years | Battery test bench | 09–11 |
+| [2025–Present](https://fortex66.github.io/#cell/sl) | SL Corporation | Robot, PLC and conveyor | 01–05 |
+| [2020–2023 and a 2024 contract](https://fortex66.github.io/#cell/automation) | Industrial Automation Company | Water treatment plant | 06–08 |
+| [2018–2025](https://fortex66.github.io/#cell/undergraduate) | University Years | Battery test bench | 09–11 |
 
 ## Exploring the factory
 
-- **FACTORY** opens the full floor. Choose a cell to see its project menu, then switch cells directly using the bottom bar. The map fits the viewport and has no scroll or swipe navigation.
-- **Project inspection** shows one machine and its simulated signals. Use **Project notes** to read about the project, role, tools and system architecture. Left, Right and **Next project** cycle within the current cell. Escape steps back from notes to the machine, the cell, then the full floor.
+- **FACTORY** shows the entire floor and all three periods at once. Portrait screens show the building from its short end with the dates alongside it.
+- **Previous** and **Next project** move through all eleven projects in career order, including transitions between work areas. Left and Right do the same. The desktop progress bar also lets you jump to a specific project.
+- **Project notes** opens a project's description, system diagram, role and tools. Escape closes the notes or returns from the project to the full floor. **Factory overview** returns at any point.
 - **LIST** groups all projects by career chapter. Select a project title for its notes or **Inspect** to see its 3D model.
 - **ABOUT** covers professional experience, education and contact links.
 
@@ -21,11 +22,11 @@ The address bar stores the selected view. For example, [Water Treatment SCADA](h
 
 All models are illustrative. The browser simulates each signal locally and has no connection to factory networks. The gripper uses inverse kinematics to lift and release a workpiece. The part sensor, grip state and projected labels follow the same cycle. A rotating skimmer and a moving scope cursor distinguish the water plant and battery bench.
 
-The first frame is a compressed render of the map for either portrait or landscape screens. The interface is available while the local Three.js modules load. Only the three representative models appear on the map. The remaining project equipment is built on first inspection. The renderer batches static geometry, caches shadows, and adapts resolution to frame time. It suspends drawing in dialogs, text views and hidden tabs. Project photos and recordings are never requested.
+The first frame is a compressed render of the same Three.js factory. Both the timeline and the image are interactive while the local modules load. The three work areas share a floor, high windows, a crane and one logistics aisle. The remaining project equipment is built on first inspection. The renderer batches static geometry, caches shadows, and adapts resolution to frame time. It suspends drawing in dialogs, text views and hidden tabs. Project photos and recordings are never requested.
 
 ## Accessibility
 
-Every selectable model has a keyboard-accessible button. The motion control pauses ambient movement. Reduced motion also disables camera easing. The text views load directly without downloading the 3D engine. If WebGL is unavailable, visitors can use the same cell menus and read project notes over the static backdrop.
+Every selectable model has a keyboard-accessible button. The motion control pauses ambient movement. Reduced motion also disables camera easing. The text views load directly without downloading the 3D engine. If WebGL is unavailable, the dates, equipment and project links open the corresponding project notes in the text index.
 
 ## Development
 

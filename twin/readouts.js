@@ -105,15 +105,17 @@ export function createReadouts() {
       tag.x=(point.x+1)*w*.5;
       tag.y=(1-point.y)*h*.5;
     }
-    const captionTop=card.getBoundingClientRect().top;
+    const caption=card.getBoundingClientRect();
+    const stacked=caption.width>w*.7;
     const minY=compact?(h<=660?110:150):short?62:Math.max(108,h*.12);
-    const bottom=Math.max(minY+tags[0].node.offsetHeight*2+8,captionTop-10);
+    const bottom=Math.max(minY+tags[0].node.offsetHeight*2+8,stacked?caption.top-10:h*.81);
     let previousY=0;
     for(const [i,{node,pin,line,x,y}] of tags.entries()){
       const width=node.offsetWidth, height=node.offsetHeight;
       const right=i===2;
       const dx=compact?30:Math.min(w*.11,175);
-      const left=MathUtils.clamp(right?x+dx:x-width-dx,margin,w-margin-width);
+      const floor=stacked?margin:caption.right+8;
+      const left=MathUtils.clamp(right?x+dx:x-width-dx,floor,w-margin-width);
       const targetTop=y-height*.55-h*(right?.13:i===0?.112:.042);
       const lo=i===1?previousY+8:minY;
       const reserved=i===0?tags[1].node.offsetHeight+8:0;
