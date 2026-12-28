@@ -1,10 +1,19 @@
-"""Shared factory, year navigation, deep links, signals and accessible project notes."""
+"""ROAD, factory overview, project inspections and accessible static fallbacks."""
 import os
 import re
 from hashlib import sha256
 from pathlib import Path
 from urllib.parse import urljoin
 from playwright.sync_api import expect, sync_playwright
+
+
+ROAD_TITLES = [
+    'PLC AI Studio', 'Local LLM × LabVIEW', 'G90 · GV90 Manufacturing Process Development',
+    'Vision Robot Active Align', 'Variable Control Technology Development',
+    'Water Treatment SCADA', 'Industrial Embedded Controllers', 'ForTex-Viewer',
+    'EV Battery Management', 'JourneyMate', 'SmartFarm',
+]
+CHAPTER_STARTS = [0,5,8]
 
 
 def check_signals(page, plc=False):
@@ -33,6 +42,38 @@ def check_signals(page, plc=False):
     }''')
 
 
+def check_road(page, index):
+    expect(page.locator('#portfolio')).to_have_attribute('data-mode','road')
+    expect(page.locator('.mode-nav [data-mode="road"]')).to_have_attribute('aria-current','page')
+    expect(page.locator('#station-title')).to_have_text(ROAD_TITLES[index])
+    expect(page.locator('#position')).to_have_text(f'{index+1:02} / 11')
+    expect(page.locator('#sequence [aria-current]')).to_have_attribute('data-stop',str(index))
+    expect(page.locator('#signals')).to_be_hidden()
+    expect(page.locator('#cell-map')).to_be_hidden()
+    if index:
+        expect(page.locator('#road-cue')).to_be_hidden()
+
+
+def check_controls(page):
+    """Every displayed button fits the screen and receives a tap at its center."""
+    blocked=page.evaluate("""() => {
+        const targets=document.querySelectorAll(
+            '#cell-map button, #bay-map button, .site-header button, .factory-footer button, #station-open');
+        return [...targets].filter(el=>{
+            const r=el.getBoundingClientRect();
+            if(!r.width || !r.height)return false;
+            return r.left<0 || r.top<0 || r.right>innerWidth+1 || r.bottom>innerHeight+1 ||
+                !el.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2));
+        }).map(el=>el.id || el.getAttribute('aria-label') || el.textContent);
+    }""")
+    assert not blocked, (page.viewport_size,blocked)
+
+
+def swipe(cdp,start,end):
+    for event,y in [('touchStart',start),('touchMove',end),('touchEnd',None)]:
+        cdp.send('Input.dispatchTouchEvent',{'type':event,'touchPoints':[{'x':150,'y':y}] if y else []})
+
+
 def record_image(request):
     image_url = request.url.split('?')[0]
     if re.search(r'\.(gif|webp|png|jpe?g|avif)$', image_url, re.I):
@@ -49,62 +90,119 @@ with sync_playwright() as p:
     page.on('pageerror',lambda e:errors.append(str(e)))
     page.on('request',record_image)
     page.goto(url,wait_until='networkidle');page.wait_for_selector('.webgl-ready')
-    expect(page.locator('.mode-nav button')).to_have_text(['FACTORY','LIST','ABOUT'])
+    starts=[ROAD_TITLES[i] for i in CHAPTER_STARTS]
+    expect(page.locator('.mode-nav button')).to_have_text(['ROAD','OVERVIEW','LIST','ABOUT'])
     expect(page.locator('#motion-toggle')).to_have_attribute('aria-pressed','true')
-    expect(page.locator('#signals')).to_be_hidden()
     expect(page.locator('#first-frame')).to_have_css('opacity','0')
+    check_road(page,0)
+    expect(page.locator('#road-cue')).to_be_visible()
+    expect(page.locator('#sequence [data-stop]:visible')).to_have_count(11)
+    assert page.locator('#sequence [data-stop]').evaluate_all(
+        "marks => marks.map(mark => mark.getAttribute('aria-label'))") == ROAD_TITLES
+    expect(page.locator('#position')).to_be_visible()
+    expect(page.locator('#project-back')).to_be_hidden()
+    expect(page.locator('#project-next')).to_be_hidden()
+    check_controls(page)
+    page.screenshot(path=str(out/'road.png'))
+
+    # ROAD keeps the current stop while reading notes. A trackpad gesture
+    # with a long tail of small deltas advances exactly once.
+    page.locator('#station-open').click()
+    expect(page.locator('#dialog-title')).to_have_text(starts[0])
+    page.mouse.wheel(0,200)
+    page.keyboard.press('Escape')
+    expect(page.locator('#station-open')).to_be_focused()
+    check_road(page,0)
+    page.evaluate("""() => {
+        window.dispatchEvent(new WheelEvent('wheel',{deltaY:100,ctrlKey:true}));
+        for(let i=0;i<20;i++)window.dispatchEvent(new WheelEvent('wheel',{deltaY:10}));
+    }""")
+    check_road(page,1)
+    page.mouse.wheel(0,-100)
+    check_road(page,0)
+    expect(page.locator('#road-cue')).to_be_hidden()
+
+    # One continuous route across both career boundaries, with browser history.
+    page.locator('#sequence [data-stop="4"]').click()
+    page.mouse.wheel(0,100)
+    check_road(page,5)
+    expect(page).to_have_url(url+'/#road/water')
+    page.go_back()
+    check_road(page,4)
+    page.go_forward()
+    check_road(page,5)
+    page.locator('#sequence [data-stop="7"]').click()
+    page.keyboard.press('ArrowRight')
+    check_road(page,8)
+    page.keyboard.press('ArrowLeft')
+    check_road(page,7)
+    page.locator('#sequence [data-stop="10"]').click()
+    check_road(page,10)
+    page.locator('.wordmark').click()
+    check_road(page,0)
+    expect(page.locator('#road-cue')).to_be_visible()
+    page.keyboard.press('Escape')
+    expect(page).to_have_url(url+'/#overview')
     expect(page.locator('#cell-map button')).to_have_count(3)
     page.screenshot(path=str(out/'factory.png'))
     page.mouse.move(660,550)
     page.mouse.wheel(0,800)
     page.keyboard.press('PageDown')
     expect(page.locator('#portfolio')).to_have_attribute('data-mode','factory')
-    assert page.evaluate("!location.hash && scrollY === 0")
+    assert page.evaluate("location.hash === '#overview' && scrollY === 0")
     expect(page.locator('#cell-map strong')).to_have_text(['2025 – Present','2020 – 2023','2018 – 2025'])
     expect(page.locator('#cell-map small')).to_have_text('+ 2024 contract')
-    starts=['PLC AI Studio','Water Treatment SCADA','EV Battery Management']
     expect(page.locator('#cell-map em')).to_have_text(['01','02','03'])
-    # Ten assembly cells, the mobile fleet and two optical tunnels act as
-    # chapter entrances. Sample a carrier, a parts robot and the right tunnel.
-    centers=[(827,565),(463,626),(589,282)]
-    titles=page.evaluate("factoryStops.map(p=>p.title)")
-    expect(page.locator('#clock')).to_have_text('00:00.00')
-    for second in [6.25,0]:
-        page.locator('#scrub').evaluate("""(el,t)=>{
-          el.value=t; el.dispatchEvent(new Event('input',{bubbles:true}));
-        }""",second)
-        expect(page.locator('#clock')).to_have_text('00:%05.2f'%second)
-        expect(page.locator('#motion-toggle')).to_have_attribute('aria-pressed','true')
-    for i,(x,y) in enumerate(centers):
-        page.mouse.move(x,y)
-        expect(page.locator('#map-instruction')).to_have_text(['SL Corporation','Industrial Automation','University'][i])
-        page.mouse.click(x,y)
-        expect(page.locator('#portfolio')).to_have_attribute('data-mode','project')
-        expect(page.locator('#station-title')).to_have_text(starts[i])
-        expect(page.locator('#signals')).to_be_visible()
-        check_signals(page,plc=i==0)
-        page.screenshot(path=str(out/f'period-{i}.png'))
+    # OVERVIEW is the same assembly viewed from above. The scroll wheel
+    # and keyboard move the one vehicle. Each footprint opens its project.
+    expect(page.locator('#bay-map button')).to_have_count(11)
+    expect(page.locator('#bay-map button[aria-current]')).to_have_attribute('data-stop','2')
+    page.keyboard.press('End')
+    expect(page.locator('#map-phase')).to_contain_text('Assembly complete')
+    page.locator('.mode-nav [data-mode="road"]').click()
+    check_road(page,10)
+    expect(page.locator('#build-stage')).to_have_text('Assembly complete')
+    page.keyboard.press('Escape')
+    for i in [0,2,5,7,8]:
+        button=page.locator(f'#bay-map [data-stop="{i}"]')
+        button.hover()
+        expect(page.locator('#map-instruction')).to_have_text(ROAD_TITLES[i])
+        button.click()
+        check_road(page,i)
+        if i in CHAPTER_STARTS:
+            page.screenshot(path=str(out/f'period-{i}.png'))
         page.keyboard.press('Escape')
-        expect(page.locator(f'#cell-map [data-zone="{i}"]')).to_be_focused()
-        page.wait_for_function("() => !document.querySelector('#cell-map').hidden", polling='raf')
-    # A chapter starts at its first project. Scroll/key gestures stay inside it.
+        expect(page.locator('#bay-map [aria-current]')).to_have_attribute('data-stop',str(i))
+        zone=sum(start<=i for start in CHAPTER_STARTS)-1
+        expect(page.locator(f'#cell-map [data-zone="{zone}"]')).to_be_focused()
+    # The overview date buttons and legacy links lead to the same stops.
     page.keyboard.press('Enter')
-    expect(page.locator('#station-title')).to_have_text(starts[2])
-    page.keyboard.press('ArrowLeft')
-    expect(page.locator('#station-title')).to_have_text(starts[2])
-    page.keyboard.press('ArrowRight')
-    expect(page.locator('#station-title')).to_have_text('JourneyMate')
-    page.locator('#project-back').click()
-    expect(page.locator('#station-title')).to_have_text(starts[2])
-    page.locator('#factory-back').click()
-    page.locator('#cell-map [data-zone="1"]').click()
-    page.locator('#sequence [data-stop="7"]').click()
-    expect(page.locator('#station-title')).to_have_text('ForTex-Viewer')
-    expect(page.locator('#position')).to_have_text('03 / 03')
-    page.locator('#project-next').click()
+    check_road(page,8)
+    page.goto(url+'/#factory')
     expect(page.locator('#cell-map')).to_be_visible()
-    page.locator('#cell-map [data-zone="0"]').click()
-    expect(page.locator('#station-title')).to_have_text(starts[0])
+    page.locator('#cell-map [data-zone="1"]').click()
+    check_road(page,5)
+    expect(page).to_have_url(url+'/#road/water')
+    page.locator('.mode-nav [data-mode="factory"]').click()
+    page.locator('.mode-nav [data-mode="road"]').click()
+    check_road(page,5)
+    page.keyboard.press('Home')
+    check_road(page,0)
+    page.goto(url+'/#cell/automation')
+    check_road(page,5)
+    page.keyboard.press('End')
+    check_road(page,10)
+    page.goto(url+'/#road/water')
+    check_road(page,5)
+    page.goto(url+'/#road')
+    check_road(page,0)
+
+    # The separate inspection view retains per-chapter navigation and
+    # live readouts. Scrolling stops at the last chapter fixture.
+    page.locator('#station-open').click()
+    page.locator('#project-dialog .inspect-cell').click()
+    expect(page).to_have_url(url+'/#project/plc-ai')
+    expect(page.locator('#portfolio')).to_have_attribute('data-mode','project')
     expect(page.locator('#position')).to_have_text('01 / 05')
     expect(page.locator('#sequence button:visible')).to_have_count(5)
     check_signals(page,plc=True)
@@ -114,31 +212,23 @@ with sync_playwright() as p:
     page.keyboard.press('Escape')
     expect(page.locator('#station-open')).to_be_focused()
     expect(page.locator('#station-title')).to_have_text(starts[0])
-    # A trackpad gesture can include a long tail of small delta events.
-    page.evaluate('''() => {
-        window.dispatchEvent(new WheelEvent('wheel',{deltaY:100,ctrlKey:true}));
-        for(let i=0;i<20;i++)window.dispatchEvent(new WheelEvent('wheel',{deltaY:10}));
-    }''')
-    expect(page.locator('#station-title')).to_have_text('Local LLM × LabVIEW')
-    page.mouse.wheel(0,-100)
-    expect(page.locator('#station-title')).to_have_text(starts[0])
     for i in range(1,5):
         page.wait_for_timeout(220)
         page.mouse.wheel(0,100)
         expect(page.locator('#position')).to_have_text(f'0{i+1} / 05')
-        expect(page.locator('#station-title')).to_have_text(titles[i])
+        expect(page.locator('#station-title')).to_have_text(ROAD_TITLES[i])
     page.wait_for_timeout(220)
     page.mouse.wheel(0,200)
-    expect(page.locator('#station-title')).to_have_text(titles[4])
+    expect(page.locator('#station-title')).to_have_text(ROAD_TITLES[4])
     expect(page.locator('#project-next')).to_have_text('Overview →')
     page.go_back()
     expect(page.locator('#sequence [aria-current]')).to_have_attribute('data-stop','3')
     page.go_forward()
-    expect(page.locator('#station-title')).to_have_text(titles[4])
+    expect(page.locator('#station-title')).to_have_text(ROAD_TITLES[4])
     page.locator('#sequence [data-stop="2"]').click()
-    expect(page.locator('#station-title')).to_have_text(titles[2])
+    expect(page.locator('#station-title')).to_have_text(ROAD_TITLES[2])
     page.locator('#factory-back').click()
-    expect(page.locator('#cell-map')).to_be_visible()
+    check_road(page,2)
     page.locator('.mode-nav [data-mode="list"]').click()
     assert page.locator('.project-row').count()==11
     assert page.locator('.era-heading h3').all_text_contents()==['SL Corporation','Industrial Automation Company','University Years']
@@ -158,7 +248,10 @@ with sync_playwright() as p:
         page.keyboard.press('Escape')
         assert button.evaluate('e=>e===document.activeElement')
     page.locator('.locate-project[data-stop="5"]').click()
-    assert page.locator('#station-title').inner_text()=='Water Treatment SCADA'
+    expect(page).to_have_url(url+'/#project/water')
+    expect(page.locator('#portfolio')).to_have_attribute('data-mode','project')
+    expect(page.locator('#station-title')).to_have_text(starts[1])
+    check_signals(page)
     page.screenshot(path=str(out/'water.png'))
     page.locator('.mode-nav [data-mode="about"]').click()
     about=page.locator('#about-panel').inner_text()
@@ -170,34 +263,39 @@ with sync_playwright() as p:
     page.screenshot(path=str(out/'about.png'))
     for w,h in [(320,568),(844,390),(568,320),(390,844)]:
         page.set_viewport_size({'width':w,'height':h})
-        page.locator('.mode-nav [data-mode="factory"]').click()
+        page.locator('.wordmark').click()
         page.wait_for_function("() => factoryState.portrait === (innerWidth <= innerHeight)")
+        check_road(page,0)
+        expect(page.locator('#sequence [data-stop]:visible')).to_have_count(11)
+        expect(page.locator('#position')).to_be_visible()
+        check_controls(page)
+        page.screenshot(path=str(out/f'road-{w}.png'))
+        page.locator('.mode-nav [data-mode="factory"]').click()
         expect(page.locator('#cell-map')).to_be_visible()
-        assert page.evaluate('''() => {
-            const targets = document.querySelectorAll('#cell-map button, .site-header button, .factory-footer button:not([hidden])');
-            return [...targets].every(el=>{
-                const r=el.getBoundingClientRect();
-                if (!r.width) return true;
-                return r.left>=0 && r.top>=0 && r.right<=innerWidth+1 && r.bottom<=innerHeight+1 &&
-                    el.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2));
-            });
-        }'''), (w,h)
+        check_controls(page)
         page.screenshot(path=str(out/f'map-{w}.png'))
-    page.touchscreen.tap(53,469)
-    expect(page.locator('#station-title')).to_have_text(starts[1])
-    check_signals(page)
+    page.locator('#bay-map [data-stop="5"]').tap()
+    check_road(page,5)
     page.screenshot(path=str(out/'mobile-water.png'))
-    expect(page.locator('#station-category')).to_contain_text('2024 contract')
     cdp=page.context.new_cdp_session(page)
-    for event,y in [('touchStart',430),('touchMove',320),('touchEnd',None)]:
-        cdp.send('Input.dispatchTouchEvent',{'type':event,'touchPoints':[{'x':150,'y':y}] if y else []})
+    swipe(cdp,320,430)
+    check_road(page,4)
+    swipe(cdp,430,320)
+    check_road(page,5)
+    page.locator('#station-open').tap()
+    expect(page.locator('#dialog-title')).to_have_text(starts[1])
+    page.keyboard.press('Escape')
+    page.locator('.wordmark').tap()
+    check_road(page,0)
+    page.screenshot(path=str(out/'mobile-sl.png'))
+
+    page.goto(url+'/#project/water')
+    expect(page.locator('#station-category')).to_contain_text('2024 Contract')
+    check_signals(page)
+    swipe(cdp,430,320)
     expect(page.locator('#station-title')).to_have_text('Industrial Embedded Controllers')
     page.locator('#project-back').tap()
     expect(page.locator('#station-title')).to_have_text(starts[1])
-    page.locator('#factory-back').tap()
-    page.locator('#cell-map [data-zone="0"]').tap()
-    expect(page.locator('#station-title')).to_have_text(starts[0])
-    page.screenshot(path=str(out/'mobile-sl.png'))
     page.locator('#motion-toggle').tap()
     expect(page.locator('#motion-toggle')).to_have_attribute('aria-pressed','false')
     before=sha256(page.locator('canvas').screenshot()).hexdigest()
@@ -220,31 +318,56 @@ with sync_playwright() as p:
     assert fallback.evaluate("!performance.getEntriesByType('resource').some(r=>r.name.includes('three.'))")
     fallback.goto(url+'/#experience')
     expect(fallback.locator('#about-panel')).to_be_visible()
-    fallback.goto(url+'/#cell/automation')
+    fallback.goto(url)
     fallback.wait_for_selector('.scene-unavailable',state='attached')
-    expect(fallback.locator('#dialog-title')).to_have_text(starts[1])
+    check_road(fallback,0)
+    expect(fallback.locator('#first-frame')).to_be_visible()
+    assert fallback.locator('#first-frame').evaluate(
+        "img=>img.naturalWidth>0 && img.currentSrc.endsWith('/factory-road-mobile.webp')")
     expect(fallback.locator('#motion-toggle')).to_be_hidden()
+    fallback.locator('#station-open').tap()
+    expect(fallback.locator('#dialog-title')).to_have_text(starts[0])
+    expect(fallback.locator('#project-dialog .inspect-cell')).to_have_count(0)
     fallback.keyboard.press('Escape')
-    expect(fallback.locator('.project-name[data-project="water"]')).to_be_focused()
-    for i,(x,y) in enumerate([(204,419),(53,469),(150,304)]):
-        fallback.locator('.wordmark').click()
-        fallback.touchscreen.tap(x,y)
+    expect(fallback.locator('#station-open')).to_be_focused()
+
+    # Exercise normal-motion wheel pacing independently of GPU frame times.
+    assert fallback.evaluate('''() => {
+        let now=5000;
+        const send=(step,deltaY=100)=>{
+            now+=step;
+            dispatchEvent(new WheelEvent('wheel',{deltaY}));
+            return factoryState.active;
+        };
+        performance.now=()=>now;
+        try {
+            return [send(0,16),send(40,32),send(310),send(400),send(730),
+                    send(300),send(20,-100),send(35,-100)];
+        } finally {
+            delete performance.now;
+        }
+    }''') == [0,1,1,1,1,2,1,1]
+
+    # Each overview date opens the chapter's first project notes without WebGL.
+    for i,route in enumerate(['overview','factory','overview']):
+        fallback.goto(url+'/#'+route)
+        expect(fallback.locator('#cell-map')).to_be_visible()
+        fallback.locator(f'#cell-map [data-zone="{i}"]').tap()
         expect(fallback.locator('#dialog-title')).to_have_text(starts[i])
         fallback.keyboard.press('Escape')
-    fallback.locator('.wordmark').click()
-    fallback.locator('#cell-map [data-zone="2"]').tap()
-    expect(fallback.locator('#dialog-title')).to_have_text(starts[2])
-    fallback.keyboard.press('Escape')
-    expect(fallback.locator('#list-panel')).to_be_visible()
-    fallback.goto(url+'/#project/water')
-    expect(fallback.locator('#dialog-title')).to_have_text('Water Treatment SCADA')
-    fallback.keyboard.press('Escape')
+        expect(fallback.locator('#list-panel')).to_be_visible()
+    for route in ['cell/automation','project/water']:
+        fallback.goto(url+'/#'+route)
+        expect(fallback.locator('#dialog-title')).to_have_text(starts[1])
+        fallback.keyboard.press('Escape')
+        expect(fallback.locator('.project-name[data-project="water"]')).to_be_focused()
     fallback.locator('.mode-nav [data-mode="list"]').click()
     fallback.locator('.project-name[data-project="plc-ai"]').click()
     expect(fallback.locator('#dialog-title')).to_have_text('PLC AI Studio')
     assert not re.search(r'[가-힣]',fallback.locator('body').inner_text())
-    allowed={urljoin(url+'/', 'assets/'+asset) for asset in ['factory-works.webp','factory-works-mobile.webp']}
-    assert set(images)==allowed, set(images)
+    posters={urljoin(url+'/', 'assets/factory-'+name+'.webp') for name in ('road','road-mobile')}
+    allowed=posters | {urljoin(url+'/', 'assets/factory-'+name+'.webp') for name in ('works','works-mobile')}
+    assert posters <= set(images) <= allowed, set(images)
     assert not errors,errors
     browser.close()
-    print('PASS factory picking, keyboard, touch swipes, year selection, gesture locking and section bounds, project notes, anchored sensor labels, mobile layouts, reduced motion, no project photos, deep links, history, WebGL fallback')
+    print('PASS ROAD navigation across periods, shared overhead station selection, keyboard, touch swipes, year selection, gesture locking, inspection bounds, project notes, anchored sensor labels, mobile layouts, reduced motion, no project photos, deep links, history, WebGL fallback')

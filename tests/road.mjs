@@ -1,0 +1,156 @@
+// Sample the production camera math at fixed frame rates without relying on
+// WebGL timing or an instrumented browser.
+import assert from 'node:assert/strict';
+import {PerspectiveCamera,OrthographicCamera,Vector3} from '../vendor/three.module.min.js';
+import {followRoad,frameRoad,framePlan} from '../twin/road.js';
+import {departureAt,dispatchDuration,frameDeparture} from '../twin/dispatch.js';
+
+const camera=new PerspectiveCamera(),point=new Vector3();
+const sizes=[[2560,1080],[1440,900],[1920,1080],[1024,768],[768,1024],[390,844],[320,568],[844,390]];
+for(const hz of [30,60,120]){
+  const dolly=followRoad(0,10);
+  const dt=1/hz;
+  const step=goal=>{
+    const moving=dolly.advance(goal,dt,false,false);
+    for(const [w,h] of sizes){
+      const centerZ=frameRoad(camera,dolly,w,h,h>w);
+      // Track the aisle cross section as it moves past the eleven paired bays.
+      // The two lines must flank the AMR while approaching and leaving a stop.
+      // The last bay intentionally changes to a view of the finished car.
+      if(dolly.finish===0)for(const x of [-9.14,8.82]){
+        point.set(x,2,5-11*dolly.position).project(camera);
+        const side=point.x*Math.sign(x);
+        assert.ok(side>.3 && side<.93 && Math.abs(point.y)<.55 && point.z<1,
+          JSON.stringify({w,h,point,x,goal,at:dolly.position}));
+      }
+      point.set(0,1,centerZ).project(camera);
+      assert.ok(Math.abs(point.x)<.25 && point.y<0 && point.y>-.4,
+        JSON.stringify({w,h,point,goal,at:dolly.position}));
+      // The full deck must stay on screen, even when reversing or crossing chapters.
+      for(const x of [-1.18,1.18])for(const dz of [-2.46,2.46]){
+        point.set(x,.1,centerZ+dz).project(camera);
+        assert.ok(Math.abs(point.x)<1 && Math.abs(point.y)<.8 && point.z<1,
+          JSON.stringify({w,h,point,goal,at:dolly.position}));
+      }
+    }
+    return moving;
+  };
+  function travelTo(goal){
+    const from=dolly.position;
+    let n=0;
+    while(step(goal)){
+      assert.ok(++n<4*hz,'camera did not settle');
+      assert.ok(dolly.position>=Math.min(from,goal)&&dolly.position<=Math.max(from,goal));
+    }
+    assert.equal(dolly.position,goal);
+    assert.equal(dolly.travel,0);
+    assert.equal(dolly.finish,goal===10?1:0);
+  }
+  // A wheel step gives the installation time to read before accepting
+  // another sweep. The absolute trajectory should match at all refresh rates.
+  let elapsed=0;
+  const until=p=>{
+    while(dolly.position<p){
+      step(1);
+      elapsed+=dt;
+      assert.ok(elapsed<3);
+    }
+    return elapsed;
+  };
+  const startFit=until(.72);
+  const installed=until(.955);
+  assert.ok(startFit>.85 && startFit<.95);
+  assert.ok(installed-startFit>.77 && installed-startFit<.9);
+  assert.ok(installed>1.67 && installed<1.76);
+  travelTo(1);
+  for(let i=2;i<=10;i++)travelTo(i);
+  travelTo(0);
+  for(let i=0;i<hz/5;i++)step(1);
+  const before=dolly.position;
+  assert.ok(before>0&&before<1);
+  step(0);
+  assert.ok(Math.abs(dolly.position-before)<.1,'camera snapped when reversing');
+  for(let i=0;i<hz*3;i++)step(0);
+  assert.equal(dolly.position,0);
+  assert.equal(dolly.advance(5,0,true,false),false);
+  assert.equal(dolly.position,5);
+}
+
+// The last carrier stops at -101.9 m. The car starts only after the deck
+// sinks and the shutter stays open until the rear bumper clears -110.75 m.
+const dt=1/60,gateZ=-110.75;
+const departure=Array.from({length:Math.ceil(dispatchDuration/dt)+1},
+  (_,i)=>departureAt(Math.min(i*dt,dispatchDuration)));
+const first=departure[0],last=departure.at(-1);
+assert.deepEqual([first.distance,first.lower,first.gate],[0,0,0]);
+assert.deepEqual([last.distance,last.lower,last.gate],[28.1,1,0]);
+let speed=0;
+for(const [i,shot] of departure.entries()){
+  if(!i)continue;
+  const previous=departure[i-1],velocity=(shot.distance-previous.distance)/dt;
+  assert.ok(velocity>=0 && velocity<6.5 && Math.abs(velocity-speed)<5*dt,'vehicle speed jumped');
+  assert.ok(shot.lower>=previous.lower && shot.lower<=1 && shot.gate>=0 && shot.gate<=1);
+  if(shot.distance>0)assert.equal(shot.lower,1);
+  if(Math.abs(-101.9-shot.distance-gateZ)<2.5)assert.equal(shot.gate,1);
+  speed=velocity;
+}
+assert.equal(speed,0);
+
+// The projection and the button grid must agree even when the route rotates.
+const plan=new OrthographicCamera(-1,1,1,-1,.5,260);
+for(const [w,h] of sizes){
+  const portrait=h>w;
+  const width=portrait?h*.64*27/121:w*.88;
+  const height=portrait?h*.64:width*27/121;
+  const rect={left:(w-width)/2,top:(h-height)/2,width,height};
+  framePlan(plan,rect,w,h,portrait,11);
+  const finish=followRoad(10,10);
+  const z=frameRoad(camera,finish,w,h,portrait);
+  const eye=camera.position.clone(),rotation=camera.quaternion.clone();
+  const start=point.set(0,1,z).project(camera).clone();
+  let throughDoor=false;
+  for(const shot of departure){
+    // The production renderer always rebuilds the ROAD pose before sampling
+    // the shot, even when seeking directly to the last frame.
+    frameRoad(camera,finish,w,h,portrait);
+    frameDeparture(camera,shot,w,h,portrait,z,plan);
+    const {t}=shot;
+    if(t===0){
+      point.set(0,1,z).project(camera);
+      assert.ok(eye.distanceTo(camera.position)<1e-9 && rotation.angleTo(camera.quaternion)<1e-7);
+      assert.ok(Math.hypot(point.x-start.x,point.y-start.y)<1e-9);
+    }
+    // The flyover travels faster than the initial tracking shot.
+    assert.ok(eye.distanceTo(camera.position)<dt*(t<8.6?16:65) &&
+      rotation.angleTo(camera.quaternion)<dt*1.5,JSON.stringify({w,h,t}));
+    eye.copy(camera.position);
+    rotation.copy(camera.quaternion);
+    if(t<8.6){
+      if(eye.z<=-106 && eye.z>=-113.5){
+        assert.ok(Math.abs(eye.x)<.4 && eye.y>1 && eye.y<3 && shot.gate===1);
+        if(eye.z<gateZ)throughDoor=true;
+      }
+      // Include the roof, both mirrors, the tyres and the bumper corners.
+      for(const x of [-1.16,1.16])for(const y of [0,1.69])for(const dz of [-2.43,2.43]){
+        point.set(x,y+.482*(1-shot.lower),z-shot.distance+dz).project(camera);
+        assert.ok(Math.abs(point.x)<1 && Math.abs(point.y)<1 && Math.abs(point.z)<1,
+          JSON.stringify({w,h,t,point}));
+      }
+    }
+  }
+  assert.ok(throughDoor,'the tracking camera must pass through the shutter');
+  for(let i=0;i<=10;i++){
+    for(const [x,z] of [[0,8.1],[8.82,5],[-9.14,5]]){
+      point.set(x,1,z-11*i).project(plan);
+      // The final flyover and the selectable plan must match on screen,
+      // independently of their different camera distances and depth ranges.
+      const end=new Vector3(x,1,z-11*i).project(camera);
+      assert.ok(Math.hypot(point.x-end.x,point.y-end.y)<1e-8,JSON.stringify({w,h,i,point,end}));
+      const u=((1+point.x)*w/2-rect.left)/width;
+      const v=((1-point.y)*h/2-rect.top)/height;
+      assert.ok(u>0&&u<1&&v>0&&v<1);
+      assert.equal(Math.floor(11*(portrait?v:u)),i);
+    }
+  }
+}
+console.log('PASS assembly timing, overhead alignment, both production lines, carrier framing, chapter transitions, reversals, reduced motion, drive-out and flyover');

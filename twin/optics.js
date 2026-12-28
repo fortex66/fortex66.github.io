@@ -13,9 +13,10 @@ function skylight(renderer){
   function capture(scene,key){
     if(revision===key)return;
     revision=key;
-    view.position.set(-9,28,10);
+    const center=scene.userData.shadowZ||0;
+    view.position.set(-9,28,center+10);
     view.up.set(0,0,1);
-    view.lookAt(0,0,0);
+    view.lookAt(0,0,center);
     view.updateMatrixWorld();
     transform.multiplyMatrices(view.projectionMatrix,view.matrixWorldInverse);
     const hidden=[];
@@ -48,9 +49,9 @@ export function optics(renderer, camera) {
   const size=new THREE.Vector2();
   const uniforms={
     frame:{value:target.texture}, depth:{value:target.depthTexture},
-    detailed:{value:true},overview:{value:false},near:{value:camera.near},far:{value:camera.far},
+    road:{value:false},detailed:{value:true},overview:{value:false},near:{value:camera.near},far:{value:camera.far},
     inverseVP:{value:new THREE.Matrix4()},sunVP:{value:sun.transform},
-    skyDepth:{value:sun.depth},
+    skyDepth:{value:sun.depth},gaugeZ:{value:0},
     pixel:{value:new THREE.Vector2()},focus:{value:8},strength:{value:1}
   };
   const material=new THREE.ShaderMaterial({
@@ -64,9 +65,9 @@ export function optics(renderer, camera) {
     fragmentShader:`
       uniform sampler2D frame, depth, skyDepth;
       uniform mat4 inverseVP, sunVP;
-      uniform bool detailed,overview;
+      uniform bool detailed,overview,road;
 
-      uniform float near,far,focus,strength;
+      uniform float near,far,focus,strength,gaugeZ;
       uniform vec2 pixel;
       varying vec2 vUv;
       float distanceAt(vec2 p){
@@ -94,8 +95,8 @@ export function optics(renderer, camera) {
         vec4 col=texture2D(frame,vUv);
         float d=near*far/(far-z*(far-near));
         float blur=smoothstep(focus+4.,focus+10.,d)*strength;
-        if(!overview && detailed && blur>.02){
-          vec2 r=vec2(blur*2.8,0.);
+        if((!overview||road) && detailed && blur>.02){
+          vec2 r=vec2(blur*(road?1.68:2.8),0.);
           vec4 sum=col*2.;
           for(int i=0;i<8;i++){
             sum+=texture2D(frame,vUv+r*pixel);
@@ -103,7 +104,7 @@ export function optics(renderer, camera) {
           }
           col=sum*.1;
         }
-        if(detailed && d<focus+4. && col.a>.95){
+        if(detailed && d<focus+5. && col.a>.95){
           vec2 r=vec2(.95,.54);
           float occ=0.;
           for(int i=0;i<9;i++){
@@ -117,7 +118,8 @@ export function optics(renderer, camera) {
             occ+=shape*(hit.x+hit.y);
             r=mat2(-.737,.676,-.676,-.737)*r;
           }
-          col.rgb*=max(.28,1.-occ*.087*strength);
+          float falloff=1.-smoothstep(focus+1.,focus+5.,d);
+          col.rgb*=max(.32,1.-occ*(overview ? .078 : .087)*strength*falloff);
         }
         float shade=shadow(pos);
         vec3 film=mix(vec3(1.04,1.10,1.14),vec3(.31,.41,.53),shade);
@@ -125,17 +127,33 @@ export function optics(renderer, camera) {
         vec2 pos2=vUv-.5;
         film*=1.-ground*min(.84,dot(pos2,pos2)*1.9);
         if(overview){
-          film=mix(vec3(1.07,1.08,1.1),vec3(.49,.55,.64),shade);
+          film=mix(vec3(1.11,1.11,1.1),vec3(.42,.51,.65),shade);
+          // Overlapping pools of light under the 5.5 m ceiling bays.
+          // Keep the inspection aisle bright and let the rear cells recede.
+          float interior=strength*(1.-smoothstep(7.,10.,pos.y));
+          float pool=.5+.5*cos((pos.z-1.02)*1.142397);
+          float falloff=smoothstep(14.,32.,d);
+          film*=mix(1.,.87+.245*pool-.28*falloff,interior);
           // Local contrast plus a small halo from high-output LED strips.
           vec3 glare=vec3(0.);
           if(detailed){
-            vec2 tap=vec2(2.7,1.24);
+            vec2 tap=vec2(2.25,1.04);
             for(int i=0;i<8;i++){
-              glare+=max(texture2D(frame,vUv+tap*pixel).rgb-.62,0.);
-              tap=mat2(-.867,.747,-.747,-.867)*tap;
+              glare+=max(texture2D(frame,vUv+tap*pixel).rgb-.71,0.);
+              tap=mat2(-.83,.76,-.76,-.83)*tap;
             }
           }
-          col.rgb=pow(col.rgb*film,vec3(1.055))+.11*glare;
+          col.rgb=pow(col.rgb*film,vec3(1.045))+.098*glare;
+          col.rgb=mix(col.rgb,vec3(.087,.146,.237),.26*falloff*interior);
+          // Project the scanner's light plane onto the visible sheet metal.
+          // Reusing scene depth lets the stripe follow every roof rib and
+          // aperture and keeps it off the deck and the equipment alongside.
+          if(road && abs(pos.x)<1.13 && pos.y>.66 && pos.y<2.32){
+            float dz=abs(pos.z-gaugeZ);
+            float beam=1.-smoothstep(.009,.034,dz);
+            float spill=1.-smoothstep(0.,.125,dz);
+            col.rgb+=vec3(.015,.54,1.)*(beam+.28*spill);
+          }
         }else col.rgb*=film;
         // Fade the far floor into the studio backdrop on tall screens.
         float haze=overview?0.:smoothstep(focus+23.,focus+56.,d);
@@ -146,13 +164,17 @@ export function optics(renderer, camera) {
   screen.add(new THREE.Mesh(new THREE.PlaneGeometry(2,2),material));
   return (scene,key,focus,amount,quality)=>{
     uniforms.detailed.value=quality>.8;
-    uniforms.overview.value=key===-1;
+    uniforms.overview.value=key<0;
+    uniforms.road.value=key < -1;
+    uniforms.gaugeZ.value=scene.userData.gaugeZ??-camera.far;
     sun.capture(scene,key);
     renderer.getDrawingBufferSize(size);
     target.setSize(size.x,size.y);
     uniforms.inverseVP.value.multiplyMatrices(camera.matrixWorld,camera.projectionMatrixInverse);
 
     uniforms.pixel.value.set(1/size.x,1/size.y);
+    uniforms.near.value=camera.near;
+    uniforms.far.value=camera.far;
     uniforms.focus.value=focus;
     uniforms.strength.value=amount;
     renderer.setRenderTarget(target);

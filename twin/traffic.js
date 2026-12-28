@@ -2,7 +2,7 @@ import * as THREE from '../vendor/three.module.min.js';
 
 // All vehicle distances are measured along the shared +Z aisle. The transport
 // sequence repeats as one 24-second shift of equally spaced body carriers.
-export function buildTraffic(root,kit,body){
+export function buildTraffic(root,kit,body,extra=0){
   const {mesh,geom,box,rounded,cylinder,texture,batchStatic,steel,shell,black,trim,orange,graphite,light,standard}=kit;
   const flat=color=>new THREE.MeshBasicMaterial({color,toneMapped:false});
   const blue=standard(0x1253a6,.36,.33),chrome=standard(0xc6d3e3,.82,.21);
@@ -13,7 +13,7 @@ export function buildTraffic(root,kit,body){
     gradient.addColorStop(0,'white');gradient.addColorStop(.25,'#e0fbff88');gradient.addColorStop(.6,'#a8cdff24');gradient.addColorStop(1,'#8bc9ff00');
     c.fillStyle=gradient;c.fillRect(0,0,w,h);
   },64,64);
-  const glow=new THREE.SpriteMaterial({map:halo,color:0xa3e1ff,transparent:true,blending:THREE.AdditiveBlending,opacity:.55,depthWrite:false});
+  const glow=new THREE.SpriteMaterial({map:halo,color:0xa3e1ff,transparent:true,blending:THREE.AdditiveBlending,opacity:.69,depthWrite:false});
   const shadow=texture((c,w,h)=>{
     for(let i=0;i<24;i++){
       const k=i*1.25;
@@ -52,7 +52,7 @@ export function buildTraffic(root,kit,body){
     for(const s of [-1,1]){
       const x=s*(w/2-.218);
       box(g,.276,.116,.062,black,x,.292,d/2);
-      box(g,.18,.058,.021,light,x,.29,d/2+.036);
+      box(g,.18,.062,.021,light,x,.29,d/2+.036);
       const beam=new THREE.Sprite(glow);beam.position.set(x,.29,d/2+.055);beam.scale.set(.66,.44,1);g.add(beam);
       for(const e of [-1,1]){
         const z=e*(d/2-.337);
@@ -71,7 +71,9 @@ export function buildTraffic(root,kit,body){
     box(pod,.186,.195,.263,trim,x,.554,z);
     box(pod,.229,.052,.259,chrome,x,.635,z);
   }
-  const car=body.clone();car.position.y=.66;pod.add(car);
+  const car=body.clone();car.position.y=.66;
+  if(extra)car.rotation.y=Math.PI;
+  pod.add(car);
   contact(pod,3.35,6.28);
   contact(pod,2.77,5.8,0,0,.016);
   contact(pod,2.42,5.13,0,0,.489);
@@ -114,6 +116,39 @@ export function buildTraffic(root,kit,body){
       vehicle.name=(source===pod?'Body carrier ':'Parts AMR ')+i;
       vehicle.traverse(o=>{o.castShadow=false;});
     }
+  }
+  if(extra){
+    // The transport platform follows the visitor. Only the side lane loops.
+    convoy(pod,1,1.23,carriers);
+    const lead=carriers[0];
+    for(const x of [-.94,.94]){
+      box(lead,.185,.076,.018,cyan,x,.294,2.512);
+      box(lead,.154,.045,.018,light,x,.294,2.522);
+      const bloom=new THREE.Sprite(glow);
+      bloom.position.set(x,.294,2.549);
+      bloom.scale.set(.59,.38,1);
+      lead.add(bloom);
+    }
+    cylinder(lead,.092,.166,black,0,.334,2.472);
+    cylinder(lead,.094,.031,cyan,0,.315,2.472);
+    const reflected=new THREE.MeshBasicMaterial({map:halo,transparent:true,
+      blending:THREE.AdditiveBlending,color:0x3acbff,opacity:.61,depthWrite:false});
+    for(const x of [-.94,.94]){
+      const patch=mesh(lead,unit,reflected,x,.025,2.79);
+      patch.rotation.x=-Math.PI/2;
+      patch.scale.set(.53,1.73,1);patch.castShadow=false;
+    }
+    const length=66+11*extra;
+    convoy(truck,Math.floor(length/18),-2.53,carts);
+    return {lead,carts,tick(time,z){
+      lead.position.z=z;
+      carts.forEach((cart,i)=>{
+        cart.position.z=14-(i*length/carts.length+time*.97+14)%length;
+        cart.rotation.y=Math.PI;
+        const distance=z-cart.position.z;
+        cart.visible=distance>-10 && distance<78;
+      });
+    }};
   }
   convoy(pod,4,1.23,carriers);
   convoy(truck,4,-2.5,carts);

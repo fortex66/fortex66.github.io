@@ -244,7 +244,7 @@ function controlPanel(group,kit,{enamel,chrome,green,blue}) {
       c.beginPath();c.moveTo(x,26);c.lineTo(x,310);c.stroke();
     }
     for(const y of [64,168,272]){
-      c.strokeStyle=y===168?'#fcbc30':'#dceaf3';
+      c.strokeStyle=y===168?'#79ffdf':'#78f1ff';
       c.beginPath();
       c.moveTo(30,y);c.lineTo(101,y);
       c.moveTo(119,y);c.lineTo(286,y);

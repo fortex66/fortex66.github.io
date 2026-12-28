@@ -1,21 +1,31 @@
 import * as THREE from './vendor/three.module.min.js';
 
-import {buildPlant} from './twin/plant.js';
+import {departureAt,dispatchDuration,frameDeparture,buildSky} from './twin/dispatch.js';
+import {buildExterior} from './twin/exterior.js';
+import {buildRoad,followRoad} from './twin/road.js';
+import {buildWaterBay} from './twin/water-bay.js';
+import {buildGantry} from './twin/gantries.js';
+import {buildFitter} from './twin/fitters.js';
+import {buildLineArms,buildAuxiliaryArms} from './twin/line-arms.js';
+import {buildLineServices} from './twin/line-services.js';
 import {buildWorks} from './twin/works.js';
 import {buildAisle,buildBench} from './twin/aisle.js';
-import {buildAssembly} from './twin/assembly.js';
-import {buildBody} from './twin/bodywork.js';
-import {buildTraffic} from './twin/traffic.js';
+import {buildControls} from './twin/control-units.js';
+import {buildProcessUnit} from './twin/process-units.js';
+import {buildStudyUnit} from './twin/study-units.js';
+import {buildSupply} from './twin/supply.js';
+import {buildVehicle,vehicleContact} from './twin/bodywork.js';
+import {buildCarrier} from './twin/carrier.js';
 import {buildFixture} from './twin/fixtures.js';
 import {buildServices} from './twin/services.js';
-import {buildFarm,buildJourney} from './twin/study.js';
+import {buildFarm,buildJourney,planting} from './twin/study.js';
 import {buildEmbedded,buildViewer} from './twin/console.js';
 import {dressCell} from './twin/hall.js';
 import {optics} from './twin/optics.js';
-import {studioPaint} from './twin/lighting.js';
+import {studioPaint,hallFinish} from './twin/lighting.js';
 import {buildArm} from './twin/arm.js';
 import {buildCell} from './twin/cell.js';
-import {batchStatic} from './twin/batch.js';
+import {batchStatic,batchEnamel} from './twin/batch.js';
 import {instrumentation, createReadouts} from './twin/readouts.js';
 
 const stage=document.querySelector('#scene-viewport');
@@ -50,7 +60,6 @@ function createFactory(){
   const animations=[],stations=[],stops=window.factoryStops;
   const state=window.factoryState;
   let paused=reduced.matches,raf=0,last=0,time=0,disposed=false;
-  const pointer=new THREE.Vector2(),pointerTarget=new THREE.Vector2();
   function geom(key,build){if(!geometryCache.has(key))geometryCache.set(key,build());return geometryCache.get(key);}
   function mesh(parent,geometry,material,x=0,y=0,z=0){const m=new THREE.Mesh(geometry,material);m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;parent.add(m);return m;}
   function box(parent,w,h,d,material,x=0,y=0,z=0){return mesh(parent,geom(`box:${w}:${h}:${d}`,()=>new THREE.BoxGeometry(w,h,d)),material,x,y,z);}
@@ -74,11 +83,16 @@ function createFactory(){
 
   const kit={batchStatic,mesh,geom,box,cylinder,rounded,ring,sphere,tube,standard,texture,white,steel,black,aluminum,graphite,rubber,cobalt,amber,glow};
 
+  const enamel=hallFinish(standard(0xffffff,.35,.32).clone());
+  kit.hallFinish=hallFinish;
+  enamel.vertexColors=true;
+  kit.batchEnamel=(group,shadow)=>batchEnamel(group,enamel,shadow);
   kit.shell=standard(0xdbe4ef,.22,.35);
   kit.trim=standard(0x152133,.31,.42);
   kit.light=new THREE.MeshBasicMaterial({color:0xf6fcff,toneMapped:false,fog:false});
   kit.orange=standard(0xff941a,.23,.33);
-  let plant,benchBuilt=false;
+  let road,benchBuilt=false;
+  const builders={buildAisle,buildWorks,buildExterior,buildSky,frameDeparture,buildVehicle,vehicleContact,buildCarrier,buildLineArms,buildAuxiliaryArms,buildGantry,buildFitter,buildLineServices,buildSupply,planting,buildControls,buildProcessUnit,buildStudyUnit};
   function platform(stop,index){
     const group=new THREE.Group();
     group.name='station-'+stop.id;
@@ -86,7 +100,7 @@ function createFactory(){
     group.position.set(stop.x,stop.baseY,0);
     group.scale.setScalar(stop.size);
     scene.add(group);
-    if(index){
+    if(index&&stop.id!=='water'){
       const fixture=new THREE.Group();
       buildFixture(fixture,kit,stop.id);
       batchStatic(fixture);
@@ -233,7 +247,7 @@ function createFactory(){
     // Neighboring stations show the initial chart frame. Upload new
     // high-resolution chart textures only for the machine under inspection.
     animateStation(station,t=>{
-      if(state.mode!=='project'||state.active!==station.userData.stopIndex||Math.abs(t-lastTime)<.1)return;
+      if(state.active!==station.userData.stopIndex||Math.abs(t-lastTime)<.1)return;
       lastTime=t;render(t);
     });
     return panel;
@@ -334,46 +348,7 @@ function createFactory(){
     animateStation(g,t=>{bead.material.emissiveIntensity=.65+Math.sin(t*.5)*.12;});
   }
   function waterCell(g){
-    g.userData.equipment='remote-water-treatment-scada';
-    // Process hardware behind the operator's console, on its own service plinth.
-    rounded(g,4.05,.15,1.55,graphite,0,.12,-1.68);
-    for(const [x,height] of [[-1.35,1.65],[0,1.95],[1.35,1.5]]){
-      const vessel=tank(g,x,-1.65,.49,height);vessel.name='water-treatment-vessel';
-      const gauge=box(g,.09,height*.55,.055,aqua,x,.75+height*.25,-1.14);gauge.name='tank-level-indicator';
-    }
-    tube(g,[[-1.35,.85,-1.15],[-1.35,.5,-.87],[0,.5,-.87],[0,.85,-1.15]],.06,steel);
-    tube(g,[[0,2.65,-1.65],[0,2.9,-1.65],[1.35,2.9,-1.65],[1.35,2.18,-1.65]],.055,steel);
-    for(const x of [-.85,.65]){
-      cylinder(g,.16,.35,cobalt,x,.47,-.78).rotation.z=Math.PI/2;
-      const valve=ring(g,.12,.025,amber,x,.72,-.78);valve.rotation.x=-Math.PI/2;
-    }
-    dataLink(g,'water-flow',[[-1.35,.86,-1.1],[-1.35,.52,-.83],[0,.52,-.83],[0,.86,-1.1]],aqua);
-    for(const x of [-.95,.95])column(g,x,.2,.65,1.45);
-    dashboard(g,'scada-supervisory-monitor','WATER TREATMENT / SCADA',(c,t)=>{
-      const levels=[.56+Math.sin(t*.25)*.06,.73+Math.sin(t*.25+.8)*.05,.43+Math.sin(t*.25+1.8)*.04];
-      for(let i=0;i<3;i++){
-        const x=65+i*250;c.fillStyle='#20394e';c.fillRect(x,192,150,235);
-        c.fillStyle='#4baacb';c.fillRect(x+9,419-218*levels[i],132,218*levels[i]);
-        c.strokeStyle='#adcadd';c.lineWidth=3;c.strokeRect(x,192,150,235);
-        c.fillStyle='#d7eaf5';c.font='34px monospace';c.fillText(`${Math.round(levels[i]*100)}%`,x+38,474);
-        c.font='25px monospace';c.fillText(['RAW','TREAT','OUT'][i],x+25,170);
-      }
-      c.strokeStyle='#61b5d1';c.lineWidth=7;c.beginPath();c.moveTo(215,330);c.lineTo(315,330);c.moveTo(465,330);c.lineTo(565,330);c.stroke();
-      c.fillStyle='#94e4c0';c.font='34px Arial';c.fillText('REMOTE',865,205);c.fillText('CONTROL',865,246);
-      c.fillStyle='#254d50';c.fillRect(850,286,270,78);c.fillStyle='#baf1d8';c.font='34px Arial';c.fillText('PUMP ON',885,337);
-      c.fillStyle='#88aabf';c.font='26px monospace';c.fillText('STATUS / ACK',865,405);
-      chart(c,65,520,1040,105,t*.4);c.fillStyle='#8faec3';c.font='25px monospace';c.fillText('PLC TELEMETRY  /  REMOTE COMMANDS',65,685);
-    },{x:-.18,y:1.75,z:.77,w:2.65,h:1.57});
-    rounded(g,2.95,.12,.56,white,-.18,.82,1.02);rounded(g,1.6,.035,.31,graphite,-.36,.91,1.05);
-    rounded(g,.63,1.2,.56,white,1.7,.88,-.4);screen(g,'PLC','NETWORK',.49,.32,1.7,1.2,-.09);
-    const tablet=dashboard(g,'remote-control-terminal','REMOTE',(c,t)=>{
-      c.fillStyle='#86d6e6';c.font='64px Arial';c.fillText('WEB CONTROL',65,240);
-      c.fillStyle='#25504c';c.fillRect(65,300,1060,160);c.fillStyle='#c0f7d8';c.font='70px Arial';c.fillText('PUMP / VALVE',125,402);
-      c.fillStyle='#9fbbce';c.font='40px monospace';c.fillText('COMMAND ↔ STATUS',65,565);
-    },{x:1.68,y:1.34,z:.98,w:.68,h:.92});tablet.rotation.y=-.2;
-    column(g,1.68,.2,.95,.6);
-    dataLink(g,'scada-plc-network',[[1.7,1,-.09],[1.72,.4,.4],[.9,.4,.72],[.9,1.2,.77]],aqua,true);
-    dataLink(g,'remote-command-link',[[1.68,.85,.98],[1.92,.4,.8],[1.92,.4,-.36],[1.7,.75,-.4]],green,true);
+    animateStation(g,buildWaterBay(g,kit));
   }
   function batteryCell(g){
     g.userData.equipment='battery-charge-discharge-monitoring';
@@ -433,7 +408,7 @@ function createFactory(){
   const machines={g90:lampCell,vision:visionCell,process:dispensingCell,
     water:waterCell,battery:batteryCell,'local-llm':llmMonitoring};
 
-  // Build the selected career’s project models only on first inspection.
+  // Reuse each machine in its full-sized road bay and its instrumented close-up.
   function enclosure(g,i){
     const cell=new THREE.Group();
     const {plc}=buildCell(cell,kit,i);
@@ -467,66 +442,104 @@ function createFactory(){
     readouts[i]=instrumentation(g,id,arm,plc);
   }
 
-  const visible3D=()=>state.mode==='factory'||state.mode==='project';
-  let revision=0,highlight=-1,chosen=null,focusNode=null;
-  let detail=Number(state.mode==='project');
+  const visible3D=()=>state.mode==='road'||state.mode==='factory'||state.mode==='project';
+  let revision=0;
   let centerX=stops[state.active].x,scaleFactor=stops[state.active].size;
   let baseY=stops[state.active].baseY;
-  const scrub=document.querySelector('#scrub'),clock=document.querySelector('#clock');
-  const cursor=new THREE.Vector2(),aim=new THREE.Vector3();
+  const lineMap=document.querySelector('#line-map');
+  const aim=new THREE.Vector3();
   const toward=(x,to,speed)=>Math.abs(x-to)<.0004?to:x+(to-x)*speed;
+  const caption=document.querySelector('#station-card');
+  const phase=document.querySelector('#build-stage');
+  const dolly=followRoad(state.active,stops.length-1);
+  const portfolio=stage.parentElement;
+  const dispatch=document.querySelector('#dispatch');
+  const finalBay=()=>state.mode==='road'&&state.active===stops.length-1;
+  let moving=false,previousMode;
+  // A visit from the map or from the project notes is for inspection.
+  // Only play automatically on arrival along the line.
+  let dwell=Infinity,driveTime=null,restorePause=false;
+  function playDeparture(){
+    if(!finalBay()||disposed||driveTime!==null||dwell===0)return;
+    dwell=0;
+    restorePause=paused;
+    motion(false);
+  }
+  function revealPlan(){
+    // Preserve the last WebGL frame just for the roof-to-floor dissolve.
+    // Both views share the map projection, including in portrait.
+    const roof=document.createElement('canvas');
+    roof.className='roof-transition';
+    roof.width=canvas.width;roof.height=canvas.height;
+    roof.setAttribute('aria-hidden','true');
+    roof.getContext('2d').drawImage(canvas,0,0);
+    window.dispatchEvent(new Event('factory-departed'));
+    draw();
+    stage.append(roof);
+    const fade={duration:1150,easing:'ease-in-out'};
+    roof.animate({opacity:[1,0]},fade).onfinish=()=>roof.remove();
+    lineMap.animate({opacity:[0,0,1]},fade);
+  }
+  function advanceDeparture(delta){
+    if(driveTime===null){
+      if(moving||state.drag||paused||!finalBay())return null;
+      dwell-=delta;
+      if(dwell>0)return null;
+      driveTime=0;
+      portfolio.dataset.driving='';
+      lineMap.hidden=false;
+      dispatch.textContent='Skip to overview';
+      labelMotion();
+    }else if(!paused)driveTime=Math.min(dispatchDuration,driveTime+Math.min(delta,.12));
+    return departureAt(driveTime);
+  }
   function select(){
+    const entering=previousMode!==state.mode;
+    stage.querySelector('.roof-transition')?.remove();
+    if(restorePause){paused=true;restorePause=false;}
+    driveTime=null;
+    dwell=finalBay()&&!entering&&!paused&&!reduced.matches?2.4:Infinity;
+    delete portfolio.dataset.driving;
+    dispatch.hidden=!finalBay()||disposed;
+    dispatch.textContent='Play drive-out';
+    labelMotion();
+    previousMode=state.mode;
     if(!visible3D())return;
     const project=state.mode==='project';
-    if(!project&&!plant)plant=buildPlant(renderer,kit,{buildAisle,buildWorks,buildAssembly,buildBody,buildTraffic});
+    if(entering)caption.style.opacity=phase.style.opacity='';
+    if(!project){
+      if(!road)road=buildRoad(renderer,kit,builders,stops);
+      if(entering)dolly.advance(state.active,0,true);
+    }
     if(project){
       if(!benchBuilt){buildBench(scene,kit);benchBuilt=true;}
-      if(!detail)focusNode=chosen?.node||plant?.presets[state.zone];
-      for(const p of stops)if(p.zone===state.zone)prepareStation(p);
-      if(!detail){
+      for(const p of stops)if(p.zone===state.zone){
+        prepareStation(p);
+        const g=stations[p.index];
+        scene.add(g);g.position.set(p.x,p.baseY,0);g.rotation.y=0;g.scale.setScalar(p.size);
+      }
+      if(entering){
         const p=stops[state.active];
         centerX=p.x;scaleFactor=p.size;baseY=p.baseY;
       }
     }
-    hover(-1);
     if(project&&[2,3,4].includes(state.active)&&!enclosures.has(state.active)){
       const {cell}=enclosure(stations[state.active],state.active);
       enclosures.set(state.active,cell);
     }
     for(const [i,cell] of enclosures)cell.visible=project&&i===state.active;
-    stations.forEach((g,i)=>g.visible=stops[i].zone===state.zone);
-    stage.dataset.currentStation=project?String(state.active):'';
-    scrub.hidden=clock.hidden=project;
+    stations.forEach((g,i)=>g.visible=project&&stops[i].zone===state.zone);
+    stage.dataset.currentStation=String(state.active);
     revision++;
     wake();
   }
-  function overviewCamera(w,h,flight){
-    const tall=state.portrait;
-    camera.clearViewOffset();
-    camera.aspect=w/h;camera.near=.18;camera.far=115;
-    camera.position.set(tall?-3.85:-4.21,tall?4.81:4.45,tall?12.3:11);
-    camera.rotation.set(-(tall?.356:.268)-pointer.y,-(tall?.493:.507)-pointer.x,0,'YXZ');
-    let focal=state.focal;
-    // Push into the chosen cell, then reveal its project bench.
-    if(flight>0&&focusNode){
-      aim.copy(focusNode.position);aim.y=1.27;
-      const dx=aim.x-camera.position.x,dz=camera.position.z-aim.z;
-      camera.rotation.y=THREE.MathUtils.lerp(camera.rotation.y,-Math.atan2(dx,dz),flight);
-      camera.rotation.x=THREE.MathUtils.lerp(camera.rotation.x,-Math.atan2(camera.position.y-aim.y,Math.hypot(dx,dz)),flight);
-      camera.position.lerp(aim,flight*.52);
-      focal*=1+flight*.32;
-    }
-    camera.fov=THREE.MathUtils.radToDeg(2*Math.atan(h/(2*focal)));
-    camera.updateProjectionMatrix();camera.updateMatrixWorld();
-  }
   function detailCamera(w,h,travel){
     const {portrait}=state;
-    const approach=(1-THREE.MathUtils.smoothstep(detail,.48,1));
     const yaw=portrait?-.19:.29;
-    const elevation=.37+.12*approach;
-    const distance=(18+7*travel+3*approach)*scaleFactor;
+    const elevation=.37;
+    const distance=(18+7*travel)*scaleFactor;
     const inspectUnit=portrait?Math.min(w/7.6,h/14.7):Math.min(w/11.2,h/7.3);
-    const scale=inspectUnit/scaleFactor*(1-.33*travel-.38*approach);
+    const scale=inspectUnit/scaleFactor*(1-.33*travel);
     const height=[0,2,3,4].includes(state.active)?1.82:1.42;
     aim.set(centerX,height*scaleFactor+baseY,0);
     camera.position.set(Math.sin(yaw)*Math.cos(elevation),Math.sin(elevation),Math.cos(yaw)*Math.cos(elevation))
@@ -537,29 +550,37 @@ function createFactory(){
     camera.lookAt(aim);camera.updateMatrixWorld();
     return distance;
   }
-  function showTime(){
-    const seconds=time%24;
-    const centis=Math.floor(seconds*100);
-    const two=n=>String(n).padStart(2,'0');
-    clock.textContent='00:'+two(Math.floor(centis/100))+'.'+two(centis%100);
-    scrub.value=seconds;
-    scrub.style.setProperty('--time',seconds/24*100+'%');
-  }
   function draw(delta=0){
     const speed=reduced.matches||paused?1:1-Math.exp(-delta*8.6);
-    const end=Number(state.mode==='project');
-    const step=delta/.95;
-    detail=speed===1?end:THREE.MathUtils.clamp(detail+(end?step:-step),0,1);
-    stage.style.opacity=String(THREE.MathUtils.smoothstep(Math.abs(detail-.48),0,.21));
     const w=stage.clientWidth,h=stage.clientHeight;
-    if(detail<.48){
-      if(!plant)return;
-      if(speed===1)pointer.copy(pointerTarget);
-      else pointer.lerp(pointerTarget,speed);
-      if(pointer.distanceToSquared(pointerTarget)<.000001)pointer.copy(pointerTarget);
-      overviewCamera(w,h,THREE.MathUtils.smoothstep(detail,0,.55));
-      plant.draw(camera,time,highlight,chosen,detail===0&&pointer.equals(pointerTarget),renderOptics,quality);
-      showTime();
+    moving=false;
+    if(state.mode==='road'||state.mode==='factory'){
+      const overview=state.mode==='factory';
+      const drag=driveTime===null?state.drag||0:0;
+      moving=dolly.advance(state.active+(reduced.matches?0:drag),Math.min(delta,.075),reduced.matches,!!drag);
+      const p=dolly.position;
+      // Keep the title tied to the approaching bay, even during long jumps.
+      if(moving||caption.style.opacity){
+        const distance=Math.abs(p-state.active);
+        caption.style.opacity=distance<.035?'':String(1-THREE.MathUtils.smoothstep(distance,.035,.67));
+        phase.style.opacity=distance<.035?'':String(1-THREE.MathUtils.smoothstep(distance,.035,.23));
+      }
+      for(const stop of stops){
+        const i=stop.index;
+        const visible=overview||(i>=p-1.02 && i<=p+2.55);
+        if(visible){
+          prepareStation(stop);
+          road.place(i,stations[i]);
+        }
+        if(stations[i])stations[i].visible=visible;
+      }
+      animations.forEach(fn=>fn(time));
+      if(stations[0]?.visible)arm.update(time);
+      const shot=advanceDeparture(delta);
+      const mapRect=overview||shot?.match?lineMap.getBoundingClientRect():null;
+      road.draw(camera,w,h,state.portrait,dolly,time,renderOptics,quality,moving,
+        {overview,shot,mapRect,delivered:state.delivered});
+      if(driveTime===dispatchDuration)revealPlan();
       return;
     }
     const next=stops[state.active];
@@ -570,9 +591,9 @@ function createFactory(){
     const distance=detailCamera(w,h,travel);
     animations.forEach(fn=>fn(time));
     if(stations[0]?.visible)signals=arm.update(time);
-    renderOptics(scene,revision,distance,detail,quality);
-    const showTags=state.mode==='project'&&travel<.075;
-    renderTags(camera,readouts[state.active],time,signals,showTags?THREE.MathUtils.smoothstep(detail,.85,1):0);
+    renderOptics(scene,revision,distance,1,quality);
+    const showTags=travel<.075;
+    renderTags(camera,readouts[state.active],time,signals,showTags?1:0);
   }
   function frame(now){
     raf=0;
@@ -585,89 +606,37 @@ function createFactory(){
     last=now;
     if(!paused)time+=delta;
     draw(delta);
-    if(!paused||detail!==Number(state.mode==='project'))raf=requestAnimationFrame(frame);
+    if(!raf&&(!paused||moving))raf=requestAnimationFrame(frame);
   }
   function wake(){
     if(!disposed&&!raf){last=0;raf=requestAnimationFrame(frame);}
   }
   function setResolution(){
     const w=stage.clientWidth,h=stage.clientHeight;
-    const ratio=quality*Math.min(Math.max(devicePixelRatio,1.16),1.75,Math.sqrt(2650000/Math.max(w*h,1)));
+    // Supersample fine cables and metal edges when the frame budget
+    // allows it. Retain the lower tiers for slower GPUs and swipes.
+    const high=quality>.99;
+    const density=THREE.MathUtils.clamp(devicePixelRatio,high?1.33:1.16,high?2:1.75);
+    const ratio=quality*Math.min(density,Math.sqrt((high?3300000:2650000)/Math.max(w*h,1)));
     renderer.setDrawingBufferSize(w,h,ratio);
   }
   function resize(){
     setResolution();
-    if(visible3D())draw();
     wake();
   }
-  function pick(event){
-    const rect=canvas.getBoundingClientRect();
-    cursor.set((event.clientX-rect.left)/rect.width*2-1,1-(event.clientY-rect.top)/rect.height*2);
-    return plant?.pick(cursor,camera);
-  }
-  const buttons=[...document.querySelectorAll('#cell-map button')];
-  const hint=document.querySelector('#map-instruction'),prompt=hint.textContent;
-  function hover(i,hit=null){
-    if(highlight===i&&chosen===hit)return;
-    highlight=i;chosen=hit;
-    hint.textContent=i<0?prompt:buttons[i].querySelector('span').textContent;
-    canvas.style.cursor=i>=0?'pointer':'grab';
-    buttons.forEach((b,k)=>b.classList.toggle('hot',k===i));
-    wake();
-  }
-  buttons.forEach((b,i)=>{
-    b.addEventListener('focus',()=>{if(b.matches(':focus-visible'))hover(i);});
-    b.addEventListener('blur',()=>hover(-1));
-    b.addEventListener('pointerenter',()=>hover(i));
-    b.addEventListener('pointerleave',()=>hover(-1));
-  });
-  let drag=null,moved=false;
-  canvas.addEventListener('pointerdown',e=>{
-    if(state.mode!=='factory'||e.button!==0||!e.isPrimary)return;
-    moved=false;drag={x:e.clientX,y:e.clientY};
-    canvas.setPointerCapture(e.pointerId);
-  });
-  canvas.addEventListener('pointermove',e=>{
-    if(state.mode!=='factory'||detail>0)return;
-    if(drag){
-      const dx=(drag.x-e.clientX)/innerWidth,dy=(e.clientY-drag.y)/innerHeight;
-      if(!moved&&Math.hypot(dx,dy)<.016)return;
-      moved=true;
-      pointerTarget.set(THREE.MathUtils.clamp(dx,-.33,.36),THREE.MathUtils.clamp(dy,-.15,.21));
-      hover(-1);canvas.style.cursor='grabbing';wake();return;
-    }
-    if(e.pointerType==='mouse'){
-      const hit=pick(e);
-      hover(hit?.zone??-1,hit);
-    }
-  });
-  function release(){
-    drag=null;pointerTarget.set(0,0);wake();
-    if(moved)canvas.style.cursor='grab';
-  }
-  canvas.addEventListener('pointerup',release);
-  canvas.addEventListener('pointercancel',release);
-  canvas.addEventListener('pointerleave',()=>hover(-1));
-  canvas.addEventListener('click',e=>{
-    if(moved||state.mode!=='factory'||detail>0)return;
-    const hit=pick(e);
-    if(hit){
-      hover(hit.zone,hit);
-      window.dispatchEvent(new CustomEvent('factory-select',{detail:hit.zone}));
-    }
-  });
-  scrub.addEventListener('input',()=>{
-    motion(true);
-    time=Math.min(Number(scrub.value),23.999);
-    showTime();
-  });
   function labelMotion(){
     motionButton.setAttribute('aria-pressed',String(paused));
-    motionButton.setAttribute('aria-label',paused?'Enable ambient motion':'Pause ambient motion');
+    motionButton.setAttribute('aria-label',driveTime===null?
+      (paused?'Enable ambient motion':'Pause ambient motion'):(paused?'Resume drive-out':'Pause drive-out'));
   }
   function motion(value){
-    paused=value;pointer.set(0,0);pointerTarget.set(0,0);labelMotion();wake();
+    paused=value;labelMotion();wake();
   }
+  dispatch.addEventListener('click',()=>{
+    if(driveTime===null)playDeparture();
+    else window.dispatchEvent(new Event('factory-departed'));
+  });
+  window.addEventListener('factory-dispatch',()=>{if(!paused)playDeparture();});
   motionButton.addEventListener('click',()=>motion(!paused));
   reduced.addEventListener('change',()=>motion(reduced.matches));
   window.addEventListener('factory-mode',select);
@@ -675,7 +644,8 @@ function createFactory(){
   document.addEventListener('visibilitychange',wake);
   window.addEventListener('factory-resume',wake);
   canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();disposed=true;cancelAnimationFrame(raf);fail('WebGL context lost');});
-  setResolution();select();draw();labelMotion();
+  setResolution();select();if(visible3D())draw();labelMotion();
+  if(paused){cancelAnimationFrame(raf);raf=0;}
   stage.classList.add('webgl-ready');
   window.dispatchEvent(new CustomEvent('factory-ready'));
 }

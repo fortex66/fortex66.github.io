@@ -26,6 +26,33 @@ export function batchStatic(root) {
   return root;
 }
 
+// Flatten a rigid group of solid-colour meshes into one draw. Carry the
+// original paint tints as vertex colours so moving parts keep their detail
+// without binding one material per bolt, housing and handle.
+export function batchEnamel(root,paint,castShadow=false){
+  if(!root.children.length)return;
+  root.updateWorldMatrix(true,true);
+  const geometry=combine(root.children,root.matrixWorld.clone().invert());
+  const colors=new Float32Array(geometry.attributes.position.count*3);
+  // Untextured enamel uses the UV pair for the original surface finish.
+  const finish=geometry.attributes.uv;
+  let i=0;
+  for(const mesh of root.children){
+    const c=mesh.material.color.clone().multiplyScalar(1/paint.color.r);
+    const [metal,rough]=mesh.material.userData.finish||[.25,.42];
+    for(let n=mesh.geometry.attributes.position.count;n>0;n--){
+      finish.setXY(i,metal,rough);
+      c.toArray(colors,3*i++);
+    }
+  }
+  geometry.setAttribute('color',new THREE.BufferAttribute(colors,3));
+  const part=new THREE.Mesh(geometry,paint);
+  part.castShadow=castShadow;
+  part.receiveShadow=true;
+  root.clear().add(part);
+  return root;
+}
+
 function combine(group, inverse) {
   let vertices = 0, count = 0;
   for (const {geometry} of group) {

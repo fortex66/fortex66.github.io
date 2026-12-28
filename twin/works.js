@@ -1,8 +1,9 @@
 import * as THREE from '../vendor/three.module.min.js';
 
-// Six 11 m structural bays. Keep all building services above the moving
+// Repeat 11 m structural bays. Keep all building services above the moving
 // equipment and leave the full width of the centre aisle unobstructed.
-export function buildWorks(root,kit) {
+export function buildWorks(root,kit,extra=0) {
+  const more=extra*11,midpoint=-20-more/2;
   const {geom,mesh,texture,standard,steel,shell,trim,light,orange,black}=kit;
   const hall=new THREE.Group();
   hall.name='Assembly hall';
@@ -25,6 +26,42 @@ export function buildWorks(root,kit) {
     p.scale.set(r,length,r);
   }
 
+  // Utility trolleys hang outside the moving tooling envelope. A festoon
+  // carries the feed between the fixed stop and the sliding hose reel.
+  function balancer(side,z) {
+    const x=side*5.58;
+    const loop=geom('hall-festoon',()=>new THREE.TubeGeometry(new THREE.CatmullRomCurve3([
+      [0,0,0],[0,-.52,.055],[0,-.65,.255],[0,-.52,.465],[0,0,.52]
+    ].map(p=>new THREE.Vector3(...p))),12,.026,5));
+    for(let i=0;i<4;i++){
+      const stop=z+i*.52;
+      beam(.23,.205,.162,trim,x,6.07,stop);
+      if(i<3)mesh(hall,loop,black,x,6.016,stop);
+    }
+    beam(.31,.21,.56,safety,x,5.942,z);
+    beam(.12,.83,.105,zinc,x,5.54,z);
+    beam(.16,.24,.18,trim,x,5.085,z);
+    // Flanged reel, rubber pendant and spring return line.
+    for(const [dx,r,d,m] of [[0,.265,.26,black],[-.144,.313,.059,safety],
+      [.144,.313,.059,safety],[-.182,.162,.044,trim],[-.21,.085,.034,zinc]]){
+      const disk=mesh(hall,rod,m,x+side*dx,4.84,z);
+      disk.rotation.z=Math.PI/2;disk.scale.set(r,d,r);
+    }
+    const coil=geom('hall-coil',()=>{
+      const helix=[];
+      for(let j=0;j<=54;j++)helix.push(new THREE.Vector3(.084*Math.sin(j*Math.PI/3),
+        -j*.022,.084*Math.cos(j*Math.PI/3)));
+      return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(helix),72,.019,5);
+    });
+    beam(.08,.65,.07,black,x,4.46,z+.22);
+    mesh(hall,coil,rail,x,4.17,z+.136);
+    beam(.044,1.69,.041,trim,x,3.661,z+.136);
+    beam(.131,.414,.135,safety,x,2.765,z+.136);
+    beam(.155,.114,.153,black,x,2.924,z+.136);
+    beam(.067,.153,.052,trim,x-side*.063,2.751,z+.145);
+    beam(.142,.077,.142,trim,x,2.552,z+.136);
+  }
+
   // Bake fine seams and falloff into the large surfaces. The short-axis
   // ceiling ribs soften to a neutral grey as the roof recedes.
   function finish(draw,width,height,repeatX=1,repeatY=1) {
@@ -40,33 +77,36 @@ export function buildWorks(root,kit) {
     p.scale.set(w,h,1);
     return p;
   }
-  const cladding=finish(wallPanels,512,512,6);
+  const cladding=finish(wallPanels,512,512,6+extra);
   const endWall=finish(wallPanels,512,512,4);
-  const ceiling=finish(decking,256,128,12,13);
-  sheet(46,10,endWall,0,5,-55.99);
-  sheet(46,72,ceiling,0,9.995,-20).rotation.x=Math.PI/2;
+  const ceiling=finish(decking,256,128,12,13+extra*2);
+  // Leave a physical opening under the lintel. The camera and the finished
+  // vehicle pass through the same doorway into the yard.
+  for(const s of [-1,1])sheet(19.3,10,endWall,s*13.35,5,-55.99-more);
+  beam(7.41,4.5,.115,slate,0,7.75,-55.92-more);
+  sheet(46,72+more,ceiling,0,9.995,midpoint).rotation.x=Math.PI/2;
   for (const side of [-1,1]) {
-    sheet(72,10,cladding,side*22.99,5,-20,-side*Math.PI/2);
-    for (const y of [1.04,4.57,8.07]) beam(.16,.143,71.92,slate,side*22.86,y,-20);
+    sheet(72+more,10,cladding,side*22.99,5,midpoint,-side*Math.PI/2);
+    for (const y of [1.04,4.57,8.07]) beam(.16,.143,71.92+more,slate,side*22.86,y,midpoint);
   }
 
   // A folded steel sectional door at the far end of the main aisle.
-  for (const x of [-17.3,-9.8,0,9.8,17.3]) {
-    const width=x===0?7.87:5.51;
-    beam(width,5.9,.15,trim,x,2.952,-55.88);
-    beam(width-.42,5.48,.123,slate,x,2.748,-55.741);
-    for (let k=1;k<10;k++) beam(width-.46,.048,.032,trim,x,k*.544,-55.674);
-    beam(width-.5,.58,.054,black,x,2.945,-55.653);
-    for(let k=-2;k<=2;k++)beam(width*.151,.426,.039,zinc,x+k*width*.174,2.94,-55.61);
-    beam(width-.1,.279,.411,navy,x,5.653,-55.508);
-    beam(width*.45,.096,.118,light,x,5.64,-55.291);
-    for (const s of [-1,1]) beam(.12,1.23,.126,safety,x+s*(width/2-.1),.619,-55.689);
+  for (const x of [-17.3,-9.8,9.8,17.3]) {
+    const width=5.51;
+    beam(width,5.9,.15,trim,x,2.952,-55.88-more);
+    beam(width-.42,5.48,.123,slate,x,2.748,-55.741-more);
+    for (let k=1;k<10;k++) beam(width-.46,.048,.032,trim,x,k*.544,-55.674-more);
+    beam(width-.5,.58,.054,black,x,2.945,-55.653-more);
+    for(let k=-2;k<=2;k++)beam(width*.151,.426,.039,zinc,x+k*width*.174,2.94,-55.61-more);
+    beam(width-.1,.279,.411,navy,x,5.653,-55.508-more);
+    beam(width*.45,.096,.118,light,x,5.64,-55.291-more);
+    for (const s of [-1,1]) beam(.12,1.23,.126,safety,x+s*(width/2-.1),.619,-55.689-more);
   }
 
   // Open-web roof girders, alternating full portal frames and lighter
   // secondary trusses. The diagonal members meet at the two steel chords.
-  const columns=[10.5,-.5,-11.5,-22.5,-33.5,-44.5,-55.5];
-  for (let i=0;i<13;i++) {
+  const columns=Array.from({length:7+extra},(_,i)=>10.5-i*11);
+  for (let i=0;i<13+extra*2;i++) {
     const z=10.5-i*5.5;
     const web=i%2?.073:.099;
     for (const y of [8.724,9.784]) beam(45.7,.151,web*2.4,zinc,0,y,z);
@@ -79,30 +119,38 @@ export function buildWorks(root,kit) {
   }
   for(const side of [-1,1]) {
     // Rolled stanchions, base shoes, steel cap plates and pale enamel webs.
-    for(const z of columns)for(const x of [6.15,15,22]){
+    // On ROAD, move the inner columns between the machines and support
+    // the runway from the outside so neither line is hidden from the aisle.
+    const inner=extra?8.38:6.15;
+    for(const z of columns)for(const x of [inner,15,22]){
       const cx=x*side;
       beam(.732,.17,.778,trim,cx,.088,z);
       beam(.588,.501,.577,slate,cx,.391,z);
-      beam(.452,8.33,.429,x===6.15?shell:zinc,cx,4.634,z);
+      beam(.452,8.33,.429,x===inner?shell:zinc,cx,4.634,z);
       for(const s of [-1,1])beam(.504,8.24,.034,zinc,cx,4.681,z+s*.224);
       beam(.654,.203,.633,slate,cx,8.551,z);
       beam(.053,7.82,.064,trim,cx-side*.231,4.565,z-.107);
-      if(x===6.15) {
+      if(x===inner) {
         beam(.062,4.53,.064,steel,cx-side*.24,2.896,z+.063);
         beam(.071,.442,.288,trim,cx-side*.261,1.46,z);
         beam(.078,.108,.248,orange,cx-side*.267,1.53,z);
-        beam(1.10,.174,.394,slate,cx+side*.383,4.886,z);
-        beam(.996,.133,.157,zinc,cx+side*.498,4.548,z).rotation.z=side*.645;
+        if(extra){
+          beam(2.01,.174,.394,slate,cx-side*.91,4.886,z);
+          beam(1.74,.133,.157,zinc,cx-side*.88,4.548,z).rotation.z=-side*.41;
+        }else{
+          beam(1.10,.174,.394,slate,cx+side*.383,4.886,z);
+          beam(.996,.133,.157,zinc,cx+side*.498,4.548,z).rotation.z=side*.645;
+        }
       }
     }
     // Blue motor runway and pneumatic supply lines over the fenced cells.
     const runway=side*6.81;
-    beam(.193,.377,71.22,rail,runway,5.214,-20);
-    for(const y of [5.012,5.41])beam(.388,.078,71.31,navy,runway,y,-20);
-    beam(.127,.073,71.32,steel,runway,5.474,-20);
-    pipe(.079,71.29,zinc,side*7.2,5.065,-20);
-    pipe(.053,71.29,black,side*7.2,5.264,-20);
-    for(let j=0;j<26;j++){
+    beam(.193,.377,71.22+more,rail,runway,5.214,midpoint);
+    for(const y of [5.012,5.41])beam(.388,.078,71.31+more,navy,runway,y,midpoint);
+    beam(.127,.073,71.32+more,steel,runway,5.474,midpoint);
+    pipe(.079,71.29+more,zinc,side*7.2,5.065,midpoint);
+    pipe(.053,71.29+more,black,side*7.2,5.264,midpoint);
+    for(let j=0;j<26+extra*4;j++){
       const z=14.625-j*2.75;
       beam(.268,.367,.064,navy,runway,5.219,z);
       beam(.366,.055,.111,zinc,side*7.132,4.999,z);
@@ -110,34 +158,56 @@ export function buildWorks(root,kit) {
     }
 
     if(side>0){
-      for(const y of [5.635,5.923])beam(.051,.04,26.17,safety,runway-.12,y,-7.625);
-      for(let i=0;i<=20;i++)beam(.048,.45,.048,safety,runway-.12,5.714,5.436-i*1.304);
+      for(const y of [5.635,5.923])beam(.051,.04,26.17+more,safety,runway-.12,y,-7.625-more/2);
+      for(let i=0;i<=20+Math.floor(more/1.304);i++)beam(.048,.45,.048,safety,runway-.12,5.714,5.436-i*1.304);
     }
     // Service headers along the roof. Cable trays are suspended from alternate
     // crossbeams; white diffusers repeat in perspective down the whole hall.
     const spine=side*5.46;
-    for(const y of [8.78,9.725])beam(.132,.099,71.84,slate,spine,y,-20);
-    for(let j=0;j<39;j++){
-      const z=-55.53+(j+.5)*11/6;
+    for(const y of [8.78,9.725])beam(.132,.099,71.84+more,slate,spine,y,midpoint);
+    for(let j=0;j<39+extra*6;j++){
+      const z=-55.53-more+(j+.5)*11/6;
       beam(.067,.073,2.04,zinc,spine,9.25,z).rotation.x=j%2?.476:-.476;
     }
     for (const [x,y,r,m] of [[4.52,8.361,.121,slate],[4.86,8.42,.072,steel],
       [8.04,8.298,.145,zinc],[8.411,8.347,.104,trim],[17.16,8.346,.115,slate]]) {
-      pipe(r,71.74,m,x*side,y,-20);
+      pipe(r,71.74+more,m,x*side,y,midpoint);
     }
     for (const x of [1.58,5.82,10.36,18.42]) {
       const cx=side*x;
-      beam(.13,.13,71.83,slate,cx,8.033,-20);
-      for(let j=0;j<13;j++){
+      beam(.13,.13,71.83+more,slate,cx,8.033,midpoint);
+      for(let j=0;j<13+extra*2;j++){
         const z=10.5-j*5.5;
         beam(.051,.646,.06,zinc,cx,8.35,z);
         beam(.314,.103,3.04,trim,cx,7.926,z+1.52);
         beam(.286,.089,2.972,light,cx,7.844,z+1.52);
+        beam(.237,.035,2.881,light,cx,7.788,z+1.52);
       }
     }
     for(const z of columns)for(const x of [4.68,8.23,17.16]){
       beam(.942,.064,.069,slate,x*side,8.13,z);
       for(const dx of [-.428,.428])beam(.054,.544,.054,zinc,x*side+dx,8.403,z);
+    }
+    if(extra){
+      // A busway, cable tray and lighter tool rail run underneath the
+      // ceiling services, leaving the taller glass-handling bridges free.
+      const length=71.6+more;
+      const railX=side*5.58;
+      beam(.104,.207,length,safety,railX,6.31,midpoint);
+      for(const y of [6.187,6.433])beam(.293,.057,length,y===6.187?trim:safety,railX,y,midpoint);
+      beam(.61,.064,length,slate,side*4.9,6.69,midpoint);
+      for(const x of [4.61,5.19])beam(.047,.151,length,zinc,side*x,6.78,midpoint);
+      for(const [x,m] of [[4.73,black],[4.9,rail],[5.07,trim]])pipe(.078,length,m,side*x,6.814,midpoint);
+      for(let i=0;i<13+extra*2;i++){
+        const z=10.5-i*5.5;
+        for(const x of [4.32,5.58])beam(.055,2.04,.063,zinc,side*x,7.63,z);
+        beam(1.49,.106,.145,slate,side*4.96,6.606,z);
+        beam(.27,.164,.241,navy,railX,6.523,z);
+      }
+      for(let i=0;i<6+extra;i++){
+        // Park the retractable cables between stops, clear of both displays.
+        if(i<5+extra&&i%3===(side<0?0:1))balancer(side,8.1-i*11+4.96);
+      }
     }
   }
 
@@ -201,6 +271,66 @@ export function buildWorks(root,kit) {
   // out the entire floor in the directional shadow capture.
   hall.traverse(o=>{if(o.isMesh)o.castShadow=false;});
   kit.batchStatic(hall);
+  return buildDoor(root,kit,-55.75-more,slate,zinc,safety);
+}
+
+// Eleven half-metre insulated sections follow a curved track above the light
+// booth. Sample the track by arc length so the joints stay together even on
+// the quarter-turn and the door reverses cleanly on an interrupted departure.
+function buildDoor(root,kit,z,slate,zinc,safety){
+  const {box,steel,black,trim,light}=kit;
+  const frame=new THREE.Group();
+  root.add(frame);
+  const height=5.5,radius=.94,bend=radius*Math.PI/2;
+  for(const s of [-1,1]){
+    box(frame,.24,5.64,.32,trim,s*3.773,2.82,z);
+    box(frame,.09,5.51,.045,steel,s*3.677,2.76,z+.15);
+    box(frame,.27,1.25,.37,safety,s*3.773,.628,z);
+    for(const y of [.32,.88])box(frame,.276,.115,.38,black,s*3.773,y,z);
+    for(let i=0;i<9;i++){
+      const a=(i+.5)*Math.PI/18;
+      box(frame,.135,bend/9+.01,.12,zinc,s*3.744,height+radius*Math.sin(a),
+        z+radius*(1-Math.cos(a))).rotation.x=a;
+    }
+    box(frame,.127,.114,5.68,zinc,s*3.744,height+radius,z+radius+2.84);
+    for(const d of [1.25,5.6])box(frame,.053,2.2,.053,steel,s*3.744,7.54,z+d);
+  }
+  box(frame,7.82,.418,.215,trim,0,5.71,z+.225);
+  box(frame,4.96,.073,.07,light,0,5.725,z+.348);
+  frame.traverse(o=>{o.castShadow=false;});
+  kit.batchStatic(frame);
+  const shutter=new THREE.Group();
+  shutter.name='Dispatch shutter';
+  shutter.position.z=z;root.add(shutter);
+  const pane=new THREE.Group();
+  box(pane,7.431,.503,.114,trim);
+  box(pane,7.39,.473,.131,slate);
+  for(const s of [-1,1]){
+    box(pane,7.37,.022,.014,zinc,0,.227,s*.067);
+    for(const x of [-3.421,-1.396,1.396,3.421])box(pane,.068,.093,.019,steel,x,-.192,s*.07);
+  }
+  const windowPane=pane.clone();
+  for(const s of [-1,1]){
+    box(windowPane,7.27,.412,.023,black,0,0,s*.079);
+    for(let k=-2;k<=2;k++)box(windowPane,1.238,.313,.028,zinc,k*1.385,0,s*.095);
+  }
+  for(const piece of [pane,windowPane]){
+    if(kit.batchEnamel)kit.batchEnamel(piece);
+    else kit.batchStatic(piece);
+  }
+  for(let i=0;i<11;i++)shutter.add((i===5?windowPane:pane).clone());
+  function door(open){
+    const travel=THREE.MathUtils.clamp(open,0,1)*(height+bend);
+    for(let i=0;i<shutter.children.length;i++){
+      const part=shutter.children[i],distance=travel+(i+.5)*.5-height;
+      const a=THREE.MathUtils.clamp(distance/radius,0,Math.PI/2);
+      part.position.y=height+Math.min(0,distance)+radius*Math.sin(a);
+      part.position.z=radius*(1-Math.cos(a))+Math.max(0,distance-bend);
+      part.rotation.x=a;
+    }
+  }
+  door(0);
+  return door;
 }
 
 function wallPanels(c,w,h) {
