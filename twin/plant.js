@@ -49,7 +49,7 @@ export function buildPlant(renderer,kit,{buildAisle,buildWorks,buildBody,buildAs
   buildWorks(factory,kit);
   const body=buildBody(kit),finished=buildBody(kit,true);
   const traffic=buildTraffic(vehicles,kit,body);
-  const reflect=buildAisle(renderer,scene,kit,vehicles);
+  const {reflect}=buildAisle(renderer,scene,kit,vehicles);
   const cells=[],targets=[];
   const addTarget=(node,zone,w,h,d)=>{
     const bounds=new THREE.Box3(),size=new THREE.Vector3(w,h,d);

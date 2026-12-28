@@ -251,7 +251,7 @@ export function buildRoad(renderer,kit,builders,stops){
   const indicate=builders.buildLineServices(building,kit,stops,carrierZ);
   const vehicle=buildVehicle(kit);
   const carrier=buildCarrier(hall,kit,vehicle.car);
-  const reflect=buildAisle(renderer,hall,kit,carrier,apron,building);
+  const {reflect,stamp}=buildAisle(renderer,hall,kit,carrier,apron,building);
   const line=new THREE.Group();hall.add(line);
   const bays=fitOut(line,kit,stops);
   const prepareBench=buildSupply(line,kit,builders);
@@ -268,6 +268,7 @@ export function buildRoad(renderer,kit,builders,stops){
     line.add(group,auxiliary);
     tools[i]={group,...prepareBench(stops[i],bayZ(i)),tick:machines[i](group,kit,i),auxiliary,
       inspect:builders.buildAuxiliaryArms(auxiliary,kit,i)};
+    stamp(group);stamp(auxiliary);stamp(tools[i].bench);
   }
   function place(i,station){
     const socket=bays[i];

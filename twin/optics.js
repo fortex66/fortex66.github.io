@@ -3,7 +3,7 @@ import * as THREE from '../vendor/three.module.min.js';
 // Cache a single shadow atlas for the current set of visible models.
 function skylight(renderer){
   const view=new THREE.OrthographicCamera(-23,23,19,-19,1,65);
-  const size=Math.min(renderer.capabilities.maxTextureSize,1536);
+  const size=Math.min(renderer.capabilities.maxTextureSize,1792);
   const target=new THREE.WebGLRenderTarget(size,size*.625,{
     depthTexture:new THREE.DepthTexture(size,size*.625)
   });
@@ -47,23 +47,47 @@ export function optics(renderer, camera) {
   const screen=new THREE.Scene();
   const quadCamera=new THREE.OrthographicCamera(-1,1,1,-1,0,1);
   const size=new THREE.Vector2();
+  // Extract only high-output lights before downsampling. Sampling the mip
+  // chain replaces the full-resolution halo loop and keeps signage legible.
+  const glow=new THREE.WebGLRenderTarget(1,1,{
+    depthBuffer:false,generateMipmaps:true,minFilter:THREE.LinearMipmapLinearFilter
+  });
   const uniforms={
     frame:{value:target.texture}, depth:{value:target.depthTexture},
+    halo:{value:glow.texture},
     road:{value:false},detailed:{value:true},overview:{value:false},near:{value:camera.near},far:{value:camera.far},
     inverseVP:{value:new THREE.Matrix4()},sunVP:{value:sun.transform},
     skyDepth:{value:sun.depth},gaugeZ:{value:0},
     pixel:{value:new THREE.Vector2()},focus:{value:8},strength:{value:1}
   };
-  const material=new THREE.ShaderMaterial({
-    depthTest:false,depthWrite:false,uniforms,
-    vertexShader:`
+  const vertexShader=`
       varying vec2 vUv;
       void main(){
         vUv=uv;
         gl_Position=vec4(position.xy,0.,1.);
-      }`,
+      }`;
+  const extract=new THREE.ShaderMaterial({
+    depthTest:false,depthWrite:false,vertexShader,
+    uniforms:{frame:uniforms.frame,pixel:uniforms.pixel},
     fragmentShader:`
-      uniform sampler2D frame, depth, skyDepth;
+      varying vec2 vUv;
+      uniform vec2 pixel;
+      uniform sampler2D frame;
+      vec3 emission(vec2 offset){
+        vec3 c=texture2D(frame,vUv+pixel*offset).rgb;
+        float led=smoothstep(.74,.96,c.b)*smoothstep(.43,.85,c.g);
+        float tail=smoothstep(.85,1.,c.r)*(1.-smoothstep(.04,.18,c.g));
+        return c*vec3(.75,.89,1.)*led+vec3(.88,.022,.011)*tail;
+      }
+      void main(){
+        gl_FragColor=vec4(.25*(emission(vec2(-1.,-1.))+emission(vec2(1.,-1.))
+          +emission(vec2(-1.,1.))+emission(vec2(1.,1.))),1.);
+      }`
+  });
+  const material=new THREE.ShaderMaterial({
+    depthTest:false,depthWrite:false,uniforms,vertexShader,
+    fragmentShader:`
+      uniform sampler2D frame, depth, skyDepth, halo;
       uniform mat4 inverseVP, sunVP;
       uniform bool detailed,overview,road;
 
@@ -79,12 +103,12 @@ export function optics(renderer, camera) {
         float border=smoothstep(.34,.5,max(abs(s.x-.5),abs(s.y-.5)));
         if(border>.998)return 0.;
         if(!detailed)return smoothstep(.0009,.0026,s.z-texture2D(skyDepth,s.xy).x)*(1.-border);
-        vec2 r=vec2(.00045,.00043);
+        vec2 r=vec2(.00039,.00035);
         float cover=0.;
         for(int i=0;i<6;i++){
-          float h=texture2D(skyDepth,s.xy+r).x;
-          cover+=smoothstep(.00036,.0022,s.z-h);
-          r=mat2(-.7743,.7092,-.7092,-.7743)*r;
+          float h=texture2D(skyDepth,s.xy+r*vec2(1.,1.2)).x;
+          cover+=smoothstep(.00048,.0022,s.z-h);
+          r=mat2(-.844,.774,-.774,-.844)*r;
         }
         return cover*(1.-border)/6.;
       }
@@ -108,7 +132,7 @@ export function optics(renderer, camera) {
           vec2 r=vec2(.95,.54);
           float occ=0.;
           for(int i=0;i<9;i++){
-            vec2 dv=pixel*r*(1.25+float(i)*1.48);
+            vec2 dv=pixel*r*(1.35+float(i)*1.62);
             float a=d-distanceAt(vUv+dv);
             float b=d-distanceAt(vUv-dv);
             float span=max(.018,length(dv)*d*1.5);
@@ -119,7 +143,7 @@ export function optics(renderer, camera) {
             r=mat2(-.737,.676,-.676,-.737)*r;
           }
           float falloff=1.-smoothstep(focus+1.,focus+5.,d);
-          col.rgb*=max(.32,1.-occ*(overview ? .078 : .087)*strength*falloff);
+          col.rgb*=max(.23,1.-occ*(road ? .112 : .087)*strength*falloff);
         }
         float shade=shadow(pos);
         vec3 film=mix(vec3(1.04,1.10,1.14),vec3(.31,.41,.53),shade);
@@ -127,32 +151,32 @@ export function optics(renderer, camera) {
         vec2 pos2=vUv-.5;
         film*=1.-ground*min(.84,dot(pos2,pos2)*1.9);
         if(overview){
-          film=mix(vec3(1.11,1.11,1.1),vec3(.42,.51,.65),shade);
+          film=mix(vec3(1.12,1.135,1.13),vec3(.31,.41,.56),shade);
           // Overlapping pools of light under the 5.5 m ceiling bays.
           // Keep the inspection aisle bright and let the rear cells recede.
           float interior=strength*(1.-smoothstep(7.,10.,pos.y));
           float pool=.5+.5*cos((pos.z-1.02)*1.142397);
           float falloff=smoothstep(14.,32.,d);
-          film*=mix(1.,.87+.245*pool-.28*falloff,interior);
-          // Local contrast plus a small halo from high-output LED strips.
-          vec3 glare=vec3(0.);
+          film*=mix(1.,.81+.33*pool-.32*falloff,interior);
+          col.rgb=pow(col.rgb*film,vec3(1.066,1.048,1.035));
+          col.rgb=mix(col.rgb,vec3(.052,.105,.19),.24*falloff*interior);
           if(detailed){
-            vec2 tap=vec2(2.25,1.04);
-            for(int i=0;i<8;i++){
-              glare+=max(texture2D(frame,vUv+tap*pixel).rgb-.71,0.);
-              tap=mat2(-.83,.76,-.76,-.83)*tap;
-            }
+            vec3 soft=.11*textureLod(halo,vUv,.84).rgb+.17*textureLod(halo,vUv,2.05).rgb
+              +.13*textureLod(halo,vUv,3.42).rgb;
+            col.rgb+=soft*(.95-.63*falloff)*strength;
           }
-          col.rgb=pow(col.rgb*film,vec3(1.045))+.098*glare;
-          col.rgb=mix(col.rgb,vec3(.087,.146,.237),.26*falloff*interior);
           // Project the scanner's light plane onto the visible sheet metal.
           // Reusing scene depth lets the stripe follow every roof rib and
           // aperture and keeps it off the deck and the equipment alongside.
-          if(road && abs(pos.x)<1.13 && pos.y>.66 && pos.y<2.32){
+          if(road && abs(pos.z-gaugeZ)<1.75){
             float dz=abs(pos.z-gaugeZ);
-            float beam=1.-smoothstep(.009,.034,dz);
-            float spill=1.-smoothstep(0.,.125,dz);
-            col.rgb+=vec3(.015,.54,1.)*(beam+.28*spill);
+            float bounce=(1.-smoothstep(.04,1.75,dz))*(1.-smoothstep(1.5,3.1,abs(pos.x)));
+            col.rgb+=vec3(.004,.046,.097)*bounce*(1.-smoothstep(1.96,2.6,pos.y));
+            if(abs(pos.x)<1.13 && pos.y>.66 && pos.y<2.32){
+              float beam=1.-smoothstep(.009,.034,dz);
+              float spill=1.-smoothstep(0.,.125,dz);
+              col.rgb+=vec3(.015,.54,1.)*(beam+.28*spill);
+            }
           }
         }else col.rgb*=film;
         // Fade the far floor into the studio backdrop on tall screens.
@@ -161,7 +185,8 @@ export function optics(renderer, camera) {
         #include <colorspace_fragment>
       }`
   });
-  screen.add(new THREE.Mesh(new THREE.PlaneGeometry(2,2),material));
+  const quad=new THREE.Mesh(new THREE.PlaneGeometry(2,2),material);
+  screen.add(quad);
   return (scene,key,focus,amount,quality)=>{
     uniforms.detailed.value=quality>.8;
     uniforms.overview.value=key<0;
@@ -179,6 +204,13 @@ export function optics(renderer, camera) {
     uniforms.strength.value=amount;
     renderer.setRenderTarget(target);
     renderer.render(scene,camera);
+    if(uniforms.detailed.value&&uniforms.overview.value){
+      glow.setSize(Math.ceil(size.x/4),Math.ceil(size.y/4));
+      quad.material=extract;
+      renderer.setRenderTarget(glow);
+      renderer.render(screen,quadCamera);
+      quad.material=material;
+    }
     renderer.setRenderTarget(null);
     renderer.render(screen,quadCamera);
   };
