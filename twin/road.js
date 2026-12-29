@@ -303,7 +303,7 @@ export function buildRoad(renderer,kit,builders,stops){
   }
   const planCamera=new THREE.OrthographicCamera(-1,1,1,-1,.5,260);
   let floor,lastMirror=-1;
-  function draw(camera,w,h,portrait,dolly,time,optics,quality,moving,{overview:plan,shot,mapRect,delivered,focus,zoom}){
+  function draw(camera,w,h,portrait,dolly,time,optics,quality,moving,{overview:plan,shot,mapRect,delivered,focus,zoom,finalInspection}){
     const progress=dolly.position;
     building.visible=!plan;
     // Once the shutter has shut, the entire production line is occluded.
@@ -338,7 +338,7 @@ export function buildRoad(renderer,kit,builders,stops){
       // Use the same clock on both sides. Skip work on distant benches.
       if(!plan&&line.visible&&Math.abs(progress-i)<1.4)tools[i].operate(time);
       const offset=carrier.position.z-group.position.z;
-      inspect(offset,time,shot?.lower||0);
+      inspect(offset,time,shot?.lower||0,i===count-1?finalInspection:null);
       const [x,y,z]=vehicleContact(i,progress);
       const feed=vehicle.feeds[i];
       const gaugeZ=tick(feed?.travel??offset,time,[x,vehicle.car.position.y+y+(feed?.lift||0),-z],

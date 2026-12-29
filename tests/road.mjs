@@ -4,14 +4,22 @@ import assert from 'node:assert/strict';
 import {PerspectiveCamera,OrthographicCamera,Vector3} from '../vendor/three.module.min.js';
 import {followRoad,frameRoad,framePlan} from '../twin/road.js';
 import {departureAt,dispatchDuration,frameDeparture} from '../twin/dispatch.js';
-import {inspectionSample} from '../twin/line-arms.js';
+import {inspectionSample,scanDuration} from '../twin/line-arms.js';
 import {alignmentSample} from '../twin/process-units.js';
 
 // Every exposure must happen after motion has settled, not mid-correction.
 for(const hz of [30,60,120]){
   const shots=new Map(),areas=new Set();
-  for(let frame=0;frame<9.6*hz;frame++){
+  let count=0;
+  for(let frame=0;frame<scanDuration*hz;frame++){
     const t=frame/hz;
+    const final=inspectionSample(t,true);
+    assert.ok(!final.complete);
+    if(final.passed!==count){
+      assert.ok(final.capture && final.move===1);
+      assert.equal(final.index,count);
+      assert.equal(final.passed,++count);
+    }
     const inspection=inspectionSample(t);
     if(inspection.capture){
       assert.equal(inspection.move,1);
@@ -26,6 +34,11 @@ for(const hz of [30,60,120]){
     shots.set(step,pose);
   }
   assert.equal(areas.size,4);
+  assert.equal(count,4);
+  const held=inspectionSample(scanDuration,true);
+  assert.ok(held.complete && held.passed===4 && held.move===1 && held.zone==='Roof rail');
+  assert.deepEqual(inspectionSample(90,true),held);
+  assert.equal(inspectionSample(scanDuration).passed,0);
   assert.deepEqual([...shots.keys()],[1,2,3,4]);
   for(let i=2;i<=4;i++){
     assert.ok(Math.hypot(...shots.get(i))<Math.hypot(...shots.get(i-1)));

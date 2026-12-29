@@ -6,7 +6,7 @@ import {buildRoad,followRoad} from './twin/road.js';
 import {buildWaterBay,waterCycle,vesselFinish,diagram as waterDiagram,remote as waterRemote} from './twin/water-bay.js';
 import {buildGantry} from './twin/gantries.js';
 import {buildFitter} from './twin/fitters.js';
-import {buildLineArms,buildAuxiliaryArms,inspectionSample} from './twin/line-arms.js';
+import {buildLineArms,buildAuxiliaryArms,inspectionSample,scanDuration,scanZones} from './twin/line-arms.js';
 import {buildLineServices} from './twin/line-services.js';
 import {buildWorks} from './twin/works.js';
 import {buildAisle,buildBench} from './twin/aisle.js';
@@ -697,7 +697,15 @@ function createFactory(){
   const finder=inspection.querySelector('.viewfinder');
   const channel=finder.querySelector('.camera-id');
   const region=inspection.querySelector('.reading span');
-  const status=inspection.querySelector('b');
+  const status=inspection.querySelector('.reading b');
+  const results=inspection.querySelector('.inspection-results');
+  const readings=scanZones.map(zone=>{
+    const row=document.createElement('li');
+    const value=document.createElement('span');
+    row.append(zone,value);
+    results.append(row);
+    return row;
+  });
   const probe=new THREE.PerspectiveCamera(49,2,.03,7);
   const focusPoint=new THREE.Vector3(),clearColor=new THREE.Color();
   // A second, scissored view of just the car. No canvas readback, second
@@ -708,12 +716,24 @@ function createFactory(){
     const view=station?.userData.view;
     inspection.hidden=!on||!view;
     if(inspection.hidden)return;
-    const {phase,zone,index,capture}=inspectionSample(time);
-    if(status.textContent!==phase||region.textContent!==zone){
-      status.textContent=phase;
-      region.textContent=zone;
-      channel.textContent='VISION  0'+(index+1)+'/04';
+    const final=finalBay();
+    const {phase,zone,index,capture,passed,complete}=final?finalInspection:inspectionSample(time);
+    const key=[final,index,phase,passed].join('/');
+    if(inspection.dataset.sample!==key){
+      inspection.dataset.sample=key;
+      results.hidden=!final;
+      status.textContent=!final&&passed>index?'PASS':phase;
+      region.textContent=complete?passed+' of '+scanZones.length+' passed':zone;
+      channel.textContent='VISION  0'+(index+1)+'/0'+scanZones.length;
       inspection.toggleAttribute('data-capture',capture);
+      inspection.toggleAttribute('data-complete',complete);
+      if(final)readings.forEach((row,i)=>{
+        const done=i<passed;
+        const state=done?'pass':i===index?'active':'pending';
+        if(row.dataset.state===state)return;
+        row.dataset.state=state;
+        row.lastElementChild.textContent=done?'PASS':i===index?'•••':'—';
+      });
     }
     const rect=finder.getBoundingClientRect();
     const y=h-rect.bottom;
@@ -742,8 +762,9 @@ function createFactory(){
     if(state.mode!=='road'||driveTime!==null)return;
     focus=state.active;
     setInspection(!inspecting);
-    // An explicit visit at the gate must not start the drive-out timer.
-    dwell=Infinity;
+    // Leave control of departure with the visitor after a bench close-up.
+    departureRequested=false;
+    labelMotion();
     wake();
   });
   const corner=new THREE.Vector3();
@@ -765,11 +786,14 @@ function createFactory(){
   let moving=false,previousMode;
   // A visit from the map or from the project notes is for inspection.
   // Only play automatically on arrival along the line.
-  let dwell=Infinity,driveTime=null,restorePause=false;
+  const resultHold=1.5;
+  let finalElapsed=0,finalInspection=inspectionSample(0,true);
+  let departureRequested=false,driveTime=null,restorePause=false;
   function playDeparture(){
-    if(!finalBay()||disposed||driveTime!==null||dwell===0||inspecting)return;
-    dwell=0;
-    restorePause=state.paused;
+    if(!finalBay()||disposed||driveTime!==null||inspecting)return;
+    // Repeated wheel events can request departure, never bypass a check.
+    departureRequested=true;
+    restorePause||=state.paused;
     state.paused=false;
     refreshMotion();
   }
@@ -790,9 +814,13 @@ function createFactory(){
   }
   function advanceDeparture(delta){
     if(driveTime===null){
-      if(moving||state.drag||state.paused||!finalBay())return null;
-      dwell-=delta;
-      if(dwell>0)return null;
+      if(moving||state.drag||state.paused||inspecting||zoom||!finalBay())return null;
+      // Start from the first zone on arrival, independently of the factory
+      // clock. Hold the last exposure so the visitor can read every result.
+      finalElapsed=Math.min(scanDuration+resultHold,finalElapsed+delta);
+      finalInspection=inspectionSample(finalElapsed,true);
+      if(!departureRequested||!finalInspection.complete||finalInspection.passed!==scanZones.length||
+          finalElapsed<scanDuration+resultHold)return null;
       driveTime=0;
       portfolio.dataset.driving='';
       lineMap.hidden=false;
@@ -811,9 +839,10 @@ function createFactory(){
     stage.querySelector('.roof-transition')?.remove();
     if(restorePause){state.paused=true;restorePause=false;}
     driveTime=null;
-    dwell=finalBay()&&!entering&&!state.paused?2.4:Infinity;
+    finalElapsed=0;
+    finalInspection=inspectionSample(0,true);
+    departureRequested=finalBay()&&!entering;
     delete portfolio.dataset.driving;
-    dispatch.hidden=!finalBay()||disposed;
     dispatch.textContent='Play drive-out';
     labelMotion();
     previousMode=state.mode;
@@ -895,7 +924,7 @@ function createFactory(){
       const shot=advanceDeparture(delta);
       const mapRect=overview||shot?.match?lineMap.getBoundingClientRect():null;
       road.draw(camera,w,h,state.portrait,dolly,time,renderOptics,quality,moving,
-        {overview,shot,mapRect,delivered:state.delivered,focus,zoom});
+        {overview,shot,mapRect,delivered:state.delivered,focus,zoom,finalInspection});
       showInspection(!overview&&!shot&&!zoom&&!inspecting&&!travelling&&!drag,w,h);
       inspect.hidden=overview||!!shot||travelling;
       if(!inspect.hidden&&!zoom)locateEquipment(w,h);
@@ -945,6 +974,7 @@ function createFactory(){
   }
   function labelMotion(){
     const {paused}=state;
+    dispatch.hidden=!finalBay()||disposed||(driveTime===null&&departureRequested&&!paused);
     motionButton.setAttribute('aria-pressed',String(paused));
     motionButton.setAttribute('aria-label',driveTime===null?
       (paused?'Play animations':'Pause animations'):(paused?'Resume drive-out':'Pause drive-out'));
