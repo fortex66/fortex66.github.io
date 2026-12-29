@@ -58,7 +58,7 @@ export function optics(renderer, camera) {
     road:{value:false},detailed:{value:true},overview:{value:false},near:{value:camera.near},far:{value:camera.far},
     inverseVP:{value:new THREE.Matrix4()},sunVP:{value:sun.transform},
     skyDepth:{value:sun.depth},gaugeZ:{value:0},
-    pixel:{value:new THREE.Vector2()},focus:{value:8},strength:{value:1}
+    pixel:{value:new THREE.Vector2()},focus:{value:8},strength:{value:1},inspection:{value:0}
   };
   const vertexShader=`
       varying vec2 vUv;
@@ -91,7 +91,7 @@ export function optics(renderer, camera) {
       uniform mat4 inverseVP, sunVP;
       uniform bool detailed,overview,road;
 
-      uniform float near,far,focus,strength,gaugeZ;
+      uniform float near,far,focus,strength,gaugeZ,inspection;
       uniform vec2 pixel;
       varying vec2 vUv;
       float distanceAt(vec2 p){
@@ -118,9 +118,9 @@ export function optics(renderer, camera) {
         vec3 pos=P.xyz/P.w;
         vec4 col=texture2D(frame,vUv);
         float d=near*far/(far-z*(far-near));
-        float blur=smoothstep(focus+4.,focus+10.,d)*strength;
+        float blur=smoothstep(focus+4.-inspection*2.,focus+10.-inspection*4.,d)*strength;
         if((!overview||road) && detailed && blur>.02){
-          vec2 r=vec2(blur*(road?1.68:2.8),0.);
+          vec2 r=vec2(blur*(road?1.68+inspection*2.4:2.8),0.);
           vec4 sum=col*2.;
           for(int i=0;i<8;i++){
             sum+=texture2D(frame,vUv+r*pixel);
@@ -178,6 +178,8 @@ export function optics(renderer, camera) {
               col.rgb+=vec3(.015,.54,1.)*(beam+.28*spill);
             }
           }
+          // Dim the far aisle while the illuminated near cell stays in focus.
+          col.rgb*=1.-.68*inspection*smoothstep(focus+2.,focus+6.,d);
         }else col.rgb*=film;
         // Fade the far floor into the studio backdrop on tall screens.
         float haze=overview?0.:smoothstep(focus+23.,focus+56.,d);
@@ -187,7 +189,7 @@ export function optics(renderer, camera) {
   });
   const quad=new THREE.Mesh(new THREE.PlaneGeometry(2,2),material);
   screen.add(quad);
-  return (scene,key,focus,amount,quality)=>{
+  return (scene,key,focus,amount,quality,inspection=0)=>{
     uniforms.detailed.value=quality>.8;
     uniforms.overview.value=key<0;
     uniforms.road.value=key < -1;
@@ -201,6 +203,7 @@ export function optics(renderer, camera) {
     uniforms.near.value=camera.near;
     uniforms.far.value=camera.far;
     uniforms.focus.value=focus;
+    uniforms.inspection.value=inspection;
     uniforms.strength.value=amount;
     renderer.setRenderTarget(target);
     renderer.render(scene,camera);

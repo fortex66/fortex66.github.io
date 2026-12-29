@@ -83,6 +83,14 @@ with sync_playwright() as p:
     # Check normal arrival, pausing, reverse navigation, and the compact UI.
     page.emulate_media(reduced_motion='no-preference')
     expect(motion).to_have_attribute('aria-pressed', 'false')
+    # Inspecting the last bench must hold the vehicle even with motion on.
+    zoom = page.locator('#equipment-zoom')
+    zoom.click()
+    expect(button).to_be_hidden()
+    assert page.evaluate("!qa.advanceDeparture(60)")
+    page.keyboard.press('Escape')
+    expect(button).to_be_visible()
+    assert page.evaluate("!qa.advanceDeparture(60)")
     page.keyboard.press('ArrowLeft')
     page.keyboard.press('ArrowRight')
     assert page.evaluate("!qa.advanceDeparture(1) && qa.advanceDeparture(1.5).t===0")

@@ -1,18 +1,18 @@
 const projects = window.portfolioProjects || [];
 // The employment/education periods are source-backed; project dates are not inferred.
 const eras = [
-  {id:'sl', title:'SL Corporation', period:'2025.07 — PRESENT', projects:['plc-ai','local-llm','g90','vision','process']},
-  {id:'automation', title:'Industrial Automation Company', period:'2020.10 — 2023.06 / CONTRACT 2024', projects:['water','embedded','viewer']},
-  {id:'undergraduate', title:'University Years', period:'2018.03 — 2025.02', projects:['battery','journey','smartfarm']}
+  {id:'undergraduate', title:'University Years', period:'2018.03 — 2025.02', projects:['smartfarm','journey','battery']},
+  {id:'automation', title:'Industrial Automation Company', period:'2020.10 — 2023.06 / CONTRACT 2024', projects:['viewer','embedded','water']},
+  {id:'sl', title:'SL Corporation', period:'2025.07 — PRESENT', projects:['process','vision','g90','local-llm','plc-ai']}
 ];
 const stops = eras.flatMap((era,zone)=>era.projects.map(id=>({...projects.find(p=>p.id===id),zone,era:era.id,eraTitle:era.title,period:era.period}))).map((p,index)=>({...p,index}));
 const phases=['Body scan','Seats','Lamp modules','Windshield','Panoramic roof','Doors','Side glass & mirrors','Liftgate','Front wheels','Rear wheels','Assembly complete'];
 // Each optional close-up inspection uses a chapter-local workbench.
 for(const p of stops){
   const chapter=eras[p.zone].projects,order=chapter.indexOf(p.id);
-  const size=p.id==='water' ? .725 : p.index===0 ? .9 : 1.04;
-  const baseY=p.index===0||p.id==='water' ? .012 : .676;
-  Object.assign(p,{operation:phases[p.index],order,x:5.75*(order-(chapter.length-1)/2),size,baseY});
+  const size=p.id==='water' ? .725 : p.id==='plc-ai' ? .9 : 1.04;
+  const baseY=p.id==='plc-ai'||p.id==='water' ? .012 : .676;
+  Object.assign(p,{operation:phases[p.index],isExit:p.index===stops.length-1,order,x:5.75*(order-(chapter.length-1)/2),size,baseY});
 }
 window.factoryStops=stops;
 const portfolio=document.querySelector('#portfolio');
@@ -34,19 +34,6 @@ const number=i=>String(i+1).padStart(2,'0');
 const escapeHTML=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
 let mode='road',active=0,zone=0,ready=false,returnFocus=null;
-const captions=[
-  'AI-assisted PLC engineering.',
-  'Natural language for LabVIEW tools.',
-  'Manufacturing process validation.',
-  'Pick-and-place with optical alignment.',
-  'Closed-loop dispensing control.',
-  'Remote control and process monitoring.',
-  'Embedded control software and HMIs.',
-  'PLC data visualized on the web.',
-  'Cell monitoring and charge control.',
-  'A shared space for planning trips.',
-  'An online market for farm produce.'
-];
 function openProject(id){
   const p=stops.find(p=>p.id===id);if(!p)return;
   returnFocus=document.activeElement;
@@ -71,6 +58,7 @@ dialog.addEventListener('click',e=>{if(e.target===dialog){const r=dialog.getBoun
 dialog.addEventListener('close',()=>{returnFocus?.focus({preventScroll:true});window.dispatchEvent(new Event('factory-resume'));});
 document.querySelector('#project-list').innerHTML=eras.map(era=>`<section class="career-projects" aria-label="${escapeHTML(era.title)}"><header class="era-heading"><h3>${escapeHTML(era.title)}</h3><span>${escapeHTML(era.period)}</span></header>${stops.filter(p=>p.era===era.id).map(p=>`<article class="project-row"><button class="project-name" data-project="${p.id}"><span class="list-number">${String(p.index+1).padStart(2,'0')}</span><h3>${escapeHTML(p.title)}</h3><span class="list-category">${escapeHTML(p.projectPeriod||p.category)}</span></button><button class="locate-project" data-stop="${p.index}" aria-label="Inspect ${escapeHTML(p.title)}"><span>Inspect</span> →</button></article>`).join('')}</section>`).join('');
 const text=(id,s)=>{document.getElementById(id).textContent=s;};
+cellMap.style.setProperty('--chapters',eras.map(era=>era.projects.length+'fr').join(' '));
 const zoneButtons=[...cellMap.querySelectorAll('button[data-zone]')];
 const sequence=document.querySelector('#sequence');
 sequence.innerHTML=stops.map(p=>`<button data-stop="${p.index}" data-zone="${p.zone}" aria-label="${escapeHTML(p.title)}" title="${escapeHTML(p.title)}"></button>`).join('');
@@ -170,7 +158,7 @@ function show(next,index=active,push=true,delivered=false){
     const organization=zoneButtons[zone].querySelector('span').textContent;
     text('station-category',organization+'  /  '+year);
     text('station-title',p.title);
-    text('station-summary',captions[active]);
+    text('station-summary',p.caption);
     const count=road?stops.length:eras[zone].projects.length;
     text('position',number(road?active:p.order)+' / '+String(count).padStart(2,'0'));
     const first=p.order===0,last=p.order===count-1;
@@ -280,7 +268,7 @@ window.addEventListener('touchstart',e=>{
   if(swipeStart)releaseSwipe();
   if(!canBrowse()||e.touches.length!==1)return;
   // A tap opens a station, a drag across its footprint moves the car.
-  if(e.target.closest('button,a,dialog')&&!bayMap.contains(e.target))return;
+  if(e.target.closest('button,a,dialog')&&!bayMap.contains(e.target)&&!e.target.closest('#equipment-zoom'))return;
   const {clientX:x,clientY:y}=e.touches[0];
   swipeStart={x,y,active};
 },{passive:true});
@@ -346,7 +334,8 @@ document.querySelector('.skip-link').addEventListener('click',e=>{
 window.addEventListener('keydown',e=>{
   if(dialog.open||e.ctrlKey||e.altKey||e.metaKey)return;
   if(e.key==='Escape'){
-    if(mode==='project')back.click();
+    if(portfolio.hasAttribute('data-inspecting'))document.querySelector('#equipment-zoom').click();
+    else if(mode==='project')back.click();
     else if(mode!=='factory')leaveFactoryDetail();
   }
   if((mode==='road'||mode==='factory')&&['Home','End'].includes(e.key)){

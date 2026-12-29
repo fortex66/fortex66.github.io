@@ -45,8 +45,9 @@ export function buildLineServices(building,kit,stops,carrierZ){
     const sign=new THREE.Group();
     sign.name='Sign · '+stop.title;
     const end=i===stops.length-1;
-    sign.position.set(end?-5.38:-6.55,end?4.23:4.54,z-(end?6.01:2.13));
-    sign.rotation.y=end?0:.46;
+    sign.position.set(end?-5.58:-6.81,end?4.32:4.352,z-(end?5.73:1.51));
+    sign.rotation.y=end?0:.52;
+    sign.scale.y=.87;
     building.add(sign);
     const frame=new THREE.Group();
     sign.add(frame);
@@ -59,7 +60,7 @@ export function buildLineServices(building,kit,stops,carrierZ){
     box(frame,4.38,.055,.201,steel,0,.562,0);
     kit.batchEnamel(frame,true);
     const map=texture((c,w,h)=>{
-      const accent=['#73deff','#ffbf71','#bba8ff'][zone];
+      const accent=['#bba8ff','#ffbf71','#73deff'][zone];
       c.fillStyle='#08182a';c.fillRect(0,0,w,h);
       c.fillStyle=accent;c.fillRect(0,0,201,h);
       c.textAlign='center';c.textBaseline='middle';
@@ -68,8 +69,14 @@ export function buildLineServices(building,kit,stops,carrierZ){
       c.fillStyle='#f4faff';
       const name=names[id]||stop.title;
       c.font='bold 97px Arial';
-      c.font='bold '+Math.min(97,Math.floor(97*756/c.measureText(name).width))+'px Arial';
-      c.fillText(name,611,h*.49);
+      c.font='bold '+Math.min(97,Math.floor(97*669/c.measureText(name).width))+'px Arial';
+      c.fillText(name,556,h*.49);
+      // Viewfinder brackets are printed on the sign, not over the equipment.
+      c.strokeStyle=accent;c.lineWidth=7;c.lineCap='round';
+      for(const x of [-1,1])for(const y of [-1,1]){
+        c.beginPath();c.moveTo(955+x*11,120+y*33);
+        c.lineTo(955+x*33,120+y*33);c.lineTo(955+x*33,120+y*11);c.stroke();
+      }
     },1024,240);
     const label=mesh(sign,face,new THREE.MeshBasicMaterial({map,toneMapped:false}),0,0,.091);
     label.castShadow=false;

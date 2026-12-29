@@ -1,7 +1,7 @@
 import * as THREE from '../vendor/three.module.min.js';
 
 // Printed floor markings and the enamel on each machine use the same color key.
-const accents=['#5bdfff','#ffae4c','#b5a3ff'];
+const accents=['#b5a3ff','#ffae4c','#5bdfff'];
 const flat=(color)=>new THREE.MeshBasicMaterial({color,toneMapped:false});
 const palettes=new WeakMap();
 
@@ -13,10 +13,9 @@ function palette(kit){
   }
   return palettes.get(kit);
 }
-export function dressCell(g,kit,i){
+export function dressCell(g,kit,k){
   const {box,steel,graphite,black}=kit;
   const {paint,light,strip}=palette(kit);
-  const k=i<5?0:i<8?1:2;
   box(g,4.5,.055,.012,paint[k],0,3.69,.006);
   for(const x of [-2.13,2.13]){
     box(g,.058,2.81,.045,steel,x-.12,1.73,.008);
