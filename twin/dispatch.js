@@ -72,8 +72,21 @@ export function frameDeparture(camera,shot,w,h,portrait,z,plan){
 
 // A soft late-afternoon sky that turns with the camera, with no HDR fetch.
 export function buildSky(parent){
+  // A tiny repeatable noise tile keeps the cloud layer stable through
+  // the orbit. Bilinear filtering keeps each octave to one texture lookup.
+  const pixels=new Uint8Array(64*64);
+  let seed=647;
+  for(let i=0;i<pixels.length;i++){
+    seed=seed*16807%2147483647;
+    pixels[i]=seed&255;
+  }
+  const field=new THREE.DataTexture(pixels,64,64,THREE.RedFormat);
+  field.wrapS=field.wrapT=THREE.RepeatWrapping;
+  field.minFilter=field.magFilter=THREE.LinearFilter;
+  field.needsUpdate=true;
   const sky=new THREE.Mesh(new THREE.SphereGeometry(380,32,20),new THREE.ShaderMaterial({
     side:THREE.BackSide,depthWrite:false,
+    uniforms:{cloudField:{value:field}},
     vertexShader:`
       varying vec3 ray;
       void main(){
@@ -82,11 +95,22 @@ export function buildSky(parent){
       }`,
     fragmentShader:`
       varying vec3 ray;
+      uniform sampler2D cloudField;
       void main(){
         vec3 v=normalize(ray);
-        vec3 sky=mix(vec3(.72,.85,.97),vec3(.095,.225,.49),smoothstep(-.03,.55,v.y));
+        float altitude=max(v.y,0.);
         float glow=max(0.,dot(v,normalize(vec3(-.43,.18,-.92))));
-        sky+=vec3(.40,.29,.17)*pow(glow,12.);
+        vec3 sky=mix(vec3(.68,.80,.94),vec3(.072,.173,.382),smoothstep(-.04,.63,altitude));
+        sky+=vec3(.33,.22,.12)*pow(glow,14.);
+
+        // Low, wind-stretched banks perspective-corrected towards the horizon.
+        vec2 p=v.xz*vec2(2.35,4.65)/((altitude+.14)*64.);
+        float density=.54*texture2D(cloudField,p).r
+                     +.31*texture2D(cloudField,p*2.81+.25).r
+                     +.15*texture2D(cloudField,p*7.37+.56).r;
+        float veil=smoothstep(.38,.75,density)*smoothstep(.04,.22,altitude);
+        vec3 cloud=mix(vec3(.63,.75,.89),vec3(1.,.92,.80),glow*glow);
+        sky=mix(sky,cloud,.39*veil);
         gl_FragColor=vec4(sky,1.);
         #include <colorspace_fragment>
       }`

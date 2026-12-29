@@ -20,6 +20,7 @@ with sync_playwright() as p:
         source = source.replace("window.dispatchEvent(new CustomEvent('factory-ready'", """
           window.qa={
             road, draw, advanceDeparture,
+            inspect(t){time=t;draw();return road.tools[factoryState.active].auxiliary.userData.view.eye.toArray();},
             roadPose(){
               const car=road.vehicle.car.getWorldPosition(camera.position.clone());
               return [car.z,camera.position.z];
@@ -39,6 +40,14 @@ with sync_playwright() as p:
     motion = page.locator('#motion-toggle')
     expect(button).to_be_hidden()
     assert page.evaluate("qa.road.tools[0].auxiliary.children.length===4")
+    monitor = page.locator('#inspection')
+    expect(monitor).to_be_visible()
+    assert page.evaluate("qa.inspect(.35)") != page.evaluate("qa.inspect(1.53)")
+    frozen = page.evaluate("qa.inspect(1.53)")
+    expect(monitor.locator('b')).to_have_text('Settle')
+    assert page.evaluate("qa.inspect(2.1)") == frozen
+    expect(monitor.locator('b')).to_have_text('Capture')
+    expect(monitor.locator('.reading span')).to_have_text('Lower flange')
 
     # Keep the OS preference set to reduce. A visitor who presses Play
     # should see the car and camera travel together, even on a wheel reversal.
@@ -50,6 +59,7 @@ with sync_playwright() as p:
     expect(motion).to_have_attribute('aria-pressed', 'true')
     first = page.evaluate('qa.roadPose()')
     second = wheel_frame(100, 1)
+    expect(monitor).to_be_hidden()
     assert all(b < a for a, b in zip(first, second))
     for _ in range(2):
         motion.click()
@@ -63,6 +73,7 @@ with sync_playwright() as p:
     page.keyboard.press('End')
     page.evaluate('qa.draw()')
     expect(button).to_have_text('Play drive-out')
+    expect(monitor).to_be_visible()
     page.keyboard.press('PageDown')
     assert page.evaluate("""() => {
         qa.advanceDeparture(30);
@@ -74,6 +85,7 @@ with sync_playwright() as p:
     button.click()
     page.evaluate('qa.draw()')
     expect(button).to_have_text('Skip to overview')
+    expect(monitor).to_be_hidden()
     expect(page.locator('#station-card')).to_be_hidden()
     motion.click()
     assert page.evaluate("qa.advanceDeparture(.1).t===0")
@@ -96,7 +108,7 @@ with sync_playwright() as p:
     expect(page.locator('#bay-map [aria-current]')).to_have_attribute('data-stop', '10')
     assert page.evaluate("""() => {
         const {carrier,tools}=qa.road;
-        return !carrier.visible && tools.reduce((sum,t)=>sum+t.auxiliary.children.length,0)===25;
+        return !carrier.visible && tools.reduce((sum,t)=>sum+t.auxiliary.children.length,0)===27;
     }""")
     page.locator('#bay-map [data-stop="10"]').click()
     assert page.evaluate("""() => {

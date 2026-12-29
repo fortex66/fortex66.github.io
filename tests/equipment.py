@@ -101,7 +101,7 @@ with sync_playwright() as p:
             const groups=fitted();
             const stages=new Set(groups.map(g=>g.userData.stage));
             if(stages.size!==i || !groups.every(g=>Number.isInteger(g.userData.stage) &&
-                g.userData.stage>=1 && g.userData.stage<=i && g.children.some(c=>c.isMesh)))return false;
+                g.userData.stage>=1 && g.userData.stage<=i && g.getObjectByProperty('isMesh',true)))return false;
             poses.push(groups.map(g=>[g.uuid,...g.position.toArray()]));
         }
         if(!['Front wheels','Rear wheels'].every(name=>fitted().filter(g=>g.name===name).length===2))return false;
@@ -290,6 +290,36 @@ with sync_playwright() as p:
         dye.operate(0);
         return positions.size===12 && pressed<key.position.z;
     }""")
+    # The overview has loaded all ten feeders. Check continuity on both
+    # sides of the handoff in world space, even with skipped animation frames.
+    assert page.evaluate("""() => {
+        const {road:{vehicle,carrier,tools}}=equipmentQA;
+        const saved=carrier.position.z;
+        const set=p=>{
+            carrier.position.z=8.1-11*p;
+            vehicle.update(p);
+        };
+        for(let i=1;i<=10;i++){
+            set(i-1);
+            const nest=vehicle.feeds[i].nest;
+            const parts=nest.children.slice();
+            if(parts.length!==[0,2,4,1,1,2,2,1,2,2,2][i])throw Error('Missing load '+i);
+            const position=p=>p.getWorldPosition(p.position.clone());
+            const rest=parts.map(position);
+            set(i-.280001);
+            if(parts.some(p=>p.parent!==nest||!p.visible||!tools[i].supply.visible))return false;
+            const ready=parts.map(position);
+            set(i-.279999);
+            if(parts.some((p,j)=>p.parent!==vehicle.car||!p.visible||
+                position(p).distanceTo(ready[j])>.0003))throw Error('Handoff jump '+i);
+            set(i);
+            if(nest.children.length||parts.some(p=>p.parent!==vehicle.car))return false;
+            set(i-1);
+            if(parts.some((p,j)=>p.parent!==nest||position(p).distanceTo(rest[j])>1e-6))return false;
+        }
+        set((8.1-saved)/11);
+        return true;
+    }""")
     assert page.evaluate("""() => {
         const {stations,road:{bays,tools,carrier,planCamera}}=equipmentQA;
         if(bays.length!==11 || tools.filter(Boolean).length!==11 ||
@@ -426,6 +456,21 @@ with sync_playwright() as p:
     }''')
     check_screen('alignment-microscope')
     check_screen('alignment-feedback')
+    assert page.evaluate('''() => {
+        const {station,at,values}=equipmentQA;
+        const g=station('vision');
+        const jaws=g.getObjectsByProperty('name','Chuck gripper');
+        const chuck=g.getObjectByName('alignment-lens-chuck');
+        const pose=t=>{
+            at(t);
+            return [chuck,...jaws].map(o=>o.getWorldPosition(o.position.clone()));
+        };
+        const a=pose(3.54);
+        if(jaws.length!==2||values()[0]!=='Shot 1/4')return false;
+        const b=pose(3.59),c=pose(4.35);
+        return values()[0]==='Shot 2/4' && a.every((point,i)=>
+            point.distanceTo(b[i])<1e-6 && point.distanceTo(c[i])>.01);
+    }''')
     assert page.evaluate('''() => {
         const {station,tool,at,values}=equipmentQA;
         const chuck=station('vision').getObjectByName('alignment-lens-chuck');

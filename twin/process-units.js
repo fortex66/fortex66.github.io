@@ -248,52 +248,113 @@ function lampTester(b){
   });
 }
 
-// Illustrative residuals. The transfer slide visits the central optical
-// station every other stop, then carries the aligned part out for exchange.
+// Demonstration residuals in micrometres, followed by the image contrast
+// after each correction. Every cycle is anchored to the simulation clock.
+const opticalSteps=[
+  [8.14,-4.68,3.92,.31],
+  [5.71,-3.76,2.41,.51],
+  [3.88,-1.43,1.95,.73],
+  [1.92,-.76,.81,.87],
+  [.08,-.04,.07,.96]
+];
+
 export function alignmentSample(t){
-  const u=(t/1.65+.235)%2;
-  const locked=u>=.407&&u<.576;
-  const residual=1-ease(u,0,.407)+ease(u,.576,1);
-  return {phase:locked?'Lock':u<.407?'Align':'Load',locked,
-    dx:7.8*residual+.08,dy:-4.4*residual-.04,dz:3.8*residual+.07,score:.96-.63*residual};
+  // Begin on the fine adjustment. Each pass includes four distinct
+  // move / settle / expose intervals before the slide changes ends.
+  const pass=Math.floor((t+2.8)/5.7),clock=t+2.8-pass*5.7;
+  const loading=clock>=3.4,locked=clock>=3.11&&!loading;
+  const step=Math.min(4,1+Math.floor(clock/.86)),age=clock-(step-1)*.86;
+  const engage=ease(clock,0,.19)*(1-ease(clock,3.21,3.4));
+  const settle=step===1?.44:step===4?.302:.349;
+  const move=ease(age,step===1?.19:step===4?.142:.085,settle);
+  const settled=age>=settle&&!loading;
+  const open=settle+.013,close=step===4?.526:.823;
+  const edge=(close-open)*.414;
+  const scan=ease(age,open,close);
+  const capture=ease(age,open,open+edge)*(1-ease(age,close-edge,close));
+  const [x,y,z,q]=opticalSteps[step-1], [tx,ty,tz,tq]=opticalSteps[step];
+  // Keep the last measurement through handoff, then prepare a fresh
+  // sample while the camera is idle. Only update contrast on capture.
+  const reset=ease(clock,4.19,4.96);
+  const value=(a,b,k,amount=move)=>THREE.MathUtils.lerp(
+    THREE.MathUtils.lerp(a,b,amount),opticalSteps[0][k],reset);
+  return {clock,side:pass%2?-1:1,phase:loading?'Load':locked?'Lock':'Align',
+    step,settled,capture,scan,engage,locked,dx:value(x,tx,0),dy:value(y,ty,1),
+    dz:value(z,tz,2),score:value(q,tq,3,ease(age,settle+.037,settle+.145))};
 }
 
-// The Siemens star moves with the optic, the reference cross remains fixed.
+// Fixed reference cross, measured centre and tracking brackets. The dark
+// central blur of the spatial-frequency target contracts as focus improves.
+function recognitionView(c,sample){
+  const {dx,dy,locked,score,scan,capture}=sample;
+  const color=locked?'#63ffad':'#60e8ff';
+  c.translate(160,122);
+  c.strokeStyle='#284257';c.lineWidth=1.5;
+  for(let i=-6;i<=6;i++){
+    c.beginPath();c.moveTo(i*24,-122);c.lineTo(i*24,122);
+    c.moveTo(-160,i*24);c.lineTo(160,i*24);c.stroke();
+  }
+  c.save();
+  c.translate(dx*7,-dy*7);
+  c.fillStyle='#12293d';
+  c.beginPath();c.arc(0,0,83,0,2*Math.PI);c.fill();
+  c.fillStyle='#ffffff';c.globalAlpha=.29+.68*score;
+  for(let i=0;i<18;i++){
+    const angle=i*Math.PI/9;
+    c.beginPath();c.moveTo(0,0);c.arc(0,0,82,angle,angle+Math.PI/18);c.fill();
+  }
+  c.globalAlpha=1;
+  const blur=13+88*(1-score),shade=c.createRadialGradient(0,0,8,0,0,blur);
+  shade.addColorStop(0,'#21334a');shade.addColorStop(1,'#21334a00');
+  c.fillStyle=shade;c.fillRect(-blur,-blur,2*blur,2*blur);
+  c.strokeStyle=locked?color:'#ffb552';
+  c.fillStyle=c.strokeStyle;
+  c.beginPath();c.arc(0,0,8,0,2*Math.PI);c.fill();
+  c.lineWidth=5;
+  const radius=51+19*(1-score);
+  for(let i=0;i<4;i++){
+    c.beginPath();c.moveTo(radius-22,radius);c.lineTo(radius,radius);c.lineTo(radius,radius-22);c.stroke();
+    c.rotate(quarter);
+  }
+  c.restore();
+  c.strokeStyle=color;c.lineWidth=3;
+  for(const r of [19,102]){c.beginPath();c.arc(0,0,r,0,2*Math.PI);c.stroke();}
+  c.fillStyle=color;
+  for(let i=0;i<4;i++){c.fillRect(19,-2,138,4);c.rotate(quarter);}
+  if(capture>0){
+    c.globalAlpha=.66*capture;
+    c.fillRect(192*scan-98,-93,4,186);
+  }
+}
+
 export function drawAlignment(c,w,h,t,side){
-  const {phase,dx,dy,dz,score,locked}=alignmentSample(t);
+  const sample=alignmentSample(t);
+  const {phase,dx,dy,dz,step,score,locked,capture}=sample;
   const color=locked?'#63ffad':'#58e8ff';
   c.save();
   c.scale(w/320,h/244);
   c.fillStyle='#071622';c.fillRect(0,0,320,244);
   if(side<0){
-    c.translate(160,122);
-    c.strokeStyle='#375268';c.lineWidth=1.5;
-    for(let i=-6;i<=6;i++){
-      c.beginPath();c.moveTo(i*24,-122);c.lineTo(i*24,122);
-      c.moveTo(-160,i*24);c.lineTo(160,i*24);c.stroke();
-    }
-    c.save();c.translate(dx*6,-dy*6);
-    c.fillStyle='#162941';c.beginPath();c.arc(0,0,93,0,2*Math.PI);c.fill();
-    c.fillStyle='#ffffff';c.globalAlpha=score;
-    for(let i=0;i<18;i++){
-      const angle=i*Math.PI/9;
-      c.beginPath();c.moveTo(0,0);c.arc(0,0,92,angle,angle+Math.PI/18);c.fill();
-    }
-    c.globalAlpha=1;c.fillStyle='#ffb552';
-    c.beginPath();c.arc(0,0,10,0,2*Math.PI);c.fill();c.restore();
-    c.strokeStyle=color;c.lineWidth=4;
-    for(const r of [23,102]){c.beginPath();c.arc(0,0,r,0,2*Math.PI);c.stroke();}
-    for(let i=0;i<4;i++){c.fillStyle=color;c.fillRect(16,-2,142,4);c.rotate(quarter);}
+    recognitionView(c,sample);
   }else{
-    c.fillStyle=color;c.font='bold 38px monospace';c.fillText(phase.toUpperCase(),16,41);
-    c.fillStyle='#9fbed6';c.font='bold 32px monospace';c.fillText('Δ µm',219,40);
-    c.font='bold 42px monospace';
+    c.fillStyle=color;c.font='bold 36px monospace';c.fillText(phase.toUpperCase(),16,38);
+    c.fillStyle='#a9cbe5';c.font='bold 30px monospace';c.fillText('Δ µm',225,36);
+    c.font='bold 40px monospace';
     for(const [i,value] of [dx,dy,dz].entries()){
-      c.fillStyle='#8da9c6';c.fillText('XYZ'[i],18,92+48*i);
-      c.fillStyle='#edf9ff';c.fillText((value>=0?'+':'')+value.toFixed(2),99,92+48*i);
+      c.fillStyle='#8da9c6';c.fillText('XYZ'[i],16,87+44*i);
+      c.fillStyle='#edf9ff';c.fillText((value>=0?'+':'')+value.toFixed(2),74,87+44*i);
     }
-    c.fillStyle='#28465c';c.fillRect(16,210,288,15);
-    c.fillStyle=color;c.fillRect(16,210,288*score,15);
+    // Four exposure marks and a separate measured contrast bar.
+    for(let i=1;i<=4;i++){
+      c.fillStyle=phase==='Load'?'#294c61':i<step||locked?color:i===step?'#fbb553':'#294c61';
+      c.fillRect(252,49+i*31,49,14);
+      if(i===step&&capture>0){
+        c.globalAlpha=capture;c.fillStyle='white';c.fillRect(252,49+i*31,49,14);c.globalAlpha=1;
+      }
+    }
+    c.fillStyle='#28465c';c.fillRect(16,205,190,16);
+    c.fillStyle=color;c.fillRect(16,205,190*score,16);
+    c.font='bold 34px monospace';c.fillText(Math.round(score*100)+'%',239,226);
   }
   c.restore();
 }
@@ -325,21 +386,6 @@ function alignmentArm(b,direction,x,y,z){
     frame.quaternion.setFromRotationMatrix(pose.makeBasis(ahead,out,cross));
     reach(side+distance,0);
   };
-}
-
-// Track the measured centre separately from the fixed microscope reticle.
-function recognitionView(c,w,h,t){
-  drawAlignment(c,w,h,t,-1);
-  const {dx,dy,locked}=alignmentSample(t);
-  c.save();c.scale(w/320,h/244);
-  c.translate(160+dx*6,122-dy*6);
-  c.strokeStyle=locked?'#63ffad':'#ffb552';
-  c.lineWidth=5;
-  for(let i=0;i<4;i++){
-    c.beginPath();c.moveTo(38,62);c.lineTo(62,62);c.lineTo(62,38);c.stroke();
-    c.rotate(quarter);
-  }
-  c.restore();
 }
 
 function alignmentBridge(b){
@@ -381,7 +427,7 @@ function alignmentBridge(b){
       cyl(.083,.097,stainless,0,.945,0),
       box(.546,.079,.157,trim,0,.9,0),
       ...pads,...lens(s*pitch,.622));
-    grippers.push({s,x:s*1.13,gripper,move});
+    grippers.push({s,gripper,move});
   }
   box(3.792,.317,.399,white,0,2.462,-.445);
   for(const y of [2.364,2.541])box(3.596,.04,.061,satin,0,y,-.229);
@@ -396,11 +442,12 @@ function alignmentBridge(b){
     const x=side*1.173;
     box(.159,.47,.15,steel,x,2.237,-.397);
     rounded(1.348,.979,.128,trim,x,1.805,-.297);
-    const draw=side<0?recognitionView:(c,w,h,t)=>drawAlignment(c,w,h,t,1);
+    const draw=(c,w,h,t)=>drawAlignment(c,w,h,t,side);
     const display=liveScreen(1.258,.886,x,1.805,-.225,draw);
     display.name=side<0?'Vision fiducials':'Alignment residuals';
   }
   // Coaxial ring light and microscope over the central metrology stop.
+  const exposure=light.clone();
   const tilt=Math.atan2(datum+.416,2.389-.734),dy=Math.cos(tilt),dz=Math.sin(tilt);
   {
     const x=0;
@@ -421,7 +468,9 @@ function alignmentBridge(b){
     for(const [d,r,h,m] of [[.48,.299,.21,steel],[.692,.254,.28,black],[.884,.389,.16,trim],[.96,.18,.05,cobalt]]){
       cyl(r,h,m,x,y(d),z(d)).rotation.x=-tilt;
     }
-    ring(.31,.057,light,x,y(.978),z(.978)).rotation.x=quarter-tilt;
+    const collar=ring(.31,.057,exposure,x,y(.978),z(.978));
+    collar.rotation.x=quarter-tilt;
+    moving('Inspection light',collar);
   }
   box(3.422,.108,.996,steel,0,.209,datum);
   for(const z of [-.317,.389])box(3.439,.112,.107,trim,0,.299,z);
@@ -468,28 +517,27 @@ function alignmentBridge(b){
   const scan=moving('Camera field',beam);
   const stripe=moving('Line scan',box(.023,.008,.369,light,0,0,0));
   stripe.position.set(0,.763,datum);
-  const stops=[-1.13,0,1.13,0];
   animate(t=>{
-    const phase=t/1.65+1.235,i=Math.floor(phase)%4,u=phase%1;
-    const start=stops[i],end=stops[(i+1)%4];
-    const {dx,dy,dz,locked}=alignmentSample(t);
-    const seated=start===0;
-    const align=seated?ease(u,0,.134)*(1-ease(u,.482,.576)):0;
-    const power=seated?ease(u,0,.11)*(1-ease(u,.46,.576)):0;
-    nest.position.x=start+(end-start)*ease(u,.576,1);
-    // Magnify the illustrative offsets just enough to see convergence.
-    barrel.position.set(nest.position.x+.009*dx*align,.596+.008*dz*align,datum+.009*dy*align);
+    const {clock,side,dx,dy,dz,locked,engage,capture,scan:sweep}=alignmentSample(t);
+    const end=side*1.13;
+    const dock=ease(clock,3.43,4)*(1-ease(clock,5.04,5.66));
+    const u=(clock-4.06)*.576/.95;
+    nest.position.x=end*(ease(clock,3.4,4.06)-ease(clock,5.01,5.7));
+    // Magnify the physical motion. The jaws and lens share one position,
+    // while the fixed annulus makes even the final increment visible.
+    const x=.014*dx*engage,y=.012*dz*engage,z=.014*dy*engage;
+    barrel.position.set(nest.position.x+x,.596+y,datum+z);
     reticle.position.set(nest.position.x,.617,datum);
     barrel.rotation.y=0;
     const pick=ease(u,.012,.114)*(1-ease(u,.135,.221));
     const place=ease(u,.34,.418)*(1-ease(u,.443,.561));
-    for(const {s,x,gripper,move} of grippers){
-      const dock=x===start?1-ease(u,.596,.977):x===end?ease(u,.582,.971):0;
-      const wx=s*(1.405+(1.13+pitch-1.405)*dock);
-      const lift=x===start?.169-.195*(pick+place):.101+.068*dock;
+    for(const {s,gripper,move} of grippers){
+      const approach=s===side?dock:0;
+      const wx=s*(1.405+(1.13+pitch-1.405)*approach);
+      const lift=.101+approach*(.068-.195*(pick+place));
       // The two identical barrels trade positions at the end of the turn.
       // Keep one mesh with the stage and one with the returning wrist.
-      const turning=x===start && u>.13 && u<.435;
+      const turning=s===side && u>.13 && u<.435;
       const angle=turning?Math.PI*ease(u,.205,.362):0;
       gripper.position.set(wx,lift,datum);
       gripper.rotation.y=angle;
@@ -500,17 +548,19 @@ function alignmentBridge(b){
       }
     }
     for(const {s,move,jaw,extension} of adjusters){
-      const x=.009*dx*align;
-      const y=(s<0?.876:.627)-.135*align+.008*dz*align;
-      const z=datum+s*(.64-(.168-extension)*align)+.009*dy*align;
-      move(x,y,z);
-      jaw.position.set(x,y,z);
+      const height=(s<0?.876:.627)-.135*engage+y;
+      const depth=datum+s*(.64-(.168-extension)*engage)+z;
+      move(x,height,depth);
+      jaw.position.set(x,height,depth);
     }
-    scan.visible=reticle.visible=seated;
-    beam.material.opacity=.27*power;
-    stripe.position.x=-.209+.418*ease(u,.025,.403);
-    stripe.visible=power>0&&!locked;stripe.scale.z=power;
-    lock.color.copy(locked?green.color:cyan.color);
+    scan.visible=reticle.visible=engage>0;
+    beam.material.opacity=(.118+.219*capture)*engage;
+    exposure.color.setHex(0x96cadf).lerp(light.color,capture);
+    stripe.position.x=-.184+.368*sweep;
+    stripe.position.y=.751+y;
+    stripe.visible=capture>.01;
+    stripe.scale.z=capture;
+    lock.color.copy(locked?green.color:cyan.color).lerp(light.color,.54*capture);
   });
 }
 

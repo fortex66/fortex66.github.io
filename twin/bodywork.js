@@ -276,6 +276,8 @@ export function buildVehicle(kit) {
       const bevel=paint;
       surface(bevel,angles,[[r,.785],[r,.986],[r+.013,1.014],[r+.038,1.018],[r+.071,.996]],
         (angle,[radius,x])=>around(angle,radius,x));
+      surface(black,angles,[[.431,.977],[.445,1.024],[.481,1.026],[.508,1.008]],
+        (angle,[radius,x])=>around(angle,radius,x));
       surface(recess,angles,[.685,.81],(angle,x)=>around(angle,r+.004,x));
       surface(recess,angles,[0,r+.011],(angle,radius)=>around(angle,radius,.703));
       plate(recess,s*.704,.159,axle,.033,.202,.887);
@@ -676,6 +678,12 @@ export function buildVehicle(kit) {
     pad(black,0,.643,-2.418,.014,.012);
     for(const x of [-.181,.181])pad(inside,x,.508,-2.421,.012,.006);
     for(const x of [-.048,0,.048])plate(bright,x,.511,-2.421,.027,.055,.008).rotation.z=-.3;
+    // Carry the visor with the top of the hatch, not the lower bumper.
+    surface(paint,[[.608,1.478,-1.557],[.687,1.483,-1.718],[.69,1.461,-1.911],
+      [.686,1.433,-1.921]],cross,([w,y,z],u)=>[w*u,y-.043*u*u,z+.059*u*u]);
+    surface(black,[[.686,1.433,-1.921],[.683,1.417,-1.902],[.6,1.395,-1.696]],cross,
+      ([w,y,z],u)=>[w*u,y-.043*u*u,z+.059*u*u]);
+    plate(tail,0,1.433,-1.924,.594,.025,.012);
   }
   const wheels=[],radius=.384;
   function wheel(s,z){
@@ -712,16 +720,13 @@ export function buildVehicle(kit) {
       const a=i*tau/5;
       pad(black,s*1.036,.049*Math.cos(a),.049*Math.sin(a),.008,.01,'x',8);
     }
-    // Batch in axle space so the tyre, rim and spokes turn as one. Keep
-    // the moulded arch rigidly attached to the installed section.
+    // Batch in axle space so the tyre, rim and spokes turn as one.
     const hub=new THREE.Group();
     hub.name='Rolling wheel';
     hub.add(...g.children);
     batchStatic(hub);
     hub.position.set(0,y,z);
     wheels.push(hub);
-    surface(black,samples(32,0,Math.PI),[[.431,.977],[.445,1.024],[.481,1.026],[.508,1.008]],
-      (a,[r,x])=>[s*x,y+r*Math.sin(a),z+r*Math.cos(a)]);
     return hub;
   }
   function rearFascia(){
@@ -751,12 +756,6 @@ export function buildVehicle(kit) {
         ([x,z],[y,d])=>[s*(x+d*Math.max(0,(x-.87)*6.4)),y,z]);
       surface(inside,wing,[.388,.401],([x,z],y)=>[s*(x+.003),y,z-.008]);
     }
-    // A cantilevered visor over the rear glass with a centre brake light.
-    surface(paint,[[.608,1.478,-1.557],[.687,1.483,-1.718],[.69,1.461,-1.911],
-      [.686,1.433,-1.921]],cross,([w,y,z],u)=>[w*u,y-.043*u*u,z+.059*u*u]);
-    surface(black,[[.686,1.433,-1.921],[.683,1.417,-1.902],[.6,1.395,-1.696]],cross,
-      ([w,y,z],u)=>[w*u,y-.043*u*u,z+.059*u*u]);
-    plate(tail,0,1.433,-1.924,.594,.025,.012);
   }
   function frontFascia(){
     surface(paint,samples(14),cross,(t,u)=>{
@@ -793,23 +792,29 @@ export function buildVehicle(kit) {
     [7,'Liftgate',liftgate],
     [8,'Front wheels',s=>wheel(s,1.506)],
     [9,'Rear wheels',s=>wheel(s,-1.487)],
-    [10,'Bumper and spoiler',rearFascia],
+    [10,'Rear bumper',rearFascia],
     [10,'Front bumper',frontFascia,-1]
   ];
 
   const installed=Object.create(null);
+  const feeds=[];
+  function prepareFeed(i,root,pitch){
+    if(i)feeds[i]=makeFeed(kit,root,i,pitch);
+  }
   const raw=paint.color.clone(),pearl=new THREE.Color(0xf4f7ff);
   const ruby=new THREE.Color(0x9e0b19),litRed=new THREE.Color(0xff2c37);
   const unlit=new THREE.Color(0x45607b),litWhite=new THREE.Color(0xedfcff);
-  function update(progress){
+  function update(progress,finish=0){
     const powered=THREE.MathUtils.smoothstep(progress,9.94,9.995);
     tail.color.lerpColors(ruby,litRed,powered);
     headlamp.color.lerpColors(unlit,litWhite,powered);
     paint.color.lerpColors(raw,pearl,insertion(5,progress));
+    for(const feed of feeds)if(feed)feed.advance(progress,finish);
     for(const [i,name,build,direction=1] of sections){
       const t=insertion(i,progress);
+      const feed=feeds[i];
       let parts=installed[name];
-      if(!parts&&t>0){
+      if(!parts&&(feed||t>0)){
         parts=installed[name]=[];
         for(const s of (fittings[i][1][0]?sides:[1])){
           g=new THREE.Group();
@@ -820,15 +825,19 @@ export function buildVehicle(kit) {
           if(moving)g.add(moving);
           // The moving load uses the same local contact shadows as the carrier.
           g.traverse(node=>{node.castShadow=false;});
-          car.add(g);
           parts.push({s,node:g});
         }
       }
       if(!parts)continue;
+      // The rack and car share the same axes. At handoff their origins
+      // coincide, including on a reverse scroll. Never clone a flying part.
+      const owner=t>0?car:feed?.nest;
       const [dx,dy,dz]=fittings[i][1];
       for(const {s,node} of parts){
-        node.visible=t>0;
-        node.position.set(s*dx*(1-t),datum+dy*(1-t),direction*dz*(1-t));
+        if(!owner){node.removeFromParent();continue;}
+        if(node.parent!==owner)owner.add(node);
+        const lift=direction===1&&feed?feed.lift:0;
+        node.position.set(s*dx*(1-t),datum+dy*(1-t)+lift,direction*dz*(1-t));
       }
     }
   }
@@ -838,7 +847,7 @@ export function buildVehicle(kit) {
     for(const hub of wheels)hub.rotation.x=distanceMetres/radius;
   }
   update(0);
-  return {car,update,roll};
+  return {car,update,roll,prepareFeed,feeds};
 }
 
 // Older cached scene entry points still request a fixed bare or finished car.
@@ -866,9 +875,112 @@ const fittings=[
   [[1.041,.206,-1.487],[1.27,.09,0]],
   [[.902,.29,-2.316],[0,.13,-.71]]
 ];
-const insertion=(i,p)=>THREE.MathUtils.smootherstep(p,i-.28,i-.045);
+const handoff=.28;
+const insertion=(i,p)=>THREE.MathUtils.smootherstep(p,i-handoff,i-.045);
 export function vehicleContact(index,progress){
   const [grip,offset]=fittings[index];
   const remaining=1-insertion(index,progress);
   return grip.map((coordinate,i)=>coordinate+remaining*offset[i]);
+}
+
+// Stands are in station space, not on the moving carrier. The contact pads
+// sit under the two seat tracks, the lens returns, door sills and tyre treads.
+function buildRacks(kit,root,i){
+  const {box,steel,trim,orange,black,batchEnamel}=kit;
+  const rack=new THREE.Group();
+  rack.name='Parts rack';
+  const [x,z,y,depth,feet]={
+    1:[1.75,.06,.933,1.46,[-.475,.47]],
+    2:[1.71,2.719,1.641,.41,[.082]],
+    5:[2.195,.117,.864,1.934,[-.759,.72]],
+    6:[1.997,.414,1.746,2.28,[-.801,.785]],
+    8:[2.15,-1.506,.572,.635,[0]],
+    9:[2.15,1.487,.572,.635,[0]]
+  }[i];
+  const top=y-.115;
+  for(const s of sides){
+    box(rack,.461,.087,depth,trim,x*s,.052,z);
+    box(rack,.326,.048,depth,orange,x*s,top-.092,z);
+    box(rack,.364,.038,depth,steel,x*s,top-.055,z);
+    for(const foot of feet){
+      box(rack,.143,top-.19,.132,steel,x*s,top*.5,z+foot);
+      box(rack,.219,.095,.22,trim,x*s,.143,z+foot);
+      box(rack,.291,.036,.169,black,x*s,top-.018,z+foot);
+    }
+  }
+  batchEnamel(rack,true);
+  root.add(rack);
+}
+
+// The rail arms hold the rear modules. A second, short pair of telescoping
+// forks installs the matching front set, then withdraws clear of the lane.
+function buildFrontForks(kit,root,lamps){
+  const {box,steel,trim,orange,black,batchEnamel}=kit;
+  const rail=new THREE.Group(),fork=new THREE.Group();
+  const y=lamps?1.102:.841;
+  box(rail,.334,.088,5.08,trim,2.817,.058,-1.658);
+  for(const x of [2.7,2.934])box(rail,.053,.045,4.954,steel,x,.124,-1.658);
+  box(fork,.395,.155,.495,orange,2.817,.223,0);
+  box(fork,.204,y-.244,.259,trim,2.817,(y+.244)*.5,0);
+  box(fork,.606,.192,.327,steel,2.652,y,0);
+  box(fork,.392,.151,.347,orange,2.798,y,0);
+  batchEnamel(fork,true);batchEnamel(rail,true);
+  const arms=sides.map(side=>{
+    const slide=new THREE.Group();
+    slide.name='Front transfer fork';
+    const beam=box(slide,1,.082,.114,steel);
+    const pad=box(slide,.119,.105,.199,black);
+    const piston=box(slide,.087,1,.089,trim);
+    const guide=rail.clone();
+    guide.scale.x=slide.scale.x=side;
+    slide.add(fork.clone());
+    root.add(guide,slide);
+    return {slide,beam,pad,piston};
+  });
+  return (travel,remaining,finish)=>{
+    // Release along the surface normal before pulling clear laterally.
+    const release=lamps?-travel/1.24:finish;
+    const retreat=THREE.MathUtils.smootherstep(release,0,.32);
+    const retract=THREE.MathUtils.smootherstep(release,.22,1);
+    const x=mix(lamps?.592+.84*remaining:.54,2.167,retract);
+    const tip=y+.116+(lamps?.34:.13)*remaining;
+    const face=lamps?2.323+.53*remaining:2.359+.71*remaining;
+    for(const {slide,pad,beam,piston} of arms){
+      slide.position.z=Math.max(-1.24,travel)-face-.177-.145*retreat;
+      pad.position.set(x,tip,.085);
+      beam.position.set((x+2.57)*.5,y,0);
+      beam.scale.x=2.57-x;
+      piston.position.set(x,(y+tip)*.5,0);
+      piston.scale.y=tip-y;
+    }
+  };
+}
+
+function makeFeed(kit,root,i,pitch){
+  const ease=THREE.MathUtils.smootherstep;
+  const nest=new THREE.Group();
+  nest.name='Waiting modules';
+  nest.rotation.y=Math.PI;
+  root.add(nest);
+  const side=!!fittings[i][1][0];
+  if(side)buildRacks(kit,root,i);
+  const front=(i===2||i===10)&&buildFrontForks(kit,root,i===2);
+  const start=pitch*handoff;
+  const feed={nest,advance(progress,finish){
+    const offset=(i-progress)*pitch;
+    // Side tools reach the stand, lift off its rubber pads, then meet the
+    // vehicle. Roof panels wait on vacuum yokes above the passing shell.
+    const blend=1-ease(offset,start,start+.18);
+    const approach=start+(offset-start)*blend;
+    feed.travel=offset<=start?offset:side?approach*(1-ease(offset,start,6.84)):approach;
+    feed.release=side?ease(offset,7.85,10.36):0;
+    if(side)feed.lift=-.115*ease(offset,6.84,7.85);
+    else if(i===7||i===10){
+      // Wait for the tail to clear the rack before lowering a full-width part.
+      feed.lift=(i===7?1.57:2.1)*ease(offset,1.95,i===7?4.14:3.83);
+    }else feed.lift=.65*ease(offset,start,6.65);
+    nest.position.set(0,.66,feed.travel);
+    if(front)front(feed.travel,1-insertion(i,progress),finish);
+  }};
+  return feed;
 }

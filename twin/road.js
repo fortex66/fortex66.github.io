@@ -281,10 +281,11 @@ export function buildRoad(renderer,kit,builders,stops){
   ];
   const tools=[];
   function prepareTools(i){
-    const group=new THREE.Group(),auxiliary=new THREE.Group();
-    group.position.z=auxiliary.position.z=carrierZ(i);
-    line.add(group,auxiliary);
-    tools[i]={group,...prepareBench(stops[i],bayZ(i)),tick:machines[i](group,kit,i),auxiliary,
+    const group=new THREE.Group(),auxiliary=new THREE.Group(),supply=new THREE.Group();
+    group.position.z=auxiliary.position.z=supply.position.z=carrierZ(i);
+    line.add(group,auxiliary,supply);
+    vehicle.prepareFeed(i,supply,pitch);
+    tools[i]={group,supply,...prepareBench(stops[i],bayZ(i)),tick:machines[i](group,kit,i),auxiliary,
       inspect:builders.buildAuxiliaryArms(auxiliary,kit,i)};
     stamp(group);stamp(auxiliary);stamp(tools[i].bench);
   }
@@ -320,23 +321,28 @@ export function buildRoad(renderer,kit,builders,stops){
     hall.fog=plan?null:shot?outdoorFog:fog;
     carrier.visible=!(plan&&delivered);
     carrier.position.z=carrierZ(progress);
-    vehicle.update(progress);
-    carrier.userData.dispatch(shot?.lower||0,shot?.distance||0);
-    vehicle.roll(shot?.distance||0);
-    hall.userData.gaugeZ=undefined;
     for(let i=0;i<count;i++){
       const visible=!!plan||(i>=progress-1.02&&i<=progress+3.5);
       if(visible&&!tools[i])prepareTools(i);
       if(!tools[i])continue;
-      const {group,tick,auxiliary,inspect,bench}=tools[i];
-      group.visible=auxiliary.visible=bench.visible=visible;
-      if(!visible)continue;
+      const {group,auxiliary,supply,bench}=tools[i];
+      group.visible=auxiliary.visible=supply.visible=bench.visible=visible;
+    }
+    vehicle.update(progress,dolly.finish);
+    carrier.userData.dispatch(shot?.lower||0,shot?.distance||0);
+    vehicle.roll(shot?.distance||0);
+    hall.userData.gaugeZ=undefined;
+    for(let i=0;i<count;i++){
+      if(!tools[i]?.group.visible)continue;
+      const {group,tick,inspect}=tools[i];
       // Use the same clock on both sides. Skip work on distant benches.
       if(!plan&&line.visible&&Math.abs(progress-i)<1.4)tools[i].operate(time);
-      inspect(carrier.position.z-group.position.z,time);
+      const offset=carrier.position.z-group.position.z;
+      inspect(offset,time,shot?.lower||0);
       const [x,y,z]=vehicleContact(i,progress);
-      const gaugeZ=tick(carrier.position.z-group.position.z,time,[x,vehicle.car.position.y+y,-z],
-        i===count-1?dolly.finish:0,i);
+      const feed=vehicle.feeds[i];
+      const gaugeZ=tick(feed?.travel??offset,time,[x,vehicle.car.position.y+y+(feed?.lift||0),-z],
+        i===count-1?dolly.finish:feed?.release||0,i);
       if(i===0)hall.userData.gaugeZ=gaugeZ;
     }
     if(plan){

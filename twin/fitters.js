@@ -173,11 +173,11 @@ export function buildFitter(parent,kit,index){
   return function tick(offset,time,contact,release=0){
     // Match conveyor speed before picking up the parts. After installation,
     // retract outboard first, then return the carriage to the loading point.
-    const follow=smootherstep(offset,-1.95,-.6)*(1-smootherstep(offset,3.1,7.2));
+    const follow=smootherstep(offset,-1.95,-.6);
     const engaged=smootherstep(offset,-1.31,-.02)*(1-release);
     const x=lerp(2.31,contact[0],engaged);
     const y=lerp(doors?1.38:.956,contact[1],engaged);
-    const z=contact[2]+lerp(0,Math.min(3.12,offset),follow);
+    const z=contact[2]+offset*follow;
     const tip=x+(doors?.34:.46);
     for(const [column,slide,rods,tool] of travel){
       column.position.z=z;
