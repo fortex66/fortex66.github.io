@@ -14,6 +14,13 @@ with sync_playwright() as p:
     page.set_default_timeout(120000)  # Software WebGL shader compilation can be slow.
     errors = []
     page.on('pageerror', lambda e: errors.append(str(e)))
+    # Three.js reports shader compile/link failures to the console even when
+    # the render loop continues and the surrounding interface remains usable.
+    def check_graphics(message):
+        if message.type == 'error' and ('WebGL' in message.text or 'THREE.' in message.text):
+            errors.append(message.text)
+
+    page.on('console', check_graphics)
 
     def instrument(route):
         response = route.fetch()

@@ -17,9 +17,13 @@ function guideway(c,w,h){
       steel.addColorStop(.91,'#657482');
       steel.addColorStop(1,'#475769');
       c.fillStyle=steel;c.fillRect(8,y+1,232,h/4-3);
+      c.fillStyle='#c2d3e1';c.fillRect(8,y+1,2,h/4-3);
+      c.fillStyle='#46596a';c.fillRect(238,y+2,2,h/4-4);
       for(const x of [19,229])for(const dy of [12,h/4-12]){
-        c.fillStyle='#b0becd';c.fillRect(x-3,y+dy-2,6,6);
-        c.fillStyle='#334354';c.fillRect(x-3,y+dy-3,6,5);
+        for(const [r,offset,tint] of [[4.5,1,'#c4d3df'],[4,0,'#253141'],[2.9,.6,'#92a3b3'],[1.5,.4,'#253141']]){
+          c.beginPath();c.arc(x,y+dy+offset,r,0,2*Math.PI);
+          c.fillStyle=tint;c.fill();
+        }
       }
     }
     const track=c.createLinearGradient(164,0,213,0);
@@ -40,11 +44,43 @@ function guideway(c,w,h){
   }
 }
 
+// Stamp the bottom faces of each stationary fixture into a single mask as
+// its bay is built. Two mip levels give a tight contact and a soft penumbra,
+// following the actual base plates even for mirrored and rotated tooling.
+function floorContacts(){
+  const canvas=document.createElement('canvas');
+  canvas.width=384;canvas.height=2048;
+  const ctx=canvas.getContext('2d');
+  ctx.setTransform(16,0,0,-16,192,256);
+  const mask=new THREE.CanvasTexture(canvas);
+  const point=new THREE.Vector3();
+  function stamp(root){
+    root.updateWorldMatrix(true,true);
+    root.traverseVisible(obj=>{
+      if(!obj.isMesh||!obj.castShadow)return;
+      const {index,attributes:{position}}=obj.geometry;
+      const end=index?index.count:position.count;
+      for(let i=0;i<end;i+=3){
+        for(let j=0;j<3;j++){
+          point.fromBufferAttribute(position,index?index.getX(i+j):i+j).applyMatrix4(obj.matrixWorld);
+          if(point.y>.145)break;
+          if(j===0){ctx.beginPath();ctx.moveTo(point.x,point.z);}
+          else ctx.lineTo(point.x,point.z);
+          if(j===2)ctx.fill();
+        }
+      }
+    });
+    mask.needsUpdate=true;
+  }
+  return {mask,stamp};
+}
+
 // Low-resolution planar reflection of fixed architecture. Mobile units cast
 // contact shadows of their own so the mirror does not need a pass per frame.
 export function buildAisle(renderer,scene,kit,vehicles,extra=0,ground=scene){
   const more=extra*11;
   const {box,mesh,texture,geom,batchStatic}=kit;
+  const contacts=extra?floorContacts():null;
   const mirror=new THREE.PerspectiveCamera();
   const target=new THREE.WebGLRenderTarget(512,320,{
     generateMipmaps:true, minFilter:THREE.LinearMipmapLinearFilter
@@ -80,7 +116,7 @@ export function buildAisle(renderer,scene,kit,vehicles,extra=0,ground=scene){
       varying vec3 point;
       uniform sampler2D reflected,grain;
       #ifdef ASSEMBLY_DECK
-        uniform sampler2D deck;
+        uniform sampler2D deck,contacts;
       #endif
       uniform float weight;
       uniform mat4 mirrorVP;
@@ -91,24 +127,29 @@ export function buildAisle(renderer,scene,kit,vehicles,extra=0,ground=scene){
         vec2 edge=1.-smoothstep(vec2(.42),vec2(.5),abs(uv-.5));
         float n=texture2D(grain,p*.174).r-.5;
         float n2=texture2D(grain,p*.057).r-.5;
-        vec3 sky=textureLod(reflected,uv+vec2(n,n2)*.027,2.25+n*2.4).rgb;
+        float distanceToEye=length(cameraPosition-point);
+        float grazing=1.-abs(normalize(cameraPosition-point).y);
+        float footprint=smoothstep(6.,24.,distanceToEye);
+        vec2 offset=vec2(n*.013,n2*.022);
+        vec3 sky=textureLod(reflected,uv+offset,1.48+1.2*footprint+n*2.).rgb;
         vec2 seam=abs(fract((p-vec2(2.,1.))/vec2(4.,5.))-.5);
         float joint=smoothstep(.498,.5,max(seam.x,seam.y));
         float aisle=1.-smoothstep(4.8,6.4,abs(p.x));
-        float light=.91+.095*cos(p.y*1.14)+.11*cos(p.x*2.03);
-        vec3 coat=vec3(.072,.085,.116)*(.47+.53*aisle)*light;
+        float light=.88+.147*cos((p.y-1.02)*1.142397)+.08*cos(p.x*2.03);
+        vec3 coat=vec3(.063,.077,.1)*(.52+.48*aisle)*light;
+        float occlusion=0.;
         #ifdef ASSEMBLY_DECK
           float deckMask=1.-smoothstep(2.60,2.74,abs(p.x));
           vec3 plate=texture2D(deck,vec2(.5+p.x/5.5,(p.y-8.1)/2.75)).rgb;
-          coat=mix(coat,plate*light,deckMask);
+          float brush=texture2D(grain,p*vec2(.08,1.58)).r-.5;
+          coat=mix(coat,plate*light*(.91+.43*brush),deckMask);
           joint*=1.-deckMask;
+          vec2 contactUV=vec2(.5+p.x/24.,(16.-p.y)/128.);
+          occlusion=.83*textureLod(contacts,contactUV,1.8).a+.73*textureLod(contacts,contactUV,3.45).a;
         #endif
-        float reflection=pow(max(cos((p.x+0.05*p.y)*1.67+n*.75),0.),18.);
-        coat+=vec3(.05,.067,.093)*reflection*aisle;
-        coat*=1.+n*.32+n2*.48-joint*.49;
-        float grazing=1.-abs(normalize(cameraPosition-point).y);
-        vec3 color=coat+sky*(.14+.35*grazing+.25*n)*weight*edge.x*edge.y;
-        float distanceToEye=length(cameraPosition-point);
+        coat*=1.+n*.29+n2*.31-joint*.49;
+        vec3 color=coat+sky*(.17+.46*grazing*grazing+.16*n)*weight*edge.x*edge.y;
+        color*=max(.12,1.-occlusion);
         gl_FragColor=vec4(mix(color,vec3(.047,.07,.108),smoothstep(25.,105.,distanceToEye)),1.);
         #include <colorspace_fragment>
       }
@@ -118,6 +159,7 @@ export function buildAisle(renderer,scene,kit,vehicles,extra=0,ground=scene){
     const deck=texture(guideway,1024,512);
     deck.wrapT=THREE.RepeatWrapping;
     epoxy.uniforms.deck={value:deck};
+    epoxy.uniforms.contacts={value:contacts.mask};
   }
   const floor=mesh(ground,geom('aisle-floor',()=>new THREE.PlaneGeometry(46,73+more)),epoxy,0,0,-19.5-more/2);
   floor.rotation.x=-Math.PI/2;floor.castShadow=false;
@@ -150,7 +192,7 @@ export function buildAisle(renderer,scene,kit,vehicles,extra=0,ground=scene){
   }
   batchStatic(paint);
   let lastView='';
-  return camera=>{
+  function reflect(camera){
     const key=[camera.aspect,camera.fov,camera.position.x,camera.position.y,camera.position.z,camera.rotation.x,camera.rotation.y].join('/');
     if(lastView===key)return;
     lastView=key;
@@ -158,7 +200,7 @@ export function buildAisle(renderer,scene,kit,vehicles,extra=0,ground=scene){
     mirror.copy(camera);
     mirror.position.y*=-1;mirror.rotation.x*=-1;
     mirror.projectionMatrix.elements[9]*=-1;
-    const width=camera.aspect<1?260:480;
+    const width=camera.aspect<1?304:608;
     target.setSize(width,Math.max(128,Math.min(525,Math.round(width/camera.aspect))));
     renderer.setRenderTarget(target);
     renderer.render(scene,mirror);
@@ -166,7 +208,8 @@ export function buildAisle(renderer,scene,kit,vehicles,extra=0,ground=scene){
     renderer.setRenderTarget(null);
     epoxy.uniforms.weight.value=1;
     floor.visible=paint.visible=vehicles.visible=true;
-  };
+  }
+  return {reflect,stamp:contacts?.stamp};
 }
 
 // Project close-ups share the same access floor and fixtures. Only the active

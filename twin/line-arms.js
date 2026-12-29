@@ -16,12 +16,14 @@ function makeLinks(kit,service=false){
   const paint=standard(service?0xf1d9a0:0xffbf05,.3,.33);
   const edge=standard(service?0xffeac9:0xffda38,.36,.32);
   const ochre=standard(0xd17b0c,.29,.33),rubber=standard(0x131821,.05,.64);
+  const machined=standard(0xc7d1d6,.81,.24),gunmetal=standard(0x475360,.62,.32);
   const hose=service?standard(0xedb400,.36,.43):rubber;
   const rail=group('Robot rail'),carriage=group('Rail carriage');
   const arm=group('Shoulder'),fore=group('Elbow'),wrist=group('Tool spindle');
   const foot=group('Anchor plinth'),probe=group('Optical head'),clamp=group('Locating jaws');
   const cube=geom('servo-box',()=>new THREE.BoxGeometry());
   const hub=geom('servo-hub',()=>new THREE.CylinderGeometry(1,1,1,28));
+  const cap=geom('servo-cap',()=>new THREE.CylinderGeometry(1,1,1,16));
   const hex=geom('servo-hex',()=>new THREE.CylinderGeometry(1,1,1,6));
   function box(g,m,x,y,z,w,h,d){
     const p=mesh(g,cube,m,x,y,z);
@@ -29,7 +31,7 @@ function makeLinks(kit,service=false){
     return p;
   }
   function disk(g,m,x,y,z,r,h,along='y'){
-    const p=mesh(g,r<.045?hex:hub,m,x,y,z);
+    const p=mesh(g,r<.045?hex:r<.203?cap:hub,m,x,y,z);
     p.scale.set(r,h,r);
     if(along==='z')p.rotation.x=Math.PI/2;
     if(along==='x')p.rotation.z=Math.PI/2;
@@ -37,35 +39,63 @@ function makeLinks(kit,service=false){
   }
   function cable(g,m,r,points,ribs=false){
     const path=new THREE.CatmullRomCurve3(points.map(p=>new THREE.Vector3(...p)));
-    mesh(g,new THREE.TubeGeometry(path,18,r,6),m);
-    if(!ribs)return;
-    for(let i=0;i<14;i++){
-      const t=(i+1)/15;
-      const collar=mesh(g,hex,graphite);
-      collar.position.copy(path.getPointAt(t));
-      collar.quaternion.setFromUnitVectors(axis,path.getTangentAt(t));
-      collar.scale.set(r*1.14,.026,r*1.14);
+    const steps=ribs?56:18;
+    const conduit=new THREE.TubeGeometry(path,steps,r,6);
+    // Corrugations follow the bend without a stack of intersecting collars.
+    if(ribs){
+      const {position,normal}=conduit.attributes;
+      for(let i=0;i<=steps;i++){
+        const offset=i%2?.009:-.004;
+        for(let j=i*7;j<i*7+7;j++){
+          position.setXYZ(j,position.getX(j)+normal.getX(j)*offset,
+            position.getY(j)+normal.getY(j)*offset,position.getZ(j)+normal.getZ(j)*offset);
+        }
+      }
+      conduit.computeVertexNormals();
     }
+    mesh(g,conduit,m);
   }
   function casting(g,points,depth,z){
-    const profile=new THREE.Shape(points.map(p=>new THREE.Vector2(...p)));
+    // Blend the changes in section before rounding the two parting edges.
+    const profile=new THREE.Shape();
+    const outline=points.map(p=>new THREE.Vector2(...p));
+    for(let i=0;i<outline.length;i++){
+      const here=outline[i];
+      const inset=p=>here.clone().lerp(p,Math.min(.34,.068/here.distanceTo(p)));
+      const a=inset(outline[(i+outline.length-1)%outline.length]);
+      const b=inset(outline[(i+1)%outline.length]);
+      if(i===0)profile.moveTo(a.x,a.y);
+      else profile.lineTo(a.x,a.y);
+      profile.quadraticCurveTo(here.x,here.y,b.x,b.y);
+    }
+    profile.closePath();
     const part=new THREE.ExtrudeGeometry(profile,{depth,bevelThickness:.028,
-      bevelSize:.029,bevelSegments:2,curveSegments:4,steps:1});
+      bevelSize:.029,bevelSegments:2,curveSegments:2,steps:1});
     mesh(g,part,paint,0,0,z-depth/2);
   }
   function joint(g,x,r,d){
-    disk(g,paint,x,0,0,r,d,'z');
-    for(const s of [-1,1]){
-      const face=d/2;
-      disk(g,ochre,x,0,s*face,r*.93,.047,'z');
-      disk(g,graphite,x,0,s*(face+.031),r*.814,.038,'z');
-      disk(g,black,x,0,s*(face+.082),r*.68,.082,'z');
-      disk(g,trim,x,0,s*(face+.137),r*.43,.043,'z');
-      disk(g,steel,x,0,s*(face+.163),r*.18,.014,'z');
-      for(let i=0;i<8;i++){
-        const a=Math.PI*i/4;
-        disk(g,steel,x+r*.755*Math.cos(a),r*.755*Math.sin(a),s*(face+.053),.014,.014,'z');
-      }
+    const face=d/2,round=r*.154,segments=r>.2?32:20;
+    // The mirrored pivot always presents the positive-Z service face.
+    // Use annular profiles so the adjacent finishes meet at turned edges.
+    function turn(material,profile){
+      const points=profile.map(([radius,z])=>new THREE.Vector2(radius*r,z));
+      mesh(g,new THREE.LatheGeometry(points,segments),material,x,0,0).rotation.x=Math.PI/2;
+    }
+    turn(paint,[[.84,-face],[.962,-face+round*.22],[1,-face+round],
+      [1,face-round],[.962,face-round*.22],[.89,face],[.811,face]]);
+    disk(g,graphite,x,0,-face-.021,r*.89,.058,'z');
+    disk(g,black,x,0,-face-.082,r*.65,.088,'z');
+    disk(g,gunmetal,x,0,-face-.14,r*.32,.036,'z');
+    turn(machined,[[.858,face-.005],[.85,face+.017],[.811,face+.024],[.752,face+.024]]);
+    turn(graphite,[[.81,face+.019],[.795,face+.057],[.64,face+.057]]);
+    turn(black,[[.664,face+.054],[.652,face+.09],[.559,face+.13],[.496,face+.133]]);
+    turn(gunmetal,[[.523,face+.128],[.5,face+.149],[.396,face+.149],[.374,face+.137]]);
+    disk(g,trim,x,0,face+.124,r*.401,.037,'z');
+    disk(g,aluminum,x,0,face+.145,r*.203,.023,'z');
+    disk(g,graphite,x,0,face+.159,r*.121,.011,'z');
+    for(let i=0;i<8;i++){
+      const a=Math.PI*i/4;
+      disk(g,steel,x+r*.733*Math.cos(a),r*.733*Math.sin(a),face+.058,r*.048,.017,'z');
     }
   }
   function caution(g,x,y,z){
@@ -118,9 +148,13 @@ function makeLinks(kit,service=false){
   joint(arm,0,.356,.616);
   box(arm,ochre,.97,.125,.08,1.112,.05,.064).rotation.z=-.064;
   box(arm,edge,.999,-.174,.071,1.14,.061,.059).rotation.z=-.037;
-  box(arm,black,.817,-.02,.086,.363,.145,.025);
-  for(const s of [-1,1])box(arm,steel,.817+s*.124,-.02,.104,.032,.105,.018);
-  caution(arm,1.237,-.021,.09);
+  // Bolted inspection cover and the brushed identification plate.
+  box(arm,ochre,.851,-.025,.096,.494,.211,.025);
+  box(arm,trim,.851,-.025,.116,.455,.177,.026);
+  box(arm,machined,.838,-.025,.131,.31,.12,.01);
+  for(let i=0;i<3;i++)box(arm,black,.827,.015-.035*i,.139,.224-.042*i,.014,.008);
+  for(const s of [-1,1])disk(arm,steel,.851+s*.194,-.025,.134,.015,.014,'z');
+  caution(arm,1.237,-.021,.095);
   disk(arm,graphite,.607,-.285,-.304,.113,.778,'x');
   disk(arm,black,.955,-.285,-.304,.132,.109,'x');
   disk(arm,steel,1.261,-.285,-.304,.056,.529,'x');
@@ -143,20 +177,32 @@ function makeLinks(kit,service=false){
     [.857,-.158],[.421,-.186],[.23,-.236],[-.414,-.218]],.267,.076);
   joint(fore,0,.294,.548);
   joint(fore,lower,.176,.36);
-  disk(fore,trim,-.435,-.006,.087,.225,.276,'x');
-  disk(fore,black,-.641,-.006,.087,.181,.211,'x');
+  // Servo end bell, cooling fins, shaft retainer and fan guard.
+  const bell=new THREE.LatheGeometry([
+    [.19,.277],[.225,.306],[.225,.526],[.208,.555],
+    [.169,.562],[.169,.71],[.151,.739],[.125,.747]
+  ].map(p=>new THREE.Vector2(...p)),24);
+  mesh(fore,bell,trim,0,-.006,.087).rotation.z=Math.PI/2;
+  disk(fore,gunmetal,-.535,-.006,.087,.226,.028,'x');
+  disk(fore,black,-.743,-.006,.087,.141,.017,'x');
+  for(let i=-2;i<=2;i++)box(fore,gunmetal,-.757,i*.045-.006,.087,.013,.014,.21-.023*i*i);
   box(fore,graphite,-.524,.212,.079,.321,.118,.301);
-  for(let i=0;i<5;i++)disk(fore,graphite,-.607-.024*i,-.006,.087,.191,.011,'x');
+  for(let i=0;i<16;i++){
+    const a=i*Math.PI/8;
+    box(fore,graphite,-.637,.171*Math.cos(a)-.006,.087+.171*Math.sin(a),.143,.041,.019).rotation.x=a;
+  }
   disk(fore,black,.924,0,.067,.213,.099,'x');
   disk(fore,steel,.987,0,.067,.194,.041,'x');
   disk(fore,paint,1.33,0,.064,.155,.645,'x');
+  for(const x of [1.053,1.617])disk(fore,ochre,x,0,.064,.166,.027,'x');
+  for(const s of [-1,1])box(fore,edge,1.343,.099*s,.184,.514,.033,.046);
   disk(fore,graphite,1.706,0,.063,.154,.089,'x');
   for(const x of [.448,1.68]){
     box(fore,black,x,.056,.135,.087,.518,.291);
     box(fore,steel,x,.046,.286,.038,.181,.022);
   }
   box(fore,trim,.585,-.21,.127,.331,.123,.246);
-  caution(fore,1.311,0,.227);
+  caution(fore,1.311,0,.243);
   cable(fore,hose,.076,[[-.43,.145,.265],[-.31,.416,.218],[.075,.467,.211],
     [.469,.324,.152],[1.197,.268,.137],[1.667,.324,.131],
     [2.007,.321,.109],[2.24,.169,.132]],true);

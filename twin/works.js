@@ -79,7 +79,12 @@ export function buildWorks(root,kit,extra=0) {
   }
   const cladding=finish(wallPanels,512,512,6+extra);
   const endWall=finish(wallPanels,512,512,4);
-  const ceiling=finish(decking,256,128,12,13+extra*2);
+  // The underside repeats between trusses. Mirror a half span across the
+  // centre line to register the light pools with both rows of fixtures.
+  const ceiling=finish(decking,1024,256,2,(72+more)/5.5);
+  ceiling.map.wrapS=THREE.MirroredRepeatWrapping;
+  const webPanel=finish(runwayWeb,512,64);
+  const lens=finish(diffuser,64,512);
   // Leave a physical opening under the lintel. The camera and the finished
   // vehicle pass through the same doorway into the yard.
   for(const s of [-1,1])sheet(19.3,10,endWall,s*13.35,5,-55.99-more);
@@ -109,7 +114,15 @@ export function buildWorks(root,kit,extra=0) {
   for (let i=0;i<13+extra*2;i++) {
     const z=10.5-i*5.5;
     const web=i%2?.073:.099;
-    for (const y of [8.724,9.784]) beam(45.7,.151,web*2.4,zinc,0,y,z);
+    // Rolled flanges catch the edge light while the inset web stays dark.
+    for (const y of [8.724,9.784]) {
+      beam(45.7,.134,web*1.65,slate,0,y,z);
+      for(const s of [-1,1])beam(45.7,.031,web*2.62,zinc,0,y+.079*s,z);
+    }
+    for(const x of [-4.5,-1.5,1.5,4.5]){
+      beam(.478,.265,.037,slate,x,8.778,z+web*1.31+.014);
+      for(const dx of [-.161,.161])beam(.048,.048,.025,steel,x+dx,8.733,z+web*1.31+.041);
+    }
     const pitch=45/30;
     for (let n=0;n<30;n++) {
       const x=-22.5+(n+.5)*pitch;
@@ -147,12 +160,16 @@ export function buildWorks(root,kit,extra=0) {
     const runway=side*6.81;
     beam(.193,.377,71.22+more,rail,runway,5.214,midpoint);
     for(const y of [5.012,5.41])beam(.388,.078,71.31+more,navy,runway,y,midpoint);
+    beam(.026,.022,71.31+more,zinc,runway-side*.188,5.025,midpoint);
     beam(.127,.073,71.32+more,steel,runway,5.474,midpoint);
     pipe(.079,71.29+more,zinc,side*7.2,5.065,midpoint);
     pipe(.053,71.29+more,black,side*7.2,5.264,midpoint);
     for(let j=0;j<26+extra*4;j++){
       const z=14.625-j*2.75;
       beam(.268,.367,.064,navy,runway,5.219,z);
+      // Reuse one painted panel between stiffeners. Recessed fasteners and
+      // contact shading stay legible without modelling thousands of bolts.
+      if(j<25+extra*4)sheet(2.686,.32,webPanel,runway-side*.102,5.211,z-1.375,-side*Math.PI/2);
       beam(.366,.055,.111,zinc,side*7.132,4.999,z);
       beam(.059,.362,.073,trim,side*7.276,5.151,z);
     }
@@ -179,9 +196,10 @@ export function buildWorks(root,kit,extra=0) {
       for(let j=0;j<13+extra*2;j++){
         const z=10.5-j*5.5;
         beam(.051,.646,.06,zinc,cx,8.35,z);
-        beam(.314,.103,3.04,trim,cx,7.926,z+1.52);
-        beam(.286,.089,2.972,light,cx,7.844,z+1.52);
-        beam(.237,.035,2.881,light,cx,7.788,z+1.52);
+        beam(.349,.104,3.074,trim,cx,7.926,z+1.52);
+        beam(.32,.086,3.025,zinc,cx,7.833,z+1.52);
+        beam(.279,.046,2.964,light,cx,7.786,z+1.52);
+        sheet(.284,2.981,lens,cx,7.756,z+1.52).rotation.x=Math.PI/2;
       }
     }
     for(const z of columns)for(const x of [4.68,8.23,17.16]){
@@ -363,14 +381,73 @@ function wallPanels(c,w,h) {
 }
 
 function decking(c,w,h) {
-  c.fillStyle='#172331';
-  c.fillRect(0,0,w,h);
-  for(let x=0;x<w;x+=16){
-    c.fillStyle='#263748';
-    c.fillRect(x+1,2,12,h-3);
-    c.fillStyle='#4b5c71';
-    c.fillRect(x+1,2,2,h-3);
+  // Coordinates in metres from the ridge and from the first cross truss.
+  // The profile, lifted folds and fasteners all share a mipmapped surface.
+  c.translate(w,h);c.scale(-w/23,-h/5.5);
+  for(let i=0;i<92;i++){
+    const x=i*.25;
+    const rib=c.createLinearGradient(x,0,x+.25,0);
+    rib.addColorStop(0,'#111e2e');rib.addColorStop(.13,'#1b2839');
+    rib.addColorStop(.21,'#526377');rib.addColorStop(.32,'#36495e');
+    rib.addColorStop(.83,'#2b3b50');rib.addColorStop(1,'#111e2e');
+    c.fillStyle=rib;c.fillRect(x,0,.261,5.5);
   }
+  for(const y of [.18,2.75,5.32]){
+    c.fillStyle='#0c162664';c.fillRect(0,y-.034,23,.068);
+    c.fillStyle='#adcae347';c.fillRect(0,y-.033,23,.016);
+    for(let x=.145;x<23;x+=.5){
+      c.fillStyle='#0b1528';c.fillRect(x-.026,y-.029,.062,.067);
+      c.fillStyle='#9ab4d5';c.fillRect(x-.026,y-.029,.04,.038);
+    }
+  }
+  // Soft reflected light above the luminaires and occlusion from roof
+  // steel. Wrap the light tails at the truss so the tiling is seamless.
+  for(const x of [1.58,5.82,10.36,18.42])for(const y of [-3.98,1.52,7.02]){
+    const g=c.createRadialGradient(x,y,0,x,y,2.76);
+    g.addColorStop(0,'#aad4ff45');g.addColorStop(.5,'#77a5d522');g.addColorStop(1,'#77a5d500');
+    c.fillStyle=g;c.fillRect(0,0,23,5.5);
+  }
+  for(const x of [4.72,5.46,8.21,17.16]){
+    const g=c.createLinearGradient(x-.53,0,x+.53,0);
+    g.addColorStop(0,'#06122600');g.addColorStop(.5,'#06122687');g.addColorStop(1,'#06122600');
+    c.fillStyle=g;c.fillRect(x-.53,0,1.06,5.5);
+  }
+  const shade=c.createLinearGradient(0,0,0,5.5);
+  shade.addColorStop(0,'#030b19ec');shade.addColorStop(.11,'#030b1900');
+  shade.addColorStop(.89,'#030b1900');shade.addColorStop(1,'#030b19ec');
+  c.fillStyle=shade;c.fillRect(0,0,23,5.5);
+}
+
+function runwayWeb(c,w,h) {
+  const blue=c.createLinearGradient(0,0,0,h);
+  blue.addColorStop(0,'#08203b');blue.addColorStop(.4,'#225383');
+  blue.addColorStop(.87,'#2c669e');blue.addColorStop(1,'#173a61');
+  c.fillStyle=blue;c.fillRect(0,0,w,h);
+  for(const end of [0,w]){
+    c.save();c.translate(end,0);if(end)c.scale(-1,1);
+    const shadow=c.createLinearGradient(0,0,52,0);
+    shadow.addColorStop(0,'#020913ad');shadow.addColorStop(1,'#02091300');
+    c.fillStyle=shadow;c.fillRect(0,0,52,h);
+    c.fillStyle='#5a81ac';c.fillRect(32,6,2,h-12);
+    c.fillStyle='#0c2a4c';c.fillRect(34,6,2,h-12);
+    for(const y of [16,h-16]){
+      c.fillStyle='#07162b';c.fillRect(10,y-4,12,12);
+      c.fillStyle='#577da2';c.fillRect(10,y-6,10,10);
+      c.fillStyle='#adc9da';c.fillRect(10,y-6,10,3);
+    }
+    c.restore();
+  }
+}
+
+function diffuser(c,w,h) {
+  c.fillStyle='#273949';c.fillRect(0,0,w,h);
+  const opal=c.createLinearGradient(0,0,w,0);
+  opal.addColorStop(0,'#aac6dd');opal.addColorStop(.16,'#f0faff');
+  opal.addColorStop(.5,'#ffffff');opal.addColorStop(.84,'#f0faff');
+  opal.addColorStop(1,'#aac6dd');
+  c.fillStyle=opal;c.fillRect(0,8,w,h-16);
+  c.fillStyle='#aec9db';
+  for(const y of [h/3,2*h/3])c.fillRect(0,y,w,3);
 }
 
 function reflections(c,w,h) {
