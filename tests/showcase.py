@@ -8,21 +8,40 @@ from playwright.sync_api import expect, sync_playwright
 
 
 ROAD_TITLES = [
-    'PLC AI Studio', 'Local LLM × LabVIEW', 'G90 · GV90 Manufacturing Process Development',
-    'Vision Robot Active Align', 'Variable Control Technology Development',
-    'Water Treatment SCADA', 'Industrial Embedded Controllers', 'ForTex-Viewer',
-    'EV Battery Management', 'JourneyMate', 'SmartFarm',
+    'SmartFarm', 'JourneyMate', 'EV Battery Management',
+    'ForTex-Viewer', 'Industrial Embedded Controllers', 'Water Treatment SCADA',
+    'Variable Control Technology Development', 'Vision Robot Active Align',
+    'G90 · GV90 Manufacturing Process Development', 'Local LLM × LabVIEW', 'PLC AI Studio',
 ]
-CHAPTER_STARTS = [0,5,8]
+CHAPTER_STARTS = [0, 3, 6]
+CHAPTER_IDS = [
+    ['smartfarm', 'journey', 'battery'],
+    ['viewer', 'embedded', 'water'],
+    ['process', 'vision', 'g90', 'local-llm', 'plc-ai'],
+]
+ROAD_IDS = [project for chapter in CHAPTER_IDS for project in chapter]
+SIGNAL_LABELS = {
+    'smartfarm': ['GROWER', 'MARKET', 'BUYER'],
+    'journey': ['DISCOVER', 'COMMUNITY', 'TRAVEL GROUP'],
+    'battery': ['BMS', 'FAN PWM', 'REMOTE'],
+    'viewer': ['LS PLC', 'TEMPERATURE', 'SETPOINT'],
+    'embedded': ['BOARD', 'FIRMWARE', 'DYE BATH'],
+    'water': ['INLET', 'PUMP', 'REMOTE'],
+    'process': ['NOZZLE', 'FEEDBACK', 'FLOW'],
+    'vision': ['ALIGN', 'X OFFSET', 'FOCUS'],
+    'g90': ['ROBOT L', 'LAMP', 'ROBOT R'],
+    'local-llm': ['LABVIEW', 'ROUTE', 'LOCAL LLM'],
+    'plc-ai': ['GRIPPER', 'PART SENSOR', 'PLC'],
+}
 
 
-def check_signals(page, plc=False):
+def check_signals(page, project):
     """Verify the three readouts and the leaders to their projected anchors."""
     tags = page.locator('#signals .readout')
     expect(page.locator('#signals')).to_be_visible()
     expect(tags).to_have_count(3)
-    if plc:
-        expect(tags.locator('span')).to_have_text(['GRIPPER', 'PART SENSOR', 'PLC'])
+    expect(tags.locator('span')).to_have_text(SIGNAL_LABELS[project])
+    if project == 'plc-ai':
         expect(tags.locator('b')).to_have_text(['Open', 'Detected', 'Run'])
     width, height = page.viewport_size['width'], page.viewport_size['height']
     for tag in tags.all():
@@ -46,6 +65,9 @@ def check_road(page, index):
     expect(page.locator('#portfolio')).to_have_attribute('data-mode','road')
     expect(page.locator('.mode-nav [data-mode="road"]')).to_have_attribute('aria-current','page')
     expect(page.locator('#station-title')).to_have_text(ROAD_TITLES[index])
+    expect(page.locator('#station-card')).to_have_attribute('data-project', ROAD_IDS[index])
+    zone = sum(start <= index for start in CHAPTER_STARTS) - 1
+    expect(page.locator('#portfolio')).to_have_attribute('data-zone', str(zone))
     expect(page.locator('#position')).to_have_text(f'{index+1:02} / 11')
     expect(page.locator('#sequence [aria-current]')).to_have_attribute('data-stop',str(index))
     expect(page.locator('#signals')).to_be_hidden()
@@ -123,21 +145,24 @@ with sync_playwright() as p:
     expect(page.locator('#road-cue')).to_be_hidden()
 
     # One continuous route across both career boundaries, with browser history.
-    page.locator('#sequence [data-stop="4"]').click()
+    page.locator('#sequence [data-stop="2"]').click()
     page.mouse.wheel(0,100)
+    check_road(page,3)
+    expect(page).to_have_url(url+'/#road/viewer')
+    page.go_back()
+    check_road(page,2)
+    page.go_forward()
+    check_road(page,3)
+    page.locator('#sequence [data-stop="5"]').click()
+    page.keyboard.press('ArrowRight')
+    check_road(page,6)
+    expect(page).to_have_url(url+'/#road/process')
+    page.keyboard.press('ArrowLeft')
     check_road(page,5)
     expect(page).to_have_url(url+'/#road/water')
-    page.go_back()
-    check_road(page,4)
-    page.go_forward()
-    check_road(page,5)
-    page.locator('#sequence [data-stop="7"]').click()
-    page.keyboard.press('ArrowRight')
-    check_road(page,8)
-    page.keyboard.press('ArrowLeft')
-    check_road(page,7)
     page.locator('#sequence [data-stop="10"]').click()
     check_road(page,10)
+    expect(page).to_have_url(url+'/#road/plc-ai')
     page.locator('.wordmark').click()
     check_road(page,0)
     expect(page.locator('#road-cue')).to_be_visible()
@@ -150,7 +175,7 @@ with sync_playwright() as p:
     page.keyboard.press('PageDown')
     expect(page.locator('#portfolio')).to_have_attribute('data-mode','factory')
     assert page.evaluate("location.hash === '#overview' && scrollY === 0")
-    expect(page.locator('#cell-map strong')).to_have_text(['2025 – Present','2020 – 2023','2018 – 2025'])
+    expect(page.locator('#cell-map strong')).to_have_text(['2018 – 2025','2020 – 2023','2025 – Present'])
     expect(page.locator('#cell-map small')).to_have_text('+ 2024 contract')
     expect(page.locator('#cell-map em')).to_have_text(['01','02','03'])
     # OVERVIEW is the same assembly viewed from above. The scroll wheel
@@ -163,7 +188,7 @@ with sync_playwright() as p:
     check_road(page,10)
     expect(page.locator('#build-stage')).to_have_text('Assembly complete')
     page.keyboard.press('Escape')
-    for i in [0,2,5,7,8]:
+    for i in [0,2,3,5,6]:
         button=page.locator(f'#bay-map [data-stop="{i}"]')
         button.hover()
         expect(page.locator('#map-instruction')).to_have_text(ROAD_TITLES[i])
@@ -177,19 +202,19 @@ with sync_playwright() as p:
         expect(page.locator(f'#cell-map [data-zone="{zone}"]')).to_be_focused()
     # The overview date buttons and legacy links lead to the same stops.
     page.keyboard.press('Enter')
-    check_road(page,8)
+    check_road(page,6)
     page.goto(url+'/#factory')
     expect(page.locator('#cell-map')).to_be_visible()
     page.locator('#cell-map [data-zone="1"]').click()
-    check_road(page,5)
-    expect(page).to_have_url(url+'/#road/water')
+    check_road(page,3)
+    expect(page).to_have_url(url+'/#road/viewer')
     page.locator('.mode-nav [data-mode="factory"]').click()
     page.locator('.mode-nav [data-mode="road"]').click()
-    check_road(page,5)
+    check_road(page,3)
     page.keyboard.press('Home')
     check_road(page,0)
     page.goto(url+'/#cell/automation')
-    check_road(page,5)
+    check_road(page,3)
     page.keyboard.press('End')
     check_road(page,10)
     page.goto(url+'/#road/water')
@@ -201,38 +226,59 @@ with sync_playwright() as p:
     # live readouts. Scrolling stops at the last chapter fixture.
     page.locator('#station-open').click()
     page.locator('#project-dialog .inspect-cell').click()
-    expect(page).to_have_url(url+'/#project/plc-ai')
+    expect(page).to_have_url(url+'/#project/smartfarm')
     expect(page.locator('#portfolio')).to_have_attribute('data-mode','project')
+    expect(page.locator('#position')).to_have_text('01 / 03')
+    expect(page.locator('#sequence button:visible')).to_have_count(3)
+    check_signals(page,'smartfarm')
+    for i in (1,2):
+        page.keyboard.press('ArrowRight')
+        expect(page.locator('#station-title')).to_have_text(ROAD_TITLES[i])
+        check_signals(page,ROAD_IDS[i])
+    page.keyboard.press('ArrowRight')
+    expect(page.locator('#position')).to_have_text('03 / 03')
+    expect(page.locator('#project-next')).to_have_text('Overview →')
+
+    page.goto(url+'/#cell/sl')
+    check_road(page,6)
+    page.locator('#station-open').click()
+    page.locator('#project-dialog .inspect-cell').click()
+    expect(page).to_have_url(url+'/#project/process')
     expect(page.locator('#position')).to_have_text('01 / 05')
     expect(page.locator('#sequence button:visible')).to_have_count(5)
-    check_signals(page,plc=True)
+    check_signals(page,'process')
     page.locator('#station-open').click()
-    expect(page.locator('#dialog-title')).to_have_text('PLC AI Studio')
+    expect(page.locator('#dialog-title')).to_have_text(starts[2])
     page.mouse.wheel(0,200)
     page.keyboard.press('Escape')
     expect(page.locator('#station-open')).to_be_focused()
-    expect(page.locator('#station-title')).to_have_text(starts[0])
-    for i in range(1,5):
+    expect(page.locator('#station-title')).to_have_text(starts[2])
+    for i in range(7,11):
         page.wait_for_timeout(220)
         page.mouse.wheel(0,100)
-        expect(page.locator('#position')).to_have_text(f'0{i+1} / 05')
+        expect(page.locator('#position')).to_have_text(f'{i-CHAPTER_STARTS[2]+1:02} / 05')
         expect(page.locator('#station-title')).to_have_text(ROAD_TITLES[i])
+        check_signals(page,ROAD_IDS[i])
     page.wait_for_timeout(220)
     page.mouse.wheel(0,200)
-    expect(page.locator('#station-title')).to_have_text(ROAD_TITLES[4])
+    expect(page).to_have_url(url+'/#project/plc-ai')
+    expect(page.locator('#station-title')).to_have_text(ROAD_TITLES[10])
     expect(page.locator('#project-next')).to_have_text('Overview →')
     page.go_back()
-    expect(page.locator('#sequence [aria-current]')).to_have_attribute('data-stop','3')
+    expect(page.locator('#sequence [aria-current]')).to_have_attribute('data-stop','9')
     page.go_forward()
-    expect(page.locator('#station-title')).to_have_text(ROAD_TITLES[4])
-    page.locator('#sequence [data-stop="2"]').click()
-    expect(page.locator('#station-title')).to_have_text(ROAD_TITLES[2])
+    expect(page.locator('#station-title')).to_have_text(ROAD_TITLES[10])
+    page.locator('#sequence [data-stop="8"]').click()
+    expect(page.locator('#station-title')).to_have_text(ROAD_TITLES[8])
     page.locator('#factory-back').click()
-    check_road(page,2)
+    check_road(page,8)
     page.locator('.mode-nav [data-mode="list"]').click()
-    assert page.locator('.project-row').count()==11
-    assert page.locator('.era-heading h3').all_text_contents()==['SL Corporation','Industrial Automation Company','University Years']
-    assert page.locator('.career-projects').nth(1).locator('.project-name').evaluate_all("nodes=>nodes.map(n=>n.dataset.project)")==['water','embedded','viewer']
+    expect(page.locator('.project-row')).to_have_count(11)
+    expect(page.locator('.era-heading h3')).to_have_text(['University Years','Industrial Automation Company','SL Corporation'])
+    expect(page.locator('.project-name h3')).to_have_text(ROAD_TITLES)
+    for i,chapter in enumerate(CHAPTER_IDS):
+        buttons=page.locator('.career-projects').nth(i).locator('.project-name')
+        assert buttons.evaluate_all("nodes=>nodes.map(n=>n.dataset.project)")==chapter
     page.screenshot(path=str(out/'list.png'))
     for button in page.locator('.project-name').all():
         title=button.locator('h3').inner_text();button.click()
@@ -250,9 +296,14 @@ with sync_playwright() as p:
     page.locator('.locate-project[data-stop="5"]').click()
     expect(page).to_have_url(url+'/#project/water')
     expect(page.locator('#portfolio')).to_have_attribute('data-mode','project')
-    expect(page.locator('#station-title')).to_have_text(starts[1])
-    check_signals(page)
+    expect(page.locator('#station-title')).to_have_text(ROAD_TITLES[5])
+    expect(page.locator('#position')).to_have_text('03 / 03')
+    check_signals(page,'water')
     page.screenshot(path=str(out/'water.png'))
+    for i in (4,3):
+        page.keyboard.press('ArrowLeft')
+        expect(page.locator('#station-title')).to_have_text(ROAD_TITLES[i])
+        check_signals(page,ROAD_IDS[i])
     page.locator('.mode-nav [data-mode="about"]').click()
     about=page.locator('#about-panel').inner_text()
     for phrase in ['SL Corporation','Production Engineering Center','Software Developer','Computer Science','2018.03 — 2025.02']:
@@ -283,19 +334,26 @@ with sync_playwright() as p:
     swipe(cdp,430,320)
     check_road(page,5)
     page.locator('#station-open').tap()
-    expect(page.locator('#dialog-title')).to_have_text(starts[1])
+    expect(page.locator('#dialog-title')).to_have_text(ROAD_TITLES[5])
     page.keyboard.press('Escape')
     page.locator('.wordmark').tap()
     check_road(page,0)
+    page.screenshot(path=str(out/'mobile-smartfarm.png'))
+    page.locator('#sequence [data-stop="10"]').tap()
+    check_road(page,10)
     page.screenshot(path=str(out/'mobile-sl.png'))
 
     page.goto(url+'/#project/water')
     expect(page.locator('#station-category')).to_contain_text('2024 Contract')
-    check_signals(page)
-    swipe(cdp,430,320)
+    check_signals(page,'water')
+    swipe(cdp,320,430)
     expect(page.locator('#station-title')).to_have_text('Industrial Embedded Controllers')
     page.locator('#project-back').tap()
     expect(page.locator('#station-title')).to_have_text(starts[1])
+    page.locator('#project-next').tap()
+    expect(page.locator('#station-title')).to_have_text(ROAD_TITLES[4])
+    page.locator('#project-next').tap()
+    expect(page.locator('#station-title')).to_have_text(ROAD_TITLES[5])
     page.locator('#motion-toggle').tap()
     expect(page.locator('#motion-toggle')).to_have_attribute('aria-pressed','false')
     before=sha256(page.locator('canvas').screenshot()).hexdigest()
@@ -356,11 +414,11 @@ with sync_playwright() as p:
         expect(fallback.locator('#dialog-title')).to_have_text(starts[i])
         fallback.keyboard.press('Escape')
         expect(fallback.locator('#list-panel')).to_be_visible()
-    for route in ['cell/automation','project/water']:
+    for route,i in [('cell/automation',3),('project/water',5),('project/plc-ai',10)]:
         fallback.goto(url+'/#'+route)
-        expect(fallback.locator('#dialog-title')).to_have_text(starts[1])
+        expect(fallback.locator('#dialog-title')).to_have_text(ROAD_TITLES[i])
         fallback.keyboard.press('Escape')
-        expect(fallback.locator('.project-name[data-project="water"]')).to_be_focused()
+        expect(fallback.locator(f'.project-name[data-project="{ROAD_IDS[i]}"]')).to_be_focused()
     fallback.locator('.mode-nav [data-mode="list"]').click()
     fallback.locator('.project-name[data-project="plc-ai"]').click()
     expect(fallback.locator('#dialog-title')).to_have_text('PLC AI Studio')

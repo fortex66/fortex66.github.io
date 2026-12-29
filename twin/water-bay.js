@@ -209,9 +209,36 @@ function plumbing(k){
   }
 }
 
-// A compact piping diagram with a shared header, three level columns and
-// scrolling trend. The instruments and the display sample the same cycle.
-function diagram(c,t,levels){
+// Parallel cartridge filters between common feed and return manifolds.
+function filterRack(k){
+  const {box,rod,pipe,chrome,blue,trim,steel,shell}=k;
+  const z=-2.22;
+  for(const x of [-3.18,2.74]){
+    box(steel,x,1.7,z-.115,.085,3.4,.08);
+    box(trim,x,.05,z-.115,.31,.1,.3);
+    pipe(.066,[[x,.43,z],[x,3.48,z],[x,3.48,-1.101],[x,.98,-1.101]]);
+    for(const y of [.62,3.17])rod(blue,x,y,z,.102,.08);
+  }
+  for(const y of [.43,3.48]){
+    rod(chrome,-.22,y,z,.066,5.92,'x');
+    for(let i=0;i<4;i++)rod(blue,-2.77+1.63*i,y,z,.091,.074,'x');
+  }
+  for(let i=0;i<12;i++){
+    const x=-2.91+.49*i;
+    rod(steel,x,1.95,z,.043,3);
+    rod(shell,x,1.95,z,.149,2.4);
+    for(const y of [.76,.89,3.01,3.14])rod(y===.76||y===3.14?blue:chrome,x,y,z,.162,.081);
+    box(blue,x,2.65,z+.148,.106,.19,.014);
+  }
+}
+
+// A common event stream drives the desk display, remote terminal and pump lights.
+function diagram(c,t,state){
+  const {levels,active,command,requested}=state;
+  const water='#46deff',silver='#cee8f6',green='#5ff6ad',amber='#ffbf62';
+  const text=(s,x,y,size=24,color=silver,align='left')=>{
+    c.fillStyle=color;c.textAlign=align;c.font='bold '+size+'px monospace';c.fillText(s,x,y);
+  };
   const line=(color,width,...points)=>{
     c.strokeStyle=color;c.lineWidth=width;c.beginPath();
     c.moveTo(points[0],points[1]);
@@ -219,53 +246,64 @@ function diagram(c,t,levels){
     c.stroke();
   };
   const fill=(color,x,y,w,h)=>{c.fillStyle=color;c.fillRect(x,y,w,h);};
-  const water='#34deff',silver='#cbeafb';
-  fill('#051825',0,0,768,512);
-  fill('#0a2335',16,16,736,347);
+  fill('#071927',0,0,960,540);
+  fill('#133854',0,0,960,60);
+  text('WATER TREATMENT   /   SCADA',24,41,32,'white');
+  text('PLC  •  ONLINE',934,40,24,green,'right');
   c.lineJoin='round';
-  line(silver,5,50,51,710,51,710,328,51,328,51,284);
-  for(const x of [247,493])for(const y of [51,328]){
-    fill('#0a2335',x-16,y-16,32,32);
-    line(water,4,x-13,y-11,x+13,y+11,x+13,y-11,x-13,y+11,x-13,y-11);
+  line(silver,5,34,135,920,135,920,342,33,342,33,298);
+  for(const x of [193,476,759]){
+    line(silver,5,x,135,x,342);
+    for(const y of [135,342])fill(water,x-7,y-7,14,14);
   }
-  for(const [i,x] of [148,374,598].entries()){
-    line(silver,5,x,51,x,328);
-    for(const y of [51,328])fill(water,x-7,y-7,14,14);
-    const gradient=c.createLinearGradient(x-49,0,x+49,0);
-    gradient.addColorStop(0,'#213a4b');gradient.addColorStop(.48,'#42627a');gradient.addColorStop(1,'#122c40');
-    c.beginPath();c.roundRect(x-49,101,98,175,21);
+  for(const [i,x] of [193,476,759].entries()){
+    text(['INLET','PROCESS','OUTLET'][i],x,106,26,silver,'center');
+    const gradient=c.createLinearGradient(x-71,0,x+71,0);
+    gradient.addColorStop(0,'#1e334b');gradient.addColorStop(.48,'#405a74');gradient.addColorStop(1,'#12273b');
+    c.beginPath();c.roundRect(x-71,162,142,151,19);
     c.fillStyle=gradient;c.fill();c.strokeStyle=silver;c.lineWidth=4;c.stroke();
-    const height=levels[i]*154;
-    fill('#08b9df',x-42,267-height,84,height);
-    fill(water,x-42,267-height,84,5);
-    c.fillStyle='white';c.font='bold 23px monospace';c.textAlign='center';
-    c.fillText(Math.round(levels[i]*100)+'%',x,238);
+    const height=levels[i]*131;
+    fill('#007aab',x-62,303-height,124,height);
+    fill(water,x-62,303-height,124,5);
+    for(let j=0;j<6;j++)fill(silver,x-59,181+21*j,10,2);
+    text(Math.round(levels[i]*100)+'%',x,253,42,'white','center');
   }
-  const cursor=(t*112)%660;
-  fill(water,49+cursor,46,17,10);fill(water,695-cursor,323,17,10);
-  fill('#081e2f',17,380,734,117);
-  for(let i=0;i<=20;i++)fill('#205268',17+i*36.6,380,1.75,117);
-  for(let i=0;i<=4;i++)fill('#205268',17,380+i*29,733,1.6);
-  const trend=[];
-  for(let i=0;i<=144;i++){
-    const x=i*.187+t*1.533;
-    trend.push(20+i*5.05,438+Math.sin(x)*17+Math.cos(x*.454)*8+Math.sin(x*.297)*9);
+  for(const [i,x] of [335,617].entries()){
+    const color=active===i?green:'#7d9cad';
+    fill('#071927',x-18,118,36,34);
+    line(water,4,x-15,122,x+15,148,x+15,122,x-15,148,x-15,122);
+    c.fillStyle=color;c.beginPath();c.arc(x,342,25,0,2*Math.PI);c.fill();
+    c.fillStyle='#123145';c.beginPath();c.moveTo(x-15,342);c.lineTo(x+10,327);c.lineTo(x+10,357);c.fill();
+    text('P-0'+(i+1),x,267,25,color,'center');
+    text(active===i?'RUN':'IDLE',x,298,23,color,'center');
   }
-  line(water,4,...trend);
+  const cursor=(t*115)%844;
+  fill(water,41+cursor,129,28,12);fill(water,889-cursor,336,28,12);
+  fill('#0f2a41',18,384,499,139);fill('#0f2a41',532,384,409,139);
+  text('LEVEL HISTORY',32,414,21);
+  for(let i=0;i<=15;i++)fill('#25465d',34+i*31,427,1.5,82);
+  for(let i=0;i<=4;i++)fill('#25465d',34,427+i*20,466,1.5);
+  const traces=[[],[],[]];
+  for(let i=0;i<=90;i++){
+    const sample=waterCycle(t+(i-90)*.31);
+    traces.forEach((trace,j)=>trace.push(35+i*5.15,471-(sample.levels[j]-.49)*131));
+  }
+  traces.forEach((trace,i)=>line([water,amber,green][i],4,...trace));
+  text('EVENT LOG',550,414,21);
+  text('REMOTE  /  '+requested+'  '+command.toUpperCase(),550,460,25,command==='Write'?amber:green);
+  text('ALARM HISTORY   •   0 ACTIVE',550,501,21,silver);
 }
 
-function remote(c){
-  c.fillStyle='#072d40';c.fillRect(0,0,320,240);
-  c.fillStyle='#98efec';c.font='bold 22px monospace';c.fillText('REMOTE',20,35);
-  c.fillStyle='#58e896';c.fillRect(280,17,17,17);
-  c.fillStyle='#487f8f';c.fillRect(20,110,275,7);c.fillRect(157,90,7,79);
-  for(const x of [23,129,235]){
-    c.fillStyle='#22c692';c.fillRect(x,73,63,66);
-    c.fillStyle='#114951';c.fillRect(x+9,82,45,47);
-    c.fillStyle='#80e1d8';c.fillRect(x+11,111,41,15);
+function remote(c,{active,command}){
+  c.fillStyle='#092434';c.fillRect(0,0,320,240);
+  c.fillStyle='#98efec';c.font='bold 30px monospace';c.fillText('REMOTE',20,39);
+  c.fillStyle='#58e896';c.fillRect(280,18,20,20);
+  for(let i=0;i<2;i++){
+    c.fillStyle=i===active?'#157568':'#28455c';c.fillRect(18,60+54*i,284,45);
+    c.fillStyle='white';c.fillText('P-0'+(i+1)+(i===active?'   RUN':'   IDLE'),34,93+54*i);
   }
-  c.fillStyle='#2a8193';c.fillRect(21,168,279,48);
-  c.fillStyle='#e3feff';c.fillText('PUMPS  /  AUTO',58,199);
+  c.fillStyle=command==='Write'?'#ffbf62':'#7affce';
+  c.fillText('PLC  '+command.toUpperCase(),22,211);
 }
 
 function consoleBay(g,k) {
@@ -274,7 +312,7 @@ function consoleBay(g,k) {
     const node=new THREE.Group();
     node.name=name;node.position.set(x,y,z);g.add(node);
     const large=w>1;
-    const map=texture(draw,large?768:320,large?512:240);
+    const map=texture(draw,large?960:320,large?540:240);
     const border=large?.099:.061;
     rounded(parent,w+border,h+border,.118,graphite,x,y,z-.068,.03);
     box(black,x,y,z-.006,w+border*.64,h+border*.64,.013);
@@ -293,11 +331,11 @@ function consoleBay(g,k) {
   for(let i=0;i<4;i++)for(let j=0;j<13;j++)
     box(graphite,.518+.069*j,1.089,1.51+i*.052,.06,.022,.045);
   rounded(parent,.125,.066,.159,trim,1.681,1.055,1.581,.024);
-  const display=panel('scada-supervisory-monitor',.998,1.845,1.169,1.976,1.331,()=>{});
+  const display=panel('scada-supervisory-monitor',.554,1.924,1.169,2.764,1.555,()=>{});
   box(steel,2.318,.922,.59,.171,1.813,.138);
   box(steel,2.315,.074,.579,.41,.144,.376);
   box(shell,2.317,1.652,.586,.454,.744,.153);
-  panel('remote-control-terminal',2.316,1.865,.789,.486,.398,remote);
+  const terminal=panel('remote-control-terminal',2.316,1.865,.789,.534,.402,()=>{});
 
   const x=3.049;
   box(trim,x,.067,.405,.922,.134,.765);
@@ -328,7 +366,7 @@ function consoleBay(g,k) {
     rod(red,px,y,z+.089,.058,.055,'z');
     rod(red,px,y,z+.128,.076,.04,'z',20);
   }
-  return display;
+  return {display,terminal};
 }
 
 export function buildWaterBay(g,kit) {
@@ -340,9 +378,15 @@ export function buildWaterBay(g,kit) {
   serviceDeck(k);
   const levels=vessels(g,k);
   plumbing(k);
-  const display=consoleBay(g,k);
+  filterRack(k);
+  const {display,terminal}=consoleBay(g,k);
+  const buttons=[-1.932,-.691].map(x=>{
+    k.box(k.trim,x,.396,1.082,.163,.107,.037);
+    return kit.mesh(g,kit.geom('pump-light',()=>new THREE.BoxGeometry(.121,.062,.024)),k.green,x,.396,1.107);
+  });
   kit.batchStatic(fixed);
   const ctx=display.image.getContext('2d');
+  const remoteCtx=terminal.image.getContext('2d');
   let last=-1;
   function update(t){
     // Only refresh the console at an instrument-like rate.
@@ -350,14 +394,31 @@ export function buildWaterBay(g,kit) {
     if(sample===last)return;
     last=sample;
     const now=sample/8;
-    const values=[.56+.06*Math.sin(now*.25),.73+.06*Math.sin(now*.25+.8),.43+.04*Math.sin(now*.25+1.8)];
+    const state=waterCycle(now);
+    const values=state.levels;
     levels.forEach((gauge,i)=>{
       gauge.scale.y=values[i];
       gauge.position.y=1.53+values[i]*.5;
     });
-    diagram(ctx,now,values);
+    buttons.forEach((lamp,i)=>lamp.material=i===state.active?k.green:k.steel);
+    diagram(ctx,now,state);
+    remote(remoteCtx,state);
+    terminal.needsUpdate=true;
     display.needsUpdate=true;
   }
   update(0);
   return update;
+}
+
+// Illustrative alternating duty cycle shared by the skid, gauges and SCADA.
+export function waterCycle(t){
+  const d=.17*Math.sin(t*Math.PI/9-.27);
+  const phase=t%9,next=Math.floor(t/9)%2;
+  // The running pump only changes after the simulated PLC acknowledges.
+  const active=phase<.7?1-next:next;
+  return {
+    levels:[.489-d,.489+d,.63+.08*Math.sin(t*Math.PI/9-1.64)],
+    active, pump:active?'P-02':'P-01', requested:next?'P-02':'P-01',
+    command:phase<.7?'Write':phase<2?'ACK':'Online'
+  };
 }

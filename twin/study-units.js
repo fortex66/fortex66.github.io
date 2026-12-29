@@ -6,6 +6,15 @@ export function buildStudyUnit(id,b){
   if(id==='smartfarm')growingRack(b);
 }
 
+// A reversible demonstration clock drives the instrument racks on both
+// sides. Integrate the PWM waveform analytically to avoid an angle jump
+// on a camera cut, a paused frame or a return visit to this station.
+export function batteryCycle(t){
+  const w=Math.PI/8, phase=w*t, load=Math.sin(phase);
+  return {charging:t%16<8,soc:.68-.06*Math.cos(phase),temp:28+1.8*load,
+    pwm:Math.round(54+24*load),angle:10.8*t+4.8*(1-Math.cos(phase))/w};
+}
+
 function batteryBench(b){
   const {box,cyl,tube,bolt,rounded,black,trim,steel,blue,green,orange,graphite,aluminum,
     enamel,stainless,satin,loom}=b;
@@ -40,16 +49,35 @@ function batteryBench(b){
     for(const x of [-2.174,.394])bolt(x,y,.807,.038);
   }
   // Cell-tap instrumentation, isolated shunts and its strain-relieved loom.
-  box(2.24,.347,.058,b.leaf,xc,.71,.799);
-  for(let i=0;i<6;i++){
-    const x=xc+(i-2.5)*.355;
-    box(.248,.152,.056,graphite,x,.711,.842);
-    box(.163,.058,.058,enamel,x,.839,.847);
-    box(.05,.03,.012,green,x-.073,.586,.837);
-    for(const s of [-1,1])box(.039,.116,.034,aluminum,x+s*.134,.711,.838);
+  box(1.458,.508,.058,b.leaf,-.468,.711,.799);
+  for(let i=0;i<3;i++){
+    const x=-.918+i*.449;
+    box(.252,.192,.079,graphite,x,.723,.865);
+    for(let j=-2;j<=2;j++)for(const sign of [-1,1]){
+      box(.043,.051,.03,stainless,x+sign*.135,.723+.036*j,.851);
+      if(j!==0)box(.03,.091,.016,satin,x+.043*j,.723+sign*.135,.843);
+    }
+    box(.191,.045,.066,steel,x,.903,.852);
+    box(.083,.033,.022,green,x-.078,.521,.837);
   }
-  tube([[-2.003,.711,.833],[-2.149,.686,.905],[-2.186,.407,.919],
-    [-2.277,.27,.861],[-2.313,.2,.15],[-2.29,.4,-.51],[-2.12,.576,-.74]],.046,loom);
+  // Seven pitched blades spin inside the bolted, stationary fan shroud.
+  const fx=-1.739;
+  rounded(.859,.86,.15,black,fx,.76,.858);
+  b.ring(.371,.034,aluminum,fx,.76,.939);
+  const blades=[];
+  for(let i=0;i<7;i++){
+    const a=i*Math.PI*2/7;
+    const vane=box(.13,.247,.028,i?steel:b.cobalt,-.213*Math.sin(a),.213*Math.cos(a),0);
+    vane.rotation.set(0,.335,a+.249,'ZXY');
+    blades.push(vane);
+  }
+  for(const s of [-1,1])for(const d of [-1,1])bolt(fx+s*.349,.76+d*.35,.949,.038);
+  const fan=b.rigid('PWM cooling fan',...blades);
+  fan.position.set(fx,.76,.974);
+  cyl(.129,.103,trim,fx,.76,.988).rotation.x=Math.PI/2;
+  cyl(.073,.033,satin,fx,.76,1.044).rotation.x=Math.PI/2;
+  tube([[.121,.531,.847],[.239,.477,.914],[.33,.424,.93],
+    [.472,.33,.861],[.478,.311,.15],[.478,.4,-.51],[.074,.576,-.74]],.043,loom);
 
   // Bezel, cable race and live charger measurements. The opposite
   // monitoring screen uses this same eight-second bidirectional cycle.
@@ -65,14 +93,21 @@ function batteryBench(b){
   const level=box(1,.433,.022,green,0,2.241,-.448);
   for(let i=1;i<8;i++)box(.034,.464,.016,trim,-2.153+.19*i,2.241,-.423);
   const edge=b.glow(0,2.241,-.407,.578,0x66ffdd);
-  const soc=t=>.68-.06*Math.cos(t*Math.PI/8);
+
   b.liveScreen(.855,.78,.026,2.217,-.494,(c,w,h,t)=>{
     c.fillStyle='#091523';c.fillRect(0,0,w,h);
-    c.fillStyle=t%16<8?'#65ffbb':'#73eaff';
-    c.font='bold 136px Arial';c.fillText(Math.round(soc(t)*100)+'%',7,144);
-    c.fillStyle='#ccdfef';c.font='78px monospace';c.fillText(t%16<8?'+2.4 A':'−2.4 A',10,244);
+    const {soc,charging}=batteryCycle(t);
+    c.fillStyle=charging?'#65ffbb':'#73eaff';
+    c.font='bold 136px Arial';c.fillText(Math.round(soc*100)+'%',7,144);
+    c.fillStyle='#ccdfef';c.font='78px monospace';c.fillText(charging?'+2.4 A':'−2.4 A',10,244);
   });
-  for(let i=0;i<12;i++)box(.114,.05,.032,i%3?b.cyan:b.green,-2.08+.132*i,1.772,-.489);
+  b.liveScreen(2.741,.219,-.899,1.773,-.492,(c,w,h,t)=>{
+    const {pwm,charging}=batteryCycle(t);
+    c.fillStyle='#102238';c.fillRect(0,0,w,h);
+    c.fillStyle=charging?'#76ffbd':'#7edfff';c.font='bold 18px Arial';
+    c.fillText(charging?'REMOTE  •  CHARGE':'REMOTE  •  DISCHARGE',6,20);
+    c.fillStyle='#ecf6ff';c.fillText('PWM '+pwm+'%',221,20);
+  });
   // Three rack instruments each have their own encoder, pilot and vents.
   const rx=1.548;
   rounded(1.401,2.597,1.362,enamel,rx,1.299,-.145,.059);
@@ -110,9 +145,10 @@ function batteryBench(b){
   const tracer=b.glow(0,0,0,.487,0x62ffdb);
   b.moving('Charge and discharge instruments',level,...meters,...current);
   b.animate(t=>{
-    const charging=t%16<8;
+    const {charging,angle,soc}=batteryCycle(t);
+    fan.rotation.z=-angle;
     level.material=charging?green:b.cyan;
-    level.scale.x=1.52*soc(t);
+    level.scale.x=1.52*soc;
     level.position.x=-2.153+level.scale.x/2;
     edge.position.x=-2.153+level.scale.x;
     edge.material.opacity=.35+.22*Math.sin(t*4);
@@ -153,26 +189,31 @@ function itinerary(b){
   screen(3.495,1.938,xc,1.73,-.149,(c,w,h)=>{
     c.scale(w/760,h/420);
     c.fillStyle='#0a2843';c.fillRect(0,0,760,420);
-    // Folded coastline, neighbourhoods and thin local roads.
-    c.beginPath();c.moveTo(0,0);c.lineTo(760,0);c.lineTo(760,111);
-    c.bezierCurveTo(634,58,611,210,551,231);
-    c.bezierCurveTo(501,249,444,177,418,239);
-    c.bezierCurveTo(386,298,302,259,229,329);
-    c.lineTo(182,420);c.lineTo(0,420);c.closePath();
-    c.fillStyle='#265769';c.fill();
-    c.save();c.clip();c.rotate(-.33);
+    // Festival map with neighbourhood blocks, a riverwalk and an event stage.
+    c.save();c.rotate(-.325);
     for(let y=0;y<680;y+=39)for(let x=-170;x<730;x+=64){
-      c.fillStyle=Math.sin(x-y)>.57?'#3d877a':'#36677c';
+      c.fillStyle=Math.sin(x-y)>.57?'#2b765f':'#235269';
       c.fillRect(x,y,55,30);
     }
     c.restore();
-    c.strokeStyle='#6fa1b3';c.lineWidth=6;
-    c.beginPath();c.moveTo(31,0);c.bezierCurveTo(175,167,129,286,400,393);c.stroke();
-    c.beginPath();c.moveTo(306,0);c.bezierCurveTo(375,142,589,89,760,247);c.stroke();
+    c.beginPath();c.moveTo(456,-4);c.bezierCurveTo(600,233,206,218,334,419);
+    c.strokeStyle='#1e84ac';c.lineWidth=33;c.stroke();
+    c.fillStyle='#101a35';c.fillRect(0,0,760,82);
+    c.fillStyle='#f3f8ff';c.font='bold 47px Arial';c.fillText('Local festivals',26,58);
+    c.fillStyle='#ffc17a';c.font='bold 34px Arial';c.fillText('Lantern walk',520,54);
+    for(const [x,y,r,tint] of [[595,135,42,'#ffc467'],[682,152,59,'#ff786d'],[716,103,23,'#59e4f8']]){
+      c.save();c.translate(x,y);
+      for(let k=0;k<13;k++){
+        c.rotate(Math.PI*2/13);c.fillStyle=tint;
+        c.fillRect(-3,r*.21,6,r*(k%2?.4:.77));
+      }
+      c.restore();
+    }
     c.fillStyle='#071927';c.fillRect(0,342,760,78);
-    c.fillStyle='#e4f6ff';c.font='bold 43px Arial';c.fillText('JourneyMate',26,395);
+    c.fillStyle='#e4f6ff';c.font='bold 40px Arial';c.fillText('JourneyMate',27,394);
+    c.fillStyle='#79dafa';c.font='bold 34px Arial';c.fillText('Community',360,392);
     for(let i=0;i<4;i++){
-      c.beginPath();c.arc(561+i*48,380,16,0,Math.PI*2);
+      c.beginPath();c.arc(597+i*41,380,18,0,Math.PI*2);
       c.fillStyle=['#ffad6e','#fc7c84','#e1d2ff','#70e7ed'][i];c.fill();
     }
   },768);
@@ -190,15 +231,21 @@ function itinerary(b){
   cyl(.148,.422,trim,1.868,1.29,-.153).rotation.z=Math.PI/2;
   rounded(.897,1.842,.172,aluminum,1.868,1.372,.026,.075);
   rounded(.861,1.801,.067,black,1.868,1.372,.106,.065);
-  screen(.747,1.504,1.868,1.364,.143,(c,w,h)=>{
+  b.liveScreen(.747,1.504,1.868,1.364,.143,(c,w,h,t)=>{
+    const count=2+Math.floor(t/3)%3;
     c.fillStyle='#102332';c.fillRect(0,0,w,h);
-    c.fillStyle='#def1fa';c.font='bold 33px Arial';c.fillText('Chat',15,47);
-    for(let j=0;j<5;j++){
-      const x=j%2?58:14,y=81+71*j;
-      c.fillStyle=j%2?'#286da8':'#3c5662';c.fillRect(x,y,151,53);
-      c.fillStyle='#a4dbe9';c.fillRect(x+11,y+13,117,9);c.fillRect(x+11,y+31,72,8);
+    c.fillStyle='#88ffd3';c.font='bold 43px Arial';c.fillText('LIVE',25,59);
+    c.fillStyle='#ecf9ff';c.font='bold 56px Arial';c.fillText('Join a trip',24,132);
+    c.font='bold 94px Arial';c.fillText(count+' / 4',47,247);
+    for(let i=0;i<4;i++){
+      c.beginPath();c.arc(55+i*69,311,30,0,Math.PI*2);
+      c.fillStyle=i<count?['#ff9974','#7d75ee','#51c29b','#70cbff'][i]:'#314960';c.fill();
     }
-  },224);
+    c.fillStyle='#57ddbd';c.fillRect(21,379,w-42,70);
+    c.fillStyle='#0e2730';c.font='bold 38px Arial';c.fillText(count===4?'Group full':'Join now',62,426);
+    c.fillStyle='#b3cadd';c.font='bold 37px Arial';c.fillText('Local tips',25,524);
+    c.fillStyle='#fff';c.font='34px Arial';c.fillText('Meet at the pier',25,586);
+  });
   box(.216,.026,.021,steel,1.874,2.186,.145);
   box(.687,.091,.07,trim,1.868,.505,.149);
   box(.374,.023,.041,cyan,1.868,.509,.187);
@@ -236,9 +283,9 @@ function itinerary(b){
     track.getPointAt(f,marker.position);
     marker.position.z+=.036;
     const altitude=4*f*(1-f),rise=.307,bow=.203;
-    jet.position.set(-1.832+2.608*f,1.927+rise*f+bow*altitude,.285);
+    jet.position.set(-1.832+2.608*f,1.836+rise*f+bow*altitude,.285);
     jet.rotation.set(.632,outbound?0:Math.PI,(outbound?1:-1)*Math.atan((rise+4*bow*(1-2*f))/2.608),'YXZ');
-    jet.scale.setScalar(Math.min(1,altitude*3.2));
+    jet.scale.setScalar(.585*Math.min(1,altitude*3.2));
     pins[0].material.opacity=.976*(1-f)**4;
     pins[1].material.opacity=.976*f**4;
   });
@@ -283,6 +330,25 @@ function growingRack(b){
   b.ring(.151,.027,b.orange,1.788,1.216,.736);
   for(const a of [0,Math.PI/2])box(.252,.028,.027,b.orange,1.788,1.216,.732).rotation.z=a;
   tube([[1.788,2.451,.485],[1.784,2.583,.716],[1.63,2.603,.842],[right,2.603,.842]],.041,blue);
+  // The seller's field terminal sits on the service column, clear of
+  // the irrigation carriage. Its order phase matches the buyer's screen.
+  box(.116,.133,.576,graphite,1.925,1.942,.515);
+  rounded(.926,1.236,.162,steel,1.889,2.086,.811,.035);
+  box(.869,1.18,.055,trim,1.889,2.086,.904);
+  b.liveScreen(.793,1.104,1.889,2.086,.935,(c,w,h,t)=>{
+    const step=Math.floor(t/3)%3;
+    c.fillStyle='#07262c';c.fillRect(0,0,w,h);
+    c.fillStyle='#81ecbb';c.font='bold 46px Arial';c.fillText('Grower',19,59);
+    c.fillStyle='#efffff';c.font='bold 41px Arial';c.fillText('Greens',21,127);
+    for(let j=0;j<3;j++){
+      c.fillStyle='#355d5c';c.fillRect(21,161+j*38,279,20);
+      c.fillStyle='#7befaa';c.fillRect(21,161+j*38,235-j*26,20);
+    }
+    c.fillStyle='#eafff1';c.font='bold 33px Arial';c.fillText('Crop status',21,310);
+    c.fillStyle='#75f1be';c.fillRect(19,339,281,79);
+    c.fillStyle='#092129';c.font='bold 39px Arial';
+    c.fillText(['List crop','New order','Pack order'][step],39,392);
+  });
   // Each shelf is a pair of separate nutrient troughs with a common
   // return manifold. Keep an air gap below the linear grow lights.
   for(let row=0;row<3;row++){

@@ -12,15 +12,81 @@ export function buildProcessUnit(id,b){
 
 const sides=[-1,1],quarter=Math.PI/2;
 
+// One lamp die, used on the inspection jig and the mirrored photometry rig.
+// Each slim optical bank folds back around the fender independently. Surfaces
+// follow the sweep, including the cover, guides and individual reflector cups.
+export function buildLampModule({piece,trim,steel,black,cobalt,light,amber},side){
+  const zones=[];
+  const cover=new THREE.MeshBasicMaterial({color:0x91bde3,transparent:true,opacity:.115,
+    side:THREE.DoubleSide,depthWrite:false,toneMapped:false});
+  const position=(u,row,v,d)=>{
+    const taper=.44+.56*ease(u,0,.075)-.27*ease(u,.776,1);
+    const rise=.056*u+.171*u**4;
+    return [side*(.117+2.046*u),1.431+rise+.163*row+.123*taper*v,
+      .386+.052*Math.sin(Math.PI*u)-.461*u**4+d-.017*v*v];
+  };
+  // A ribbon profile in the lens cross-section, sampled along the lamp.
+  function strip(m,row,profile,a=0,b=1,n=22){
+    const p=[],uv=[],indices=[],stride=profile.length;
+    for(let i=0;i<=n;i++){
+      const u=a+(b-a)*i/n;
+      for(let j=0;j<stride;j++){
+        const [v,d]=profile[j],k=p.length/3;
+        p.push(...position(u,row,v,d));
+        uv.push(i/n,j/(stride-1));
+        if(i&&j){
+          const l=k-stride;
+          if(side<0)indices.push(l-1,l,k,k,k-1,l-1);
+          else indices.push(l-1,k,l,k,l-1,k-1);
+        }
+      }
+    }
+    const shape=new THREE.BufferGeometry();
+    shape.setAttribute('position',new THREE.Float32BufferAttribute(p,3));
+    shape.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+    shape.setIndex(indices);shape.computeVertexNormals();
+    return piece(shape,m,0,0,0);
+  }
+  // Rear moulding and the body-coloured bridge between the two apertures.
+  strip(trim,0,[[-2.51,-.547],[-2.5,-.135],[-2.35,-.021],[2.32,-.021],[2.49,-.13],[2.49,-.54],[-2.51,-.547]]);
+  strip(steel,0,[[-.56,-.085],[-.43,.024],[-.33,.049],[.383,.049],[.508,.008],[.55,-.086]]);
+  for(const row of [-1,1]){
+    strip(black,row,[[-1.15,-.185],[-1.12,.042],[-.97,.06],[-.901,.016],[.91,.016],[1,.059],[1.127,.035],[1.163,-.167]]);
+    strip(steel,row,[[-.99,.058],[-.883,.069],[-.807,.032]],.011,.972);
+    strip(steel,row,[[.79,.022],[.906,.069],[1.016,.056]],.011,.973);
+    strip(cover,row,[[-.96,.067],[-.28,.092],[.4,.087],[.954,.064]]).castShadow=false;
+    // Continuous light guide and a fine leading edge above the MLA windows.
+    strip(light,row,[[.27,.067],[.338,.081],[.661,.079],[.711,.054]],.017,.983);
+    strip(cobalt,row,[[-.661,.058],[-.587,.063]],.036,.841);
+    for(let k=0;k<8;k++){
+      const u=.06+.089*k;
+      strip(steel,row,[[-.695,.045],[-.548,.073],[.128,.071],[.201,.038]],u-.039,u+.04,2);
+      strip(black,row,[[-.56,.074],[.107,.073]],u-.033,u+.034,2);
+      strip(cobalt,row,[[-.514,.076],[-.178,.083],[.047,.079]],u-.027,u+.028,2);
+      strip(light,row,[[-.507,.081],[-.344,.088]],u-.025,u+.017,1);
+    }
+    for(let k=0;k<4;k++){
+      const u=.794+.036*k;
+      strip(amber,row,[[-.548,.051],[.034,.062]],u,u+.023,1);
+    }
+  }
+  // The radiometer tests three addressable fields on both levels.
+  for(let i=0;i<3;i++){
+    const u=.106+.258*i;
+    const material=light.clone();
+    const [x,y,z]=position(u,0,0,.108);
+    for(const row of [-1,1])strip(material,row,[[-.177,.093],[-.019,.093]],u-.099*(i?1:.59),u+.106,4);
+    zones.push({x,y,z,material});
+  }
+  return zones;
+}
+
 // Paired swept lamp housings on independent locating jigs. The profile
 // wraps around the outer projector and tapers toward the vehicle centre.
 function lampTester(b){
-  const {piece,box,rounded,cyl,tube,bolt,trim,steel,stainless,satin,aluminum,white,
-    yellow,rubber,black,cobalt,light,amber,cyan,moving,rigid,glow,animate}=b;
+  const {box,rounded,cyl,tube,bolt,trim,steel,stainless,satin,aluminum,white,
+    yellow,rubber,black,cobalt,light,cyan,moving,rigid,glow,animate}=b;
   const emitters=[];
-  const rim=[[.142,1.59],[.187,1.72],[.333,1.776],[1.502,1.805],[1.748,1.842],
-    [2.055,1.992],[2.138,1.957],[2.078,1.599],[1.958,1.286],[1.802,1.151],
-    [1.538,1.058],[.403,1.084],[.227,1.173],[.157,1.294]];
   // Recess the rear service panel to leave room for the lamp connectors.
   box(4.47,.16,1.41,trim,0,.08,0);
   box(4.34,.092,1.18,satin,0,.198,0);
@@ -60,35 +126,13 @@ function lampTester(b){
     box(.152,.342,.119,yellow,s*1.932,1.088,.26).rotation.z=-s*.33;
     bolt(s*1.947,1.02,.323,.045);
 
-    // Generate each die with positive scale so batching preserves winding.
-    const shell=new THREE.Shape(rim.map(([x,y])=>new THREE.Vector2(s*x,y)));
-    const housing=new THREE.ExtrudeGeometry(shell,{depth:.476,bevelSize:.055,bevelThickness:.057,
-      bevelSegments:2,steps:1});
-    const bezel=new THREE.ExtrudeGeometry(shell,{depth:.051,bevelSize:.019,bevelThickness:.023,
-      bevelSegments:1,steps:1});
-    const face=new THREE.ShapeGeometry(shell);
-    piece(housing,trim,0,0,-.252);
-    piece(bezel,steel,0,0,.266);
-    piece(face,black,0,0,.345);
-    for(const guide of [
-      [[.224,1.636],[.44,1.717],[1.405,1.728],[1.72,1.776],[2.053,1.9]],
-      [[.236,1.242],[.443,1.147],[1.442,1.134],[1.715,1.197],[1.914,1.337]]
-    ])tube(guide.map(([x,y])=>[s*x,y,.361]),.03,light);
-    for(let k=0;k<4;k++)box(.087,.065,.048,amber,s*(1.915+.033*k),1.422+.096*k,.359).rotation.z=-s*.32;
-    for(const u of [.48,.955,1.43]){
-      const lens=(r,d,z,m)=>{
-        const part=cyl(r,d,m,s*u,1.43,z);
-        part.rotation.x=quarter;
-        return part;
-      };
-      lens(.227,.073,.362,satin);
-      lens(.211,.061,.418,stainless);
-      lens(.186,.036,.459,black);
-      lens(.155,.026,.479,cobalt);
-      const led=cyan.clone();
-      moving('Projector',lens(.13,.018,.499,led));
-      lens(.056,.016,.518,light);
-      emitters.push({x:s*u,led,halo:glow(s*u,1.43,.539,1.38,0x9deaff)});
+    // The inboard edge sits in a lower nest. The outboard pad follows the
+    // rise of the wraparound tail, leaving the measuring rail unobstructed.
+    for(const [u,h] of [[.529,.177],[1.54,.238]]){
+      box(.31,h,.281,black,s*u,1.032+h/2,.024);
+    }
+    for(const {x,y,z,material} of buildLampModule(b,s)){
+      emitters.push({x,material,halo:glow(x,y,z,.923,0xb9e6ff)});
     }
   }
 
@@ -118,15 +162,65 @@ function lampTester(b){
   animate(t=>{
     const x=1.709*Math.sin(t*1.07);
     meter.position.x=pilot.position.x=x;
-    for(const {x:axis,led,halo} of emitters){
+    for(const {x:axis,material,halo} of emitters){
       const power=1-ease(Math.abs(axis-x),.084,1.023);
-      led.color.copy(cyan.color).multiplyScalar(.107+power*1.29);
+      material.color.setHex(0xd8efff).multiplyScalar(.107+power*1.29);
       halo.material.opacity=.078+.908*power;
     }
   });
 }
 
-function alignmentBridge({box,rounded,cyl,ring,tube,bolt,white,steel,stainless,satin,enamel,trim,black,cobalt,rubber,green,cyan,light,moving,rigid,glow,animate}){
+// Illustrative residuals. The transfer slide visits the central optical
+// station every other stop, then carries the aligned part out for exchange.
+export function alignmentSample(t){
+  const u=(t/1.65+.235)%2;
+  const locked=u>=.407&&u<.576;
+  const residual=1-ease(u,0,.407)+ease(u,.576,1);
+  return {phase:locked?'Lock':u<.407?'Align':'Load',locked,
+    dx:7.8*residual+.08,dy:-4.4*residual-.04,dz:3.8*residual+.07,score:.96-.63*residual};
+}
+
+// The Siemens star moves with the optic, the reference cross remains fixed.
+export function drawAlignment(c,w,h,t,side){
+  const {phase,dx,dy,dz,score,locked}=alignmentSample(t);
+  const color=locked?'#63ffad':'#58e8ff';
+  c.save();
+  c.scale(w/320,h/244);
+  c.fillStyle='#071622';c.fillRect(0,0,320,244);
+  if(side<0){
+    c.translate(160,122);
+    c.strokeStyle='#375268';c.lineWidth=1.5;
+    for(let i=-6;i<=6;i++){
+      c.beginPath();c.moveTo(i*24,-122);c.lineTo(i*24,122);
+      c.moveTo(-160,i*24);c.lineTo(160,i*24);c.stroke();
+    }
+    c.save();c.translate(dx*6,-dy*6);
+    c.fillStyle='#162941';c.beginPath();c.arc(0,0,93,0,2*Math.PI);c.fill();
+    c.fillStyle='#ffffff';c.globalAlpha=score;
+    for(let i=0;i<18;i++){
+      const angle=i*Math.PI/9;
+      c.beginPath();c.moveTo(0,0);c.arc(0,0,92,angle,angle+Math.PI/18);c.fill();
+    }
+    c.globalAlpha=1;c.fillStyle='#ffb552';
+    c.beginPath();c.arc(0,0,10,0,2*Math.PI);c.fill();c.restore();
+    c.strokeStyle=color;c.lineWidth=4;
+    for(const r of [23,102]){c.beginPath();c.arc(0,0,r,0,2*Math.PI);c.stroke();}
+    for(let i=0;i<4;i++){c.fillStyle=color;c.fillRect(16,-2,142,4);c.rotate(quarter);}
+  }else{
+    c.fillStyle=color;c.font='bold 38px monospace';c.fillText(phase.toUpperCase(),16,41);
+    c.fillStyle='#9fbed6';c.font='bold 32px monospace';c.fillText('Δ µm',219,40);
+    c.font='bold 42px monospace';
+    for(const [i,value] of [dx,dy,dz].entries()){
+      c.fillStyle='#8da9c6';c.fillText('XYZ'[i],18,92+48*i);
+      c.fillStyle='#edf9ff';c.fillText((value>=0?'+':'')+value.toFixed(2),99,92+48*i);
+    }
+    c.fillStyle='#28465c';c.fillRect(16,210,288,15);
+    c.fillStyle=color;c.fillRect(16,210,288*score,15);
+  }
+  c.restore();
+}
+
+function alignmentBridge({box,rounded,cyl,ring,tube,bolt,white,steel,stainless,satin,enamel,trim,black,cobalt,rubber,yellow,green,cyan,light,moving,rigid,glow,liveScreen,animate}){
   box(4.531,.16,1.804,trim,0,.08,0);
   const grippers=[];
   for(const s of sides){
@@ -178,29 +272,34 @@ function alignmentBridge({box,rounded,cyl,ring,tube,bolt,white,steel,stainless,s
   cyl(.055,3.802,stainless,0,.296,.373).rotation.z=quarter;
   box(3.758,.091,.063,satin,0,.251,.85);
   for(let k=-6;k<=6;k++)bolt(.26*k,.25,.89,.023);
-  // Each camera axis intersects the moving nest. Distance along that axis
-  // drives all the barrel segments and the concentric inspection light.
+  for(const side of sides){
+    const x=side*1.144;
+    box(.159,.47,.15,steel,x,2.237,-.397);
+    rounded(1.324,1.044,.128,trim,x,1.753,-.297);
+    liveScreen(1.23,.945,x,1.753,-.225,(c,w,h,t)=>drawAlignment(c,w,h,t,side));
+  }
+  // Coaxial ring light and microscope over the central metrology stop.
   const tilt=.47,dy=Math.cos(tilt),dz=Math.sin(tilt);
-  for(const x of [-1.13,0,1.13]){
-    const k=x===0?1:.67;
+  {
+    const x=0;
     const y=t=>2.25-t*dy, z=t=>-.416+t*dz;
-    box(.78*k,.25,.46,trim,x,2.47,-.174);
-    rounded(.72*k,.51,.47,cobalt,x,y(.138),z(.138)).rotation.x=-tilt;
-    for(const u of [-.226,-.149,-.072])box(.034,.235,.039,trim,x+u*k,2.14,-.106).rotation.x=-tilt;
-    box(.102,.077,.049,green,x+.17*k,2.206,-.046);
-    box(.63*k,.098,.054,satin,x,2.362,-.091).rotation.x=-tilt;
-    for(const s of sides)bolt(x+s*.222*k,2.364,-.061,.028);
-    for(const t of [.552,.597,.697,.743])cyl(.268*k,.017,t<.62?trim:satin,x,y(t),z(t)).rotation.x=-tilt;
-    cyl(.341*k,.05,satin,x,y(.8),z(.8)).rotation.x=-tilt;
-    cyl(.152*k,.049,black,x,y(.996),z(.996)).rotation.x=-tilt;
-    cyl(.07*k,.014,cyan,x,y(1.022),z(1.022)).rotation.x=-tilt;
+    box(.78,.25,.46,trim,x,2.47,-.174);
+    rounded(.72,.51,.47,cobalt,x,y(.138),z(.138)).rotation.x=-tilt;
+    for(const u of [-.226,-.149,-.072])box(.034,.235,.039,trim,x+u,2.14,-.106).rotation.x=-tilt;
+    box(.102,.077,.049,green,x+.17,2.206,-.046);
+    box(.63,.098,.054,satin,x,2.362,-.091).rotation.x=-tilt;
+    for(const s of sides)bolt(x+s*.222,2.364,-.061,.028);
+    for(const t of [.552,.597,.697,.743])cyl(.268,.017,t<.62?trim:satin,x,y(t),z(t)).rotation.x=-tilt;
+    cyl(.341,.05,satin,x,y(.8),z(.8)).rotation.x=-tilt;
+    cyl(.152,.049,black,x,y(.996),z(.996)).rotation.x=-tilt;
+    cyl(.07,.014,cyan,x,y(1.022),z(1.022)).rotation.x=-tilt;
     tube([[x+.112,2.31,-.412],[x+.052,2.753,-.481],[x+.287,2.692,-.691],
       [x+.308,2.429,-.708]],.027,cobalt);
     tube([[x,2.29,-.38],[x-.16,2.724,-.44],[x-.45,2.681,-.52],[x-.5,2.443,-.47]],.035,rubber);
     for(const [d,r,h,m] of [[.48,.299,.21,steel],[.692,.254,.28,black],[.884,.389,.16,trim],[.96,.18,.05,cobalt]]){
-      cyl(r*k,h,m,x,y(d),z(d)).rotation.x=-tilt;
+      cyl(r,h,m,x,y(d),z(d)).rotation.x=-tilt;
     }
-    ring(.31*k,.057*k,light,x,y(.978),z(.978)).rotation.x=quarter-tilt;
+    ring(.31,.057,light,x,y(.978),z(.978)).rotation.x=quarter-tilt;
   }
   box(3.597,.108,1.117,steel,0,.209,.32);
   for(const z of [.009,.687])box(3.62,.112,.107,trim,0,.299,z);
@@ -209,16 +308,22 @@ function alignmentBridge({box,rounded,cyl,ring,tube,bolt,white,steel,stainless,s
     pads.push(cyl(.086,.077,stainless,s*.475,.559,.386));
     for(const dz of sides)pads.push(box(.165,.072,.117,satin,s*.485,.559,.363+dz*.406));
   }
+  for(const s of sides)for(let i=-3;i<=3;i++){
+    pads.push(box(.034,.015,.064,yellow,i*.061,.623,.421+s*.208));
+  }
   const nest=rigid('Transfer nest',...pads,
     rounded(1.199,.171,1.04,black,0,.439,.329),
     box(1.129,.122,.061,cobalt,0,.44,.868),
-    cyl(.437,.072,trim,0,.555,.421));
+    cyl(.437,.072,trim,0,.555,.421),
+    box(.553,.049,.521,black,0,.599,.421),
+    box(.426,.013,.303,stainless,0,.626,.421),
+    box(.394,.014,.265,cobalt,0,.637,.421));
   const lock=cyan.clone();
-  const target=ring(.397,.036,lock,0,.602,.421);
+  const target=ring(.363,.018,lock,0,.654,.421);
   target.rotation.x=quarter;
   const reticle=moving('Alignment reticle',target,
-    box(.62,.013,.04,lock,0,.599,.421),
-    box(.04,.013,.62,lock,0,.599,.421));
+    box(.551,.01,.013,lock,0,.655,.421),
+    box(.013,.01,.51,lock,0,.655,.421));
 
   // The cone is tied to the fixed optical axis, never to the moving bed.
   const beam=new THREE.Mesh(new THREE.CylinderGeometry(.111,.423,.87,24,1,true),
@@ -229,21 +334,23 @@ function alignmentBridge({box,rounded,cyl,ring,tube,bolt,white,steel,stainless,s
   const optic=glow(0,1.363,.124,1.16,0x55ddff);
   const scan=moving('Camera field',beam,optic);
   const stripe=moving('Line scan',box(.06,.018,.574,light,0,0,0));
-  stripe.position.set(0,.641,.419);
+  stripe.position.set(0,.668,.419);
   const stops=[-1.13,0,1.13,0];
   animate(t=>{
     const phase=t/1.65+1.235,i=Math.floor(phase)%4,u=phase%1;
     const start=stops[i],end=stops[(i+1)%4];
     const power=ease(u,0,.145)*(1-ease(u,.403,.576));
-    nest.position.x=reticle.position.x=start+(end-start)*ease(u,.576,1);
+    const {dx,dy,locked}=alignmentSample(t);
+    nest.position.x=start+(end-start)*ease(u,.576,1);
+    reticle.position.set(nest.position.x+.009*dx,0,.009*dy);
     for(const {x,gripper} of grippers)gripper.position.y=.071-(x===start?.116*power:0);
-    scan.position.x=start;
+    scan.visible=reticle.visible=start===0;
     beam.material.opacity=.239*power;
     optic.material.opacity=.842*power;
     stripe.position.x=start-.38+.76*ease(u,.05,.448);
-    stripe.visible=power>0;
+    stripe.visible=start===0&&power>0;
     stripe.scale.z=power;
-    lock.color.copy(cyan.color).lerp(green.color,ease(u,.389,.522)*(1-ease(u,.598,.766)));
+    lock.color.copy(cyan.color).lerp(green.color,locked?1:0);
   });
 }
 
@@ -484,10 +591,10 @@ function treatmentSkid(b){
   moving('Header flow',...tracers);
   const tangent=new THREE.Vector3(),vertical=new THREE.Vector3(0,1,0);
   animate(t=>{
-    const level=.303*Math.sin(1.078*t-.27);
+    const {levels:values}=b.waterCycle(t);
     for(let i=0;i<2;i++){
       const fill=levels[i],marker=tracers[i];
-      fill.scale.y=.489+sides[i]*level;
+      fill.scale.y=values[i];
       fill.position.y=.611+fill.scale.y*.5;
       const u=(.167+.328*t+.5*i)%1;
       path.getPointAt(u,marker.position);
@@ -495,6 +602,6 @@ function treatmentSkid(b){
       marker.scale.y=.207*ease(u,0,.038)*(1-ease(u,.962,1));
     }
     rotor.rotation.z=-t*2.932;
-    needle.rotation.z=level*1.42-.3;
+    needle.rotation.z=(values[1]-.489)*2.53-.3;
   });
 }

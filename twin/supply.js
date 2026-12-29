@@ -63,7 +63,7 @@ export function buildSupply(parent,kit,{planting,buildControls,buildProcessUnit,
     bench.userData.project=stop.id;
     // The last rack faces back along the aisle beside the delivery gate,
     // remaining visible when the car turns into a three-quarter view.
-    const end=stop.id==='smartfarm';
+    const end=stop.isExit;
     bench.position.set(end?-5.38:-7.59,.76,z-(end?3.12:0));
     bench.rotation.y=end?0:.64;
     bench.add(paint,signals);
@@ -165,9 +165,9 @@ export function buildSupply(parent,kit,{planting,buildControls,buildProcessUnit,
       });
       return p;
     }
-    const b={...palette,piece,box,rounded,cyl,bolt,strut,sphere,ring,tube,guard,screen,liveScreen,moving,rigid,glow,animate};
+    const b={...palette,waterCycle:kit.waterCycle,piece,box,rounded,cyl,bolt,strut,sphere,ring,tube,guard,screen,liveScreen,moving,rigid,glow,animate};
     paint.name=buildChassis(stop.id,b);
-    if(end)b.plant=planting(signals,kit);
+    if(stop.id==='smartfarm')b.plant=planting(signals,kit);
     if(['battery','journey','smartfarm'].includes(stop.id))buildStudyUnit(stop.id,b);
     else if(['g90','vision','process','water'].includes(stop.id))buildProcessUnit(stop.id,b);
     else buildControls(stop.id,b);

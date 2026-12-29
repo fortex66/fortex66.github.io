@@ -10,9 +10,18 @@ function display(g, kit, w, h, x, y, z, tilt, yaw, draw) {
   kit.rounded(panel,w+.1,h+.1,.108,kit.graphite,0,0,0,.038);
   kit.box(panel,w+.04,h+.04,.02,kit.black,0,0,.057);
   const size=w>2?768:384;
-  const map=kit.texture(draw,size,Math.round(size*h/w));
+  const map=kit.texture((ctx,w,h)=>draw(ctx,w,h,0),size,Math.round(size*h/w));
   kit.mesh(panel,kit.geom('app:'+w+':'+h,()=>new THREE.PlaneGeometry(w,h)),
     new THREE.MeshBasicMaterial({map,toneMapped:false}),0,0,.07);
+  // Redraw only when the illustrated group size or order state changes.
+  const canvas=map.image,ctx=canvas.getContext('2d');
+  let frame=0;
+  return t=>{
+    const step=Math.floor(t/3)%3;
+    if(step===frame)return;
+    frame=step;
+    draw(ctx,canvas.width,canvas.height,t);map.needsUpdate=true;
+  };
 }
 
 function disk(c,x,y,r,color) {
@@ -61,59 +70,70 @@ function mapArt(c,w,h) {
   c.restore();
 }
 
-function workspace(c,w,h) {
+// Live regional festivals sit over the map. The lateral kiosk recruits
+// travellers and the table display carries a thread of local recommendations.
+function workspace(c,w,h,t){
   mapArt(c,w,h);
-  c.fillStyle='#101b33';
-  c.fillRect(0,0,w,76);
-  c.font='bold 43px Arial';
-  c.fillStyle='#eef5fc';
-  c.fillText('JourneyMate',24,52);
-  c.font='30px Arial';
-  c.fillText('Shared trip',472,50);
-  for(let i=0;i<3;i++) {
-    disk(c,652+i*35,39,24,'#101b33');
-    disk(c,652+i*35,39,19,['#8776ed','#ff9978','#63d7ff'][i]);
+  c.fillStyle='#101b33';c.fillRect(0,0,w,73);
+  c.font='bold 43px Arial';c.fillStyle='#eef5fc';c.fillText('JourneyMate',22,50);
+  disk(c,519,36,10,'#7affbc');
+  c.font='bold 30px Arial';c.fillStyle='#9ffcd6';c.fillText('Live festivals',548,46);
+  for(const [x,y,title] of [[303,89,'Lantern walk'],[475,192,'Night market']]){
+    c.font='bold 28px Arial';
+    c.fillStyle='#0c192e';c.fillRect(x,y,c.measureText(title).width+32,47);
+    c.fillStyle='#ffdf95';c.fillText(title,x+16,y+33);
+  }
+  const count=Math.floor(t/3)%3+2;
+  c.fillStyle='#101b33';c.fillRect(0,h-79,w,79);
+  c.font='bold 39px Arial';c.fillStyle='#eff5ff';c.fillText('Find companions',22,h-26);
+  c.fillStyle='#7cebd1';c.fillText(count+' / 4',411,h-26);
+  for(let i=0;i<4;i++){
+    const x=572+46*i;
+    disk(c,x,h-39,23,'#395373');
+    if(i<count)avatar(c,x,h-39,20,i);
   }
 }
 
+function avatar(c,x,y,r,i){
+  disk(c,x,y,r,['#e58477','#8075e1','#37a096','#308ccc'][i]);
+  disk(c,x,y-.26*r,.32*r,'#fff');
+  c.beginPath();c.ellipse(x,y+.43*r,.59*r,.35*r,0,0,Math.PI*2);c.fill();
+}
+
+// A night festival poster drawn locally for the vertical discovery feed.
 function discover(c,w,h) {
-  c.fillStyle='#182740';
-  c.fillRect(0,0,w,h);
-  c.fillStyle='#f2f9ff';
-  c.font='bold 63px Arial';
-  c.fillText('Discover',27,86);
-  for(let i=0;i<2;i++) {
-    const y=125+i*246;
-    c.fillStyle=i?'#8a78ca':'#68c5d9';
-    c.fillRect(25,y,w-50,177);
-    disk(c,265,y+63,37,'#ffdf9a');
-    for(let j=0;j<2;j++) {
-      c.beginPath();
-      c.moveTo(25,y+134+j*28);
-      c.lineTo(113+j*122,y+48+j*39);
-      c.lineTo(358,y+135+j*18);
-      c.lineTo(358,y+177);
-      c.lineTo(25,y+177);
-      c.fillStyle=j?'#265472':'#427c95';
-      c.fill();
+  const sky=c.createLinearGradient(0,0,0,h);
+  sky.addColorStop(0,'#131d47');sky.addColorStop(.59,'#6c437d');sky.addColorStop(1,'#142747');
+  c.fillStyle=sky;c.fillRect(0,0,w,h);
+  c.fillStyle='#ffc58c';c.font='bold 34px Arial';c.fillText('REGIONAL',27,58);
+  c.fillStyle='#fff';c.font='bold 67px Arial';c.fillText('Festivals',22,129);
+  for(const [x,y,r,tint] of [[127,260,101,'#ffce6b'],[279,349,77,'#6ee5ff'],[288,202,36,'#ff9175']]){
+    c.save();c.translate(x,y);
+    for(let j=0;j<15;j++){
+      c.rotate(Math.PI*2/15);
+      c.fillStyle=tint;c.fillRect(-4,r*.26,8,r*(j%2?.43:.64));
+      disk(c,0,r,4,tint);
     }
-    c.fillStyle='#adbbce';
-    c.fillRect(25,y+195,214-i*49,14);
+    c.restore();
   }
+  for(let j=0;j<9;j++){
+    const y=405+(j%3)*22,x=41*j;
+    c.fillStyle='#17213a';c.fillRect(x,y,43,530-y);
+    for(let n=1;n<4;n++){
+      c.fillStyle='#ffd476';c.fillRect(x+11,y+18*n,10,7);
+    }
+  }
+  c.fillStyle='#0c1b35';c.fillRect(0,514,w,h-514);
+  c.fillStyle='#fff';c.font='bold 46px Arial';c.fillText('Lantern walk',25,572);
+  c.fillStyle='#89dbef';c.font='35px Arial';c.fillText('Tonight · 19:00',24,624);
 }
 
-function chat(c,w,h) {
-  c.fillStyle='#14253b';
-  c.fillRect(0,0,w,h);
-  c.font='bold 34px Arial';
-  c.fillStyle='white';
-  c.fillText('Chat',18,39);
-  for(let i=0;i<3;i++) {
-    const y=61+i*47;
-    const color=i===1?'#83dfff':'#ac9dfc';
-    disk(c,i===1?w-30:29,y+15,14,color);
-    c.fillStyle=color;
-    c.fillRect(i===1?139:57,y,i===2?126:183,29);
+function community(c,w,h) {
+  c.fillStyle='#14253b';c.fillRect(0,0,w,h);
+  c.font='bold 40px Arial';c.fillStyle='white';c.fillText('Community',24,51);
+  for(const [i,post] of ['River views','Market tips','Food stops'].entries()){
+    avatar(c,43,89+49*i,19,i);
+    c.fillStyle='#b6ebff';c.font='bold 28px Arial';c.fillText(post,80,99+49*i);
   }
 }
 
@@ -135,13 +155,13 @@ export function buildJourney(g,kit) {
     const reach=x<0?.544:.297;
     box(g,.114,.123,reach,graphite,x,1.695,-.621+reach/2);
   }
-  display(g,kit,2.67,1.396,.432,2.036,-.369,-.151,0,workspace);
+  const refresh=display(g,kit,2.67,1.396,.432,2.036,-.369,-.151,0,workspace);
   display(g,kit,.838,1.45,-1.418,1.83,-.081,-.108,.24,discover);
   const surface=geom('drafting-map',()=>new THREE.PlaneGeometry(3.5,1.187));
   const ink=new THREE.MeshBasicMaterial({map:kit.texture(mapArt,512,192),toneMapped:false});
   mesh(g,surface,ink,0,.732,.639).rotation.x=-Math.PI/2;
   box(g,1.03,.15,.61,black,.206,.797,.963);
-  display(g,kit,1.015,.567,.206,.929,.925,-1.14,0,chat);
+  display(g,kit,1.147,.661,.206,1.029,.926,-.812,0,community);
 
   // Actual raised location markers, visible edge-on and in the hall overview.
   const pin=geom('journey-marker',()=>{
@@ -170,43 +190,39 @@ export function buildJourney(g,kit) {
     }
     box(g,.185,.036,.047,black,x,.951+h,.972);
   }
+  return refresh;
 }
 
-function market(c,w,h) {
-  c.fillStyle='#162c34';
-  c.fillRect(0,0,w,h);
-  c.fillStyle='#e8fff5';
-  c.font='bold 65px Arial';
-  c.fillText('SmartFarm',35,88);
-  c.font='41px Arial';
-  c.fillStyle='#91ecc7';
-  c.fillText('Market',w-183,83);
-  const produce=['#7aba52','#ff7762','#edac46'];
+function market(c,w,h,t) {
+  const step=Math.floor(t/3)%3;
+  c.fillStyle='#102e34';c.fillRect(0,0,w,h);
+  c.fillStyle='#e8fff5';c.font='bold 58px Arial';c.fillText('SmartFarm',29,66);
+  c.font='bold 37px Arial';c.fillStyle='#91ecc7';c.fillText('Market',w-161,62);
   const names=['Greens','Tomato','Carrot'];
   for(let i=0;i<3;i++) {
-    const x=139+244*i;
-    c.fillStyle='#e8f1e6';
-    c.fillRect(x-108,134,216,h-168);
-    c.save();
-    c.translate(x,264);
-    if(i===1) disk(c,0,0,74,produce[i]);
-    if(i===2) {
-      c.fillStyle=produce[i];
-      c.beginPath();c.moveTo(-59,-44);c.lineTo(56,-44);c.lineTo(0,86);c.fill();
+    const x=141+243*i;
+    c.fillStyle='#e8f1e6';c.fillRect(x-108,101,216,212);
+    c.save();c.translate(x,202);c.scale(.84,.84);
+    if(i===1)disk(c,0,0,74,'#ff7762');
+    if(i===2){
+      c.fillStyle='#edac46';
+      c.beginPath();c.moveTo(-59,-44);c.lineTo(56,-44);c.lineTo(0,77);c.fill();
     }
-    for(let j=-1;j<=1;j++) {
-      c.beginPath();
-      c.ellipse(j*(i?19:40),i?-64:-1,i?12:36,i?31:73,j*.61,0,Math.PI*2);
-      c.fillStyle=j?'#2d834c':'#77c954';
-      c.fill();
+    for(let j=-1;j<=1;j++){
+      c.beginPath();c.ellipse(j*(i?19:40),i?-64:-6,i?12:36,i?31:73,j*.61,0,Math.PI*2);
+      c.fillStyle=j?'#2d834c':'#77c954';c.fill();
     }
     c.restore();
-    c.fillStyle='#143338';
-    c.font='bold 41px Arial';
-    c.textAlign='center';
-    c.fillText(names[i],x,h-106);
-    c.fillStyle='#4cb790';
-    c.fillRect(x-58,h-80,116,13);
+    c.fillStyle='#143338';c.font='bold 38px Arial';
+    c.fillText(names[i],x-c.measureText(names[i]).width/2,298);
+  }
+  c.fillStyle='#b4d6c7';c.font='bold 33px Arial';
+  c.fillText('GROWER',35,368);c.fillText('BUYER',415,368);
+  c.fillStyle='#6bf2bc';c.font='bold 41px Arial';
+  c.fillText(['List harvest','Accept order','Pack greens'][step],33,437);
+  c.fillStyle='#f2faff';c.fillText(['Add to cart','Order sent','Confirmed'][step],412,437);
+  for(let k=0;k<3;k++){
+    c.fillStyle=step>=k?'#75efbf':'#2a5154';c.fillRect(34+236*k,470,220,14);
   }
 }
 
@@ -281,7 +297,7 @@ export function buildFarm(g,kit) {
   box(g,.209,1.999,.228,graphite,.918,1.181,-.936);
   box(g,1.129,.117,.63,aluminum,.918,.237,-.899);
   box(g,.46,.305,.235,steel,.918,2.033,-.802);
-  display(g,kit,2.01,1.357,.979,2.105,-.691,-.14,0,market);
+  const refresh=display(g,kit,2.01,1.357,.979,2.105,-.691,-.14,0,market);
 
   // Two stepped planting rails with a recirculation manifold and terminal.
   for(const x of [-1.67,1.67]) {
@@ -296,4 +312,5 @@ export function buildFarm(g,kit) {
   box(g,.414,.642,.428,forest,.906,.507,-.401);
   box(g,.281,.14,.031,black,.906,.667,-.178);
   box(g,.198,.049,.012,lit,.906,.675,-.158);
+  return refresh;
 }

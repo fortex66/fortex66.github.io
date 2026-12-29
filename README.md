@@ -1,17 +1,17 @@
 # Eonsang Son — Factory Road
 
-Watch a bare body become a finished car as you explore eleven projects in manufacturing software, automation and applied AI. The tour starts at PLC AI Studio and moves from my current work to earlier projects.
+Follow one car from body inspection to delivery through eleven projects. The tour starts with SmartFarm at university, visits my industrial automation work and ends at PLC AI Studio at SL Corporation.
 
 | Period | Career chapter | Project models | Projects |
 | --- | --- | --- | --- |
-| [2025–Present](https://fortex66.github.io/#cell/sl) | SL Corporation | PLC engineering cell, local LLM console, headlamp line, vision alignment cell and dispensing robot | 01–05 |
-| [2020–2023 and a 2024 contract](https://fortex66.github.io/#cell/automation) | Industrial Automation Company | Water treatment SCADA, embedded control board and PLC visualization console | 06–08 |
-| [2018–2025](https://fortex66.github.io/#cell/undergraduate) | University Years | Battery test bench, trip planning map and hydroponic growing rack | 09–11 |
+| [2018–2025](https://fortex66.github.io/#cell/undergraduate) | University Years | SmartFarm marketplace, JourneyMate travel community and a battery management board | 01–03 |
+| [2020–2023 and a 2024 contract](https://fortex66.github.io/#cell/automation) | Industrial Automation Company | ForTex-Viewer temperature monitoring, a textile dyeing controller and water treatment SCADA | 04–06 |
+| [2025–Present](https://fortex66.github.io/#cell/sl) | SL Corporation | Dispensing robot, optical alignment cell, headlamp inspection, LabVIEW floor monitoring and PLC AI Studio | 07–11 |
 
 ## Exploring the factory
 
 - **ROAD** follows one car on a single autonomous mobile robot (AMR). Scroll down, swipe up or use the arrow keys to go forward. Each wheel gesture advances one station, with time for the part to settle before the next move. Reverse direction to undo the last assembly steps. Click any of the eleven marks to jump to a station, or use Home and End to reach the first and last. The name at the top restarts the tour.
-- **Drive-out** starts automatically after the last station settles on ROAD. The lift lowers, the shutter opens, and the camera follows the car outside before rising above the factory. Use **Skip to overview** to go straight to the map. To replay the exit, open SmartFarm from OVERVIEW and choose **Play drive-out**.
+- **Drive-out** starts automatically after the last station settles on ROAD. The lift lowers, the shutter opens, and the camera follows the car outside before rising above the factory. Use **Skip to overview** to go straight to the map. To replay the exit, open PLC AI Studio from OVERVIEW and choose **Play drive-out**.
 - **Explore project** opens the notes, system diagram, role and tools. Choose **Inspect in 3D** for a close-up with simulated sensor readings. The close-up controls stay within that career period. **Back to Road** takes you to the same project on the full route.
 - **OVERVIEW** looks down on the same assembly line. Scroll through the stops from above. Select a station to open it on ROAD or choose a date to visit the start of that chapter.
 - **LIST** groups projects by career chapter. Select a title to read the notes or **Inspect** to see the equipment.
@@ -23,7 +23,7 @@ The address bar stores the view. [Water Treatment SCADA](https://fortex66.github
 
 All models are illustrative. The browser simulates each signal locally and has no connection to factory networks. The gripper uses inverse kinematics to lift and release a workpiece. The part sensor, grip state and projected labels follow the same cycle. The water plant shows simulated measurements on its SCADA screen. The battery bench tracks charge, discharge and current direction.
 
-Each project occupies both sides of the aisle. The equipment under the hanging sign shares a clock with the opposite cell. Watch the PLC inputs and ladder diagram as the robot picks up a part. At Vision Robot Active Align, the stage moves between three cameras and locks onto the target. The next station lays down a bead of material, lifts the nozzle and returns it to the start. In the last bay, a travelling sprayer waters three rows of crops.
+Each project occupies both sides of the aisle. The equipment under the hanging sign shares a clock with the opposite cell. Follow a grower’s produce to the marketplace, watch the BMS alternate between charging and discharging, or trace a pump command from the remote terminal to the treatment skid. At Vision Robot Active Align, watch the magnified target sharpen as the optical stage corrects its position. The offsets, plant layouts and routes are illustrative. In the last bay, follow the PLC inputs and ladder diagram as the robot picks up a part.
 
 The assembly stages are a visual guide to the tour. The project notes describe my actual work at each stop. In ROAD, a travelling optical gauge scans the bare body. Robots fit seats and lamps, overhead vacuum grippers lower the glass, and side fixtures position the doors. The car receives its mirrors and liftgate before the front and rear wheels meet the five-spindle tightening tools. At the light booth, the tools retract, the lamps come on and the camera moves closer to the finished car.
 

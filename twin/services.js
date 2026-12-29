@@ -2,10 +2,10 @@ import * as THREE from '../vendor/three.module.min.js';
 
 // Rear utilities sit in the service aisle beyond the safety mesh. Share the
 // same small set of fittings across all cells for the static geometry pass.
-export function buildServices(group, kit, index) {
+export function buildServices(group, kit, {index,era}) {
   const {geom, mesh, box, graphite, black, steel, aluminum, cobalt, glow} = kit;
-  const lab = index >= 8;
-  const pump = index >= 5 && !lab;
+  const lab = era==='undergraduate';
+  const pump = era==='automation';
   const top = lab ? 1.67 : 2.15;
   const railZ = -3.48;
   const branch = index % 2 ? -1.42 : .81;

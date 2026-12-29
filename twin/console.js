@@ -18,6 +18,7 @@ function graphic(g,{geom,mesh,texture},draw,w,h,z,width,height,y=0) {
   const plane=mesh(g,geom('instrument-face',()=>new THREE.PlaneGeometry(1,1)),material,0,y,z);
   plane.scale.set(w,h,1);
   plane.castShadow=false;
+  return material.map;
 }
 
 function jack(g,{geom,mesh},mat,x,y,z,r,d) {
@@ -52,29 +53,99 @@ function traces(c,w,h) {
   }
 }
 
-function panel(c,w,h) {
-  c.fillStyle='#071924';c.fillRect(0,0,w,h);
-  c.fillStyle='#10374b';c.fillRect(0,0,w,72);
-  c.fillStyle='#deeff7';c.font='bold 40px Arial';c.fillText('CONTROL',30,50);
-  for(let i=0;i<3;i++){
-    c.fillStyle=i===0?'#5df0ba':'#497084';
-    c.fillRect(w-160+i*43,29,31,16);
+// Sample animated instruments at ten hertz. The cloth itself travels
+// continuously using the web material's texture coordinates.
+function live(g,kit,draw,w,h,z,width,height,y=0){
+  const map=graphic(g,kit,(c,w,h)=>{c.save();draw(c,w,h,0);c.restore();},w,h,z,width,height,y);
+  const ctx=map.image.getContext('2d');
+  let frame=0;
+  return t=>{
+    const next=Math.floor(t*10);
+    if(frame===next)return;
+    frame=next;ctx.save();draw(ctx,width,height,t);ctx.restore();
+    map.needsUpdate=true;
+  };
+}
+
+// The cloth runs up and over each horizontal roller. Its edges and weave
+// move with the web rather than being painted onto the tank window.
+function dyeBath(g,kit){
+  const {box,cylinder,rounded,standard,graphite,steel,aluminum,black,cobalt}=kit;
+  const bath=assembly(g,'Textile dye bath',1.054,.18,.17);
+  const liquor=standard(0x165bad,.08,.21);
+  rounded(bath,1.631,1.013,1.173,steel,0,.509,0,.07);
+  box(bath,1.52,.063,1.051,liquor,0,1.013,0);
+  for(const side of [-1,1]){
+    box(bath,1.669,.092,.101,aluminum,0,1.043,.539*side);
+    box(bath,.094,.095,1.108,aluminum,.77*side,1.045,0);
+    box(bath,.091,1.236,.149,graphite,.739*side,1.569,.041);
+    box(bath,.137,.236,.261,cobalt,.747*side,2.083,.043);
+    box(bath,.074,.836,.102,graphite,.745*side,.498,.582);
   }
-  for(let i=0;i<2;i++){
-    const x=192+i*384, y=234;
-    const start=.77*Math.PI, end=2.23*Math.PI;
-    const tint=i?'#ffb62f':'#30e1ca';
-    c.lineWidth=26;
-    for(const [color,angle] of [['#264455',end],[tint,start+(end-start)*(i ? .42 : .73)]]){
-      c.strokeStyle=color;c.beginPath();c.arc(x,y,105,start,angle);c.stroke();
-    }
-    c.fillStyle='#e9f9ff';c.textAlign='center';c.font='bold 42px monospace';
-    c.fillText(i?'OUT':'IN',x,y+14);
+  // Feed and take-up webs drop into the same bath. One enters uncoloured,
+  // the other emerges blue on the take-up side.
+  const fabric=[];
+  for(const s of [-1,1]){
+    const x=s*.356,r=.168,y=2.083;
+    const roll=(x,r,length,material)=>{
+      cylinder(bath,r,length,material,x,y,.043).rotation.z=Math.PI/2;
+    };
+    roll(x,.155,.642,aluminum);
+    for(const end of [-1,1])roll(x+.308*end,.189,.043,graphite);
+    roll(s*.812,.109,.103,steel);
+    const map=kit.texture((c,w,h)=>{
+      c.fillStyle=s<0?'#e4ded3':'#2388dc';c.fillRect(0,0,w,h);
+      for(let i=0;i<w;i+=4){
+        c.fillStyle='rgba(9,20,34,'+(.09+.07*Math.cos(i*.17))+')';
+        c.fillRect(i,0,2,h);
+      }
+      for(let i=0;i<h;i+=6){c.fillStyle='#101d3918';c.fillRect(0,i,w,2);}
+      for(const edge of [4,w-12]){c.fillStyle='#2034486b';c.fillRect(edge,0,8,h);}
+      c.fillStyle=s<0?'#987d5f':'#b3ecff';
+      for(let i=0;i<2;i++)c.fillRect(0,16+i*17,w,7);
+    },192,288);
+    map.wrapT=THREE.RepeatWrapping;
+    fabric.push([s,map]);
+    const points=[[.117,.95]];
+    for(let i=0;i<=20;i++)points.push([r*Math.cos(Math.PI*i/20),y+r*Math.sin(Math.PI*i/20)]);
+    points.push([-.178,.96]);
+    const pos=[],indices=[],uv=[];
+    let d=0;
+    points.forEach(([z,h],i)=>{
+      if(i){
+        d+=Math.hypot(z-points[i-1][0],h-points[i-1][1]);
+        const a=i*2;indices.push(a-2,a-1,a,a-1,a+1,a);
+      }
+      for(const e of [-1,1]){
+        pos.push(x+e*.283,h,z+.043);
+        uv.push(e>0?1:0,d/.916);
+      }
+    });
+    const surface=new THREE.BufferGeometry();
+    surface.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+    surface.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+    surface.setIndex(indices);surface.computeVertexNormals();
+    const web=kit.mesh(bath,surface,new THREE.MeshStandardMaterial({map,roughness:.86,side:THREE.DoubleSide}));
+    web.name=s<0?'Fabric infeed':'Dyed fabric';
+    const guide=cylinder(bath,.053,.586,steel,x,1.152,.252);
+    guide.rotation.z=Math.PI/2;
+    for(const u of [-.266,.266])box(bath,.06,.16,.109,graphite,x+u,1.113,.258);
+    routed(bath,kit,cobalt,[[.733*s,.32,-.524],[.752*s,1.459,-.441],[.735*s,1.721,-.258],[.745*s,2.083,.036]],.036);
   }
-  for(let i=0;i<12;i++){
-    c.fillStyle=[2,4,9].includes(i)?'#244154':'#38ce9d';
-    c.fillRect(35+i*59,363,46,33);
+
+  const panel=assembly(bath,'Dye cycle controller',0,.482,.626,-.072);
+  rounded(panel,1.361,.789,.193,graphite,0,0,0,.048);
+  box(panel,1.285,.715,.042,black,0,0,.107);
+  const update=live(panel,kit,kit.dyeScreen,1.095,.433,.137,360,144,.089);
+  for(let i=0;i<6;i++){
+    const x=-.474+i*.19;
+    box(panel,.158,.116,.053,steel,x,-.234,.139);
+    box(panel,.125,.091,.033,i===5?gold:i===4?led:graphite,x,-.234,.181);
   }
+  return t=>{
+    update(t);
+    for(const [side,map] of fabric)map.offset.y=(-side*t*.335)%1;
+  };
 }
 
 export function buildEmbedded(g,kit) {
@@ -126,55 +197,57 @@ export function buildEmbedded(g,kit) {
     box(board,.084,.061,.018,black,x,-.669,.281);
   }
 
-  // Qt operator panel with two gauges and physical softkeys.
-  const display=assembly(g,'Operator panel',1.041,1.493,.248,-.239);
-  rounded(display,1.686,1.42,.328,white,0,0,0,.067);
-  rounded(display,1.602,1.34,.082,graphite,0,0,.163,.04);
-  graphic(display,kit,panel,1.465,.904,.209,768,448,.104);
-  for(let i=0;i<6;i++){
-    const x=-.609+i*.241;
-    box(display,.188,.128,.027,black,x,-.491,.216);
-    box(display,.143,.083,.033,i===5?led:steel,x,-.49,.234);
-  }
-  box(g,1.224,.119,.868,graphite,1.056,.238,.254);
-  box(g,.355,.661,.347,steel,1.061,.587,.19);
+  const update=dyeBath(g,kit);
   for(let i=0;i<4;i++){
     const x=-.644+i*.146;
     routed(g,kit,[gold,cobalt,black,cobalt][i],[
       [x,.911,.419],[x,.659,.698],[x+.105,.317,1.073+i*.079],
-      [.161+i*.059,.264,1.12+i*.065],[.535+i*.124,.408,.833],[.57+i*.124,.906,.368]
+      [.161+i*.059,.264,1.12+i*.065],[.535+i*.124,.408,.833],[.57+i*.124,.408,.776]
     ]);
   }
+  return update;
 }
 
-// Two traces share the same time axis. Sample glyphs echo the analog trace
-// on the main display and a binary I/O strip below it.
-function scope(c,w,h) {
-  c.fillStyle='#061c30';c.fillRect(0,0,w,h);
-  c.fillStyle='#103852';c.fillRect(0,0,w,95);
-  c.fillStyle='#eaf9ff';c.font='bold 54px Arial';c.fillText('ForTex-Viewer',39,65);
-  for(let i=0;i<3;i++){
-    c.fillStyle=i===0?'#52f3cb':'#315871';
-    c.fillRect(w-172+i*43,38,32,17);
-  }
-  c.fillStyle='#1e4562';
-  for(let i=0;i<=12;i++)c.fillRect(45+78*i,134,2,294);
-  for(let i=0;i<=6;i++)c.fillRect(45,134+49*i,w-89,2);
-  const points=[0,.04,.25,.28,.24,.32,.83,.63,.56,.59,.34,.36,.31,.35,.74,.82,.73,.87,.89,.55,.59,.24,.34,.49,.66];
-  c.beginPath();
-  points.forEach((v,i)=>c.lineTo(45+i*39,398-v*275));
-  c.lineWidth=10;c.lineJoin='round';
-  c.strokeStyle='#4cefff';c.stroke();
-  c.lineTo(981,426);c.lineTo(45,426);c.closePath();
-  const glow=c.createLinearGradient(0,143,0,426);
-  glow.addColorStop(0,'#00d7ff99');glow.addColorStop(1,'#00baff09');
-  c.fillStyle=glow;c.fill();
-  c.strokeStyle='#ffbe49';c.lineWidth=7;
-  c.beginPath();c.moveTo(45,523);
-  for(const x of [184,481,759]){
-    c.lineTo(x,523);c.lineTo(x,469);c.lineTo(x+141,469);c.lineTo(x+141,523);
-  }
-  c.lineTo(981,523);c.stroke();
+// The same setpoint that is written to the PLC is drawn as a step on the
+// temperature history. The measured value follows it with thermal lag.
+function scope(sample){
+  return (c,w,h,t)=>{
+    const {pv,sv,command,phase}=sample(t);
+    c.scale(w/1024,h/576);
+    c.fillStyle='#071e33';c.fillRect(0,0,1024,576);
+    c.fillStyle='#123d56';c.fillRect(0,0,1024,88);
+    c.fillStyle='#ecfbff';c.font='bold 51px Arial';c.fillText('ForTex-Viewer',32,62);
+    c.fillStyle='#66efc6';c.font='bold 34px Arial';c.fillText('●  PLC  /  Modbus TCP',603,57);
+    c.fillStyle='#152f46';c.fillRect(698,109,303,446);
+    c.fillStyle='#b2c9df';c.font='bold 31px Arial';c.fillText('REMOTE',728,159);
+    c.fillStyle='#53d8ff';c.fillText('PV  °C',732,222);
+    c.fillStyle='#ffc34f';c.fillText('SV  °C',732,301);
+    c.font='bold 49px monospace';c.fillText(sv.toFixed(1),850,305);
+    c.fillStyle='#53d8ff';c.fillText(pv.toFixed(1),850,229);
+    c.fillStyle=command==='ON'?'#106354':'#435165';c.fillRect(724,339,251,79);
+    c.fillStyle='#eaffff';c.font='bold 39px Arial';c.fillText('HEAT  '+command,748,392);
+    c.fillStyle='#79eab9';c.font='bold 32px Arial';c.fillText('PLC  /  '+phase,731,490);
+    c.fillStyle='#2d4b62';
+    for(let i=0;i<9;i++)c.fillRect(94+i*71,141,2,334);
+    for(let i=0;i<=6;i++){
+      const y=139+i*56;
+      c.fillStyle='#2d4b62';c.fillRect(94,y,576,2);
+      c.fillStyle='#95b7cb';c.fillText(String(100-10*i),20,y+10);
+    }
+    c.lineWidth=9;c.lineJoin='round';
+    for(const key of ['sv','pv']){
+      c.strokeStyle=key==='pv'?'#52dafd':'#ffbd49';
+      c.beginPath();
+      for(let x=0;x<=576;x+=3){
+        const sampleAt=sample(t+(x-576)/22);
+        c.lineTo(94+x,139+(100-sampleAt[key])*5.6);
+      }
+      c.stroke();
+    }
+    c.fillStyle='#eef8ff';c.beginPath();c.arc(670,139+(100-pv)*5.6,10,0,2*Math.PI);c.fill();
+    c.fillStyle='#c0d9ee';c.fillText('History  /  10 s log',95,539);
+    c.fillStyle='#69f1c0';c.fillText('LIVE',560,539);
+  };
 }
 
 export function buildViewer(g,kit) {
@@ -200,7 +273,7 @@ export function buildViewer(g,kit) {
   const monitor=assembly(g,'Trend monitor',.656,1.989,-.211,-.197);
   rounded(monitor,2.505,1.613,.197,graphite,0,0,0,.062);
   rounded(monitor,2.473,1.564,.074,black,0,0,.082,.03);
-  graphic(monitor,kit,scope,2.354,1.367,.121,1024,576,.025);
+  const refresh=live(monitor,kit,scope(kit.thermalCycle),2.354,1.367,.121,832,468,.025);
   box(monitor,.174,.023,.021,cyan,1.044,-.724,.117);
   box(g,1.338,.097,.69,graphite,.709,.227,-.363);
   box(g,.341,1.477,.236,steel,.704,.969,-.376);
@@ -223,4 +296,15 @@ export function buildViewer(g,kit) {
   box(keyboard,.673,.037,.097,graphite,0,.052,.234);
   rounded(g,.235,.124,.392,graphite,1.594,.889,.863,.048);
   box(g,.031,.043,.082,cyan,1.594,.954,.791);
+  // A panel-mounted temperature controller beside the PLC rack.
+  rounded(tower,.751,.765,.249,graphite,0,1.435,.714);
+  box(tower,.718,.73,.042,black,0,1.435,.853);
+  const e5=live(tower,kit,(c,w,h,t)=>{
+    const {pv,sv}=kit.thermalCycle(t);
+    c.fillStyle='#0b1219';c.fillRect(0,0,w,h);
+    c.font='bold 83px monospace';c.fillStyle='#fff8ee';c.fillText(pv.toFixed(1),10,89);
+    c.fillStyle='#ff932c';c.fillText(sv.toFixed(1),10,181);
+  },.64,.485,.882,228,185,1.491);
+  for(let j=0;j<4;j++)box(tower,.114,.075,.03,j===0?led:steel,-.224+j*.15,1.155,.889);
+  return t=>{refresh(t);e5(t);};
 }

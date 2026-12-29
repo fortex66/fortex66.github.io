@@ -135,7 +135,8 @@ function fitOut(hall,kit,stops){
     }
     box(panels,5.76,.33,.59,trim,0,.216,-1.41);
     box(panels,5.76,.065,.46,rail,0,.41,-1.42);
-    const cabinets=i===0?[]:stops[i]?.id==='water'?[-4.27]:[-4.27,4.27];
+    const ownPortal=stops[i].id==='plc-ai';
+    const cabinets=ownPortal?[]:stops[i]?.id==='water'?[-4.27]:[-4.27,4.27];
     for(const x of cabinets){
       part(.81,.145,.89,trim,x,.083,-.12);
       part(.798,2.32,.854,pale,x,1.3,-.12);
@@ -155,7 +156,7 @@ function fitOut(hall,kit,stops){
     opposite.position.set(assemblyX,.016,bayZ(i));
     opposite.scale.set(8.75,9.76,1);
     fixed.add(opposite);
-    if(i!==0){
+    if(!ownPortal){
       const span=3.79;
       for(const x of [-span,span]){
         part(.154,4.34,.21,navy,x,2.17,-.32);

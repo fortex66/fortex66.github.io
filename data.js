@@ -5,8 +5,8 @@ window.portfolioProjects = [
     "title": "PLC AI Studio",
     "category": "ai",
     "label": "AI-ASSISTED ENGINEERING",
-    "summary": "An AI workspace for understanding PLC programs and reviewing changes.",
-    "role": "PLC program modeling · AI/rule separation · Validation workflow design",
+    "summary": "An AI-assisted workspace for following signals through PLC programs and reviewing proposed changes.",
+    "role": "PLC program modeling · Logic analysis · Validation workflow design",
     "stack": [
       "Python",
       "PLC",
@@ -14,14 +14,15 @@ window.portfolioProjects = [
       "Local LLM"
     ],
     "flow": [
-      "PLC program",
-      "Structured context",
-      "AI + rules",
-      "Human review"
+      "Ladder logic",
+      "Signal dependencies",
+      "Rule checks",
+      "Engineer review"
     ],
-    "details": "Structures program hierarchies and signal dependencies, combining AI interpretation with deterministic rules. In development, with a focus on change impact and human review.",
+    "details": "I built tools to trace an output back to the contacts, timers and interlocks that determine its state. The workspace combines model-assisted explanations with rule checks so engineers can review changes before approval.",
     "status": "In development · Private repository",
-    "featured": true
+    "featured": true,
+    "caption": "PLC logic, signal tracing and change review."
   },
   {
     "id": "water",
@@ -30,21 +31,23 @@ window.portfolioProjects = [
     "title": "Water Treatment SCADA",
     "category": "industrial",
     "label": "CONNECTED INDUSTRIAL SYSTEMS",
-    "summary": "Real-time monitoring and control, from industrial equipment to the web.",
+    "summary": "A central SCADA console monitors treatment equipment and controls pumps across a factory.",
     "role": "Project lead · System architecture · Full-stack development",
     "stack": [
       "React",
+      "Chart.js",
       "Node.js",
-      "MySQL",
-      "Modbus TCP"
+      "Socket.IO",
+      "Modbus TCP",
+      "MySQL"
     ],
     "flow": [
-      "PLC / sensors",
-      "Modbus TCP",
-      "Node.js + MySQL",
-      "Web dashboard"
+      "Plant sensors",
+      "PLC and Modbus TCP",
+      "Web SCADA",
+      "Pump commands"
     ],
-    "details": "Connects water treatment equipment to a web dashboard for remote monitoring and control, operating status, alarms, historical records, and CSV export. Built jointly with seonghyeon0312.",
+    "details": "We connected the plant PLCs to a live process diagram and remote controls. Operators could check levels, pump feedback and alarms, then review past readings or export the records as CSV. Built with seonghyeon0312.",
     "links": [
       {
         "label": "Repository",
@@ -60,15 +63,16 @@ window.portfolioProjects = [
       }
     ],
     "demo": "./imgs/water.gif",
-    "featured": true
+    "featured": true,
+    "caption": "Plant-wide water treatment and remote pump control."
   },
   {
     "id": "local-llm",
     "title": "Local LLM × LabVIEW",
     "category": "ai",
     "label": "LOCAL AI / TOOL INTEGRATION",
-    "summary": "Natural-language tool calls for existing LabVIEW control systems.",
-    "role": "AI integration design · LabVIEW system integration",
+    "summary": "I connected a local language model to a LabVIEW floor plan so operators could trace movement between work areas.",
+    "role": "Floor layout monitoring · Local LLM integration · LabVIEW tools",
     "stack": [
       "Python",
       "LabVIEW",
@@ -76,18 +80,14 @@ window.portfolioProjects = [
       "Tool calling"
     ],
     "flow": [
-      "Natural language",
+      "Operator question",
       "Local LLM",
       "Validated tool call",
-      "LabVIEW"
+      "LabVIEW floor map"
     ],
-    "details": "A local LLM converts requests into tool calls. Schema and allowed-value checks validate each request before it reaches the LabVIEW environment.",
-    "links": [
-      {
-        "label": "Repository",
-        "url": "https://github.com/fortex66/local-llm-field-monitoring-agent"
-      }
-    ]
+    "details": "Operators could ask about a location or movement through the factory. The local model translated the request into a tool call. The application checked its inputs and updated the LabVIEW display. The floor plan and path shown here are illustrative.",
+    "caption": "Factory floor monitoring and route analysis.",
+    "status": "Private repository"
   },
   {
     "id": "process",
@@ -108,78 +108,82 @@ window.portfolioProjects = [
       "Equipment feedback"
     ],
     "details": "Developed control logic and equipment communication for robot dispensing, with feedback and validation workflows around process data and engineering constraints.",
-    "status": "Industrial project · Public overview"
+    "status": "Industrial project · Public overview",
+    "caption": "Closed-loop dispensing control."
   },
   {
     "id": "vision",
     "title": "Vision Robot Active Align",
     "category": "industrial",
     "label": "VISION / ROBOTICS / MES",
-    "summary": "Pick-and-place and vision active alignment in an integrated robot cell.",
-    "role": "Equipment integration · Process improvement · Production data connectivity",
+    "summary": "I integrated robotic pick-and-place and optical alignment in one cell.",
+    "role": "Robot integration · Process improvement · Production data connectivity",
     "stack": [
-      "Vision",
+      "Machine vision",
       "Robotics",
       "PLC",
       "MES"
     ],
     "flow": [
-      "Pick & place",
-      "Vision",
-      "Active alignment",
-      "Production data"
+      "Pick and place",
+      "Capture target",
+      "Correct position",
+      "Verify focus"
     ],
-    "details": "Integrated pick-and-place and vision active alignment within a shared robot cell, connecting equipment workflows and production data.",
-    "status": "Industrial project · Public overview"
+    "details": "The cell uses image feedback to position the lens over the sensor and check focus before locking the alignment. The same principle is used in semiconductor optical packaging. The enlarged target, focus score and micrometre offsets are simulated to show how feedback guides each adjustment.",
+    "status": "Industrial project · Public overview",
+    "caption": "Fine optical alignment with live vision feedback."
   },
   {
     "id": "g90",
     "title": "G90 · GV90 Manufacturing Process Development",
     "category": "industrial",
     "label": "AUTOMOTIVE / PROCESS ENGINEERING",
-    "summary": "Participation in G90 and GV90 production programs.",
-    "role": "Equipment setup and commissioning · Process review · Production handover",
+    "summary": "I worked on lamp manufacturing processes for the G90 and GV90 programs.",
+    "role": "Equipment setup · Process review · Validation · Production handover",
     "stack": [
       "Robotics",
       "PLC",
       "Process engineering"
     ],
     "flow": [
-      "Setup",
-      "Validation",
-      "Process conditions",
-      "Production"
+      "Lamp fixture",
+      "Robot positioning",
+      "Optical inspection",
+      "Production handover"
     ],
-    "details": "Supported new-vehicle programs through equipment setup, process-condition review and validation, and production implementation.",
-    "status": "Industrial project · Public overview"
+    "details": "I helped set up the equipment, review process conditions and validate the manufacturing steps before handover. The lamp models illustrate the dual-line lighting design and inspection process.",
+    "status": "Industrial project · Public overview",
+    "caption": "Automotive lamp process development."
   },
   {
     "id": "embedded",
     "title": "Industrial Embedded Controllers",
     "category": "industrial",
     "label": "EMBEDDED / C++ / QT",
-    "summary": "Control software and HMI for industrial embedded systems.",
-    "role": "Linux development and deployment · C++ / QML development",
+    "summary": "I developed the board and software for a controller that replaced the HMI on a textile dyeing line.",
+    "role": "Controller board design · Embedded software · On-site deployment",
     "stack": [
-      "C++",
-      "Qt / QML",
+      "ARM",
       "Linux",
-      "ARM"
+      "C++",
+      "Qt / QML"
     ],
     "flow": [
-      "PLC",
-      "Communication",
-      "C++ control",
-      "Qt HMI"
+      "Temperature sensor",
+      "Custom board",
+      "Control software",
+      "Dye bath"
     ],
-    "details": "Developed Qt HMIs and C++ control software for industrial processes, covering communication handling and deployment in the field.",
+    "details": "The controller ran directly on the dyeing equipment. I built both the electronics and the software that read process signals, handled operator settings and controlled the cycle.",
     "links": [
       {
         "label": "Tech blog",
         "url": "https://fortex66.tistory.com/"
       }
     ],
-    "demo": "./imgs/fortex_dif.gif"
+    "demo": "./imgs/fortex_dif.gif",
+    "caption": "Custom control hardware for textile dyeing."
   },
   {
     "id": "viewer",
@@ -188,45 +192,51 @@ window.portfolioProjects = [
     "title": "ForTex-Viewer",
     "category": "software",
     "label": "PLC / WEB / VISUALIZATION",
-    "summary": "PLC data, made visible through connected monitoring software.",
-    "role": "Software development · Equipment data integration",
+    "summary": "Operators compare measured temperature with the setpoint and adjust the controller remotely.",
+    "role": "PLC communications · Web monitoring and remote control",
     "stack": [
-      "PLC",
-      "Web",
-      "Data visualization"
+      "LS PLC",
+      "Omron E5CC",
+      "Modbus TCP",
+      "Node.js",
+      "React"
     ],
     "flow": [
-      "PLC",
-      "Data connection",
-      "Visualization"
+      "Omron E5CC",
+      "LS PLC",
+      "Modbus TCP",
+      "Web controls"
     ],
-    "details": "A monitoring project that collects equipment data and presents it through a visual interface.",
+    "details": "I connected the temperature controller to a web application through an LS PLC. Operators could change the setpoint, switch the controller on or off and check the response on a live trend. The server recorded a sample every ten seconds for historical review.",
     "links": [
       {
         "label": "Repository",
         "url": "https://github.com/fortex66/ForTex-Viewer"
       }
-    ]
+    ],
+    "caption": "Live PLC temperatures and remote setpoints."
   },
   {
     "id": "battery",
     "title": "EV Battery Management",
     "category": "industrial",
     "label": "ENERGY / SENSORS / CONTROL",
-    "summary": "Battery cells, charge/discharge control, and real-time monitoring.",
-    "role": "Sensor integration · Monitoring and control development",
+    "summary": "I built and soldered the BMS board and wrote the monitoring and control software.",
+    "role": "Board assembly and soldering · Sensor integration · Control software",
     "stack": [
-      "Sensors",
-      "Battery control",
-      "Monitoring"
+      "18650 lithium-ion cells",
+      "Raspberry Pi",
+      "MOSFET",
+      "Temperature and current sensors",
+      "PWM"
     ],
     "flow": [
-      "Battery cells",
-      "Charge / discharge circuit",
-      "Sensors",
-      "Real-time monitoring"
+      "Cell measurements",
+      "BMS board",
+      "Remote charge or discharge",
+      "PWM cooling"
     ],
-    "details": "A graduation project combining lithium-ion battery cells, charge/discharge circuitry, temperature management, and real-time battery monitoring.",
+    "details": "The board measures voltage, current and temperature. I used the readings to estimate state of charge, display live conditions and control charging and discharging remotely. PWM adjusts the cooling fan speed.",
     "links": [
       {
         "label": "Repository",
@@ -237,14 +247,15 @@ window.portfolioProjects = [
         "url": "https://fortex66.tistory.com/15"
       }
     ],
-    "demo": "./imgs/battery.gif"
+    "demo": "./imgs/battery.gif",
+    "caption": "A hand-built BMS with remote charge and fan control."
   },
   {
     "id": "journey",
     "title": "JourneyMate",
     "category": "software",
     "label": "WEB / REAL-TIME COLLABORATION",
-    "summary": "Travel information and real-time collaboration in one workspace.",
+    "summary": "Discover local festivals, find companions in real time and share travel tips.",
     "role": "React web application development",
     "stack": [
       "React",
@@ -252,11 +263,12 @@ window.portfolioProjects = [
       "Web"
     ],
     "flow": [
-      "Travel information",
-      "Shared workspace",
-      "Real-time chat"
+      "Local festival",
+      "Destination posts",
+      "Open trip",
+      "Join a group"
     ],
-    "details": "A platform combining travel discovery with real-time collaboration. Received the Korea Information Industry Association Award in the ICT Mentoring Program.",
+    "details": "I developed the web interface for a travel community. Visitors could explore local festivals, read posts about a destination and find people to travel with as groups formed in real time.",
     "links": [
       {
         "label": "Repository",
@@ -267,26 +279,28 @@ window.portfolioProjects = [
         "url": "https://fortex66.tistory.com/12"
       }
     ],
-    "demo": "./imgs/ict.gif"
+    "demo": "./imgs/ict.gif",
+    "caption": "Local festivals, travel groups and community posts."
   },
   {
     "id": "smartfarm",
     "title": "SmartFarm",
     "category": "software",
     "label": "WEB / TRADING PLATFORM",
-    "summary": "A trading platform for the smart-farm domain.",
-    "role": "Web platform development",
+    "summary": "Growers manage their crops and sell directly to buyers.",
+    "role": "Grower tools and buyer marketplace",
     "stack": [
       "PHP",
       "MySQL",
-      "Web"
+      "HTML"
     ],
     "flow": [
-      "Products",
-      "Trading platform",
-      "Users"
+      "Crop records",
+      "Product listing",
+      "Buyer order",
+      "Seller confirmation"
     ],
-    "details": "A web platform built to support trading in the smart-farm domain.",
+    "details": "I built a marketplace with separate views for growers and buyers. Sellers could manage crops and offer their produce for sale. Buyers could browse the available produce and place orders.",
     "links": [
       {
         "label": "Repository",
@@ -297,6 +311,7 @@ window.portfolioProjects = [
         "url": "https://fortex66.tistory.com/11"
       }
     ],
-    "demo": "./imgs/smart_farm.gif"
+    "demo": "./imgs/smart_farm.gif",
+    "caption": "Crop management and a farm marketplace."
   }
 ];

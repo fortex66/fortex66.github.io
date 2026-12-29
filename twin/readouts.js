@@ -2,7 +2,8 @@ import {Vector3, Object3D, MathUtils} from '../vendor/three.module.min.js';
 
 // All values here illustrate a cycle. No network or plant connection is used.
 // Each tag consists of a name, an object (or local XYZ) and a sample function.
-export function instrumentation(station, id, arm, plc) {
+export function instrumentation(station, id, arm, plc, kit) {
+  const {thermalCycle,shiftSample,batteryCycle,waterCycle}=kit;
   const sensors = {
     'plc-ai': [
       ['GRIPPER',arm?.wrist,(_,state)=>state[0]],
@@ -10,9 +11,9 @@ export function instrumentation(station, id, arm, plc) {
       ['PLC',plc,(_,state)=>state[2]]
     ],
     'local-llm': [
-      ['LOCAL LLM',[-1,2,-.46], t=>t%6<3?'Parsing':'Ready'],
-      ['TOOL CALL',[.08,1,-.46], t=>t%6<3?'Pending':'Checked'],
-      ['LABVIEW',[1.34,2,-.46], t=>t%6<3?'Idle':'Reading']
+      ['LABVIEW',[-.84,2.2,-.46],t=>'Zone '+shiftSample(t).zone],
+      ['ROUTE',[.14,1.37,-.46],t=>shiftSample(t).task],
+      ['LOCAL LLM',[1.1,2.5,-.46],t=>t%6<3?'Query':'Checked']
     ],
     g90: [
       ['ROBOT L',[-1.59,1.72,-.15],'Ready'],
@@ -20,9 +21,9 @@ export function instrumentation(station, id, arm, plc) {
       ['ROBOT R',[1.46,1.6,-.18],'Ready']
     ],
     vision: [
-      ['VISION',[0,2.74,-.15],t=>t%6<3?'Scan':'Align'],
-      ['FIXTURE',[0,1.24,.3],'Loaded'],
-      ['PICK UNIT',[1.65,1.46,0],'Ready']
+      ['ALIGN',[0,2.74,-.15],t=>station.userData.alignment(t).phase],
+      ['X OFFSET',[0,1.24,.3],t=>station.userData.alignment(t).dx.toFixed(2)+' µm'],
+      ['FOCUS',[1.65,1.46,0],t=>Math.round(station.userData.alignment(t).score*100)+'%']
     ],
     process: [
       ['NOZZLE',[-.27,1.12,.2],'Active'],
@@ -30,34 +31,34 @@ export function instrumentation(station, id, arm, plc) {
       ['FLOW',[1.53,1.46,.23],t=>(48+Math.sin(t*.5)*3).toFixed(1)]
     ],
     water: [
-      ['RAW WATER',[-1.931,2.05,-.36],t=>Math.round(56+6*Math.sin(t*.25))+'%'],
-      ['TREATMENT',[.998,1.845,1.169],t=>Math.round(73+6*Math.sin(t*.25+.8))+'%'],
-      ['REMOTE',[2.316,1.865,.789],'Online']
+      ['INLET',[-1.931,2.05,-.36],t=>Math.round(waterCycle(t).levels[0]*100)+'%'],
+      ['PUMP',[.57,1.91,1.23],t=>waterCycle(t).pump],
+      ['REMOTE',[2.316,1.865,.789],t=>waterCycle(t).command]
     ],
     embedded: [
-      ['CONTROL',[-.7,1.61,.15],'C++'],
-      ['I/O',[-.65,.95,.15],'Active'],
-      ['HMI',[1,1.47,.43],'Qt / QML']
+      ['BOARD',[-.7,1.6,.15],'Custom'],
+      ['FIRMWARE',[-.6,.92,.43],t=>thermalCycle(t).command==='ON'?'Heat':'Cool'],
+      ['DYE BATH',[1,2.1,.26],t=>thermalCycle(t).pv.toFixed(1)+' °C']
     ],
     viewer: [
-      ['SOURCE',[-.95,1.61,.08],'PLC'],
-      ['SAMPLES',[.29,1.91,-.04],t=>String(Math.floor(t*2))],
-      ['VIEW',[1.39,2.13,-.05],'Online']
+      ['LS PLC',[-1.3,1.7,.3],t=>thermalCycle(t).phase],
+      ['TEMPERATURE',[.31,1.9,-.04],t=>thermalCycle(t).pv.toFixed(1)+' °C'],
+      ['SETPOINT',[1.5,2.2,-.04],t=>thermalCycle(t).sv+' °C']
     ],
     battery: [
-      ['PACK',[-1.04,1.25,.67],t=>Math.round(62+6*(1-Math.cos(t*Math.PI/8)))+'%'],
-      ['CURRENT',[1.05,.86,.12],t=>t%16<8?'+2.4 A':'−2.4 A'],
-      ['TEMP',[1.12,2.42,-.77],t=>(28+Math.sin(t*.3)*.8).toFixed(1)+' °C']
+      ['BMS',[1.05,1.02,.41],t=>Math.round(batteryCycle(t).soc*100)+'%'],
+      ['FAN PWM',[-1.44,.89,.95],t=>batteryCycle(t).pwm+'%'],
+      ['REMOTE',[1.12,2.42,-.77],t=>batteryCycle(t).charging?'Charge':'Discharge']
     ],
     journey: [
-      ['DISCOVER',[-1,1.53,.04],'Travel'],
-      ['CHAT',[.22,.74,.69],'Online'],
-      ['WORKSPACE',[1,2,-.24],'Shared']
+      ['DISCOVER',[-1.418,1.83,-.081],'Festivals'],
+      ['COMMUNITY',[.206,.929,.925],'Local tips'],
+      ['TRAVEL GROUP',[.432,2.036,-.369],t=>(2+Math.floor(t/3)%3)+' / 4']
     ],
     smartfarm: [
-      ['PRODUCE',[-1.25,1,.48],'Listed'],
-      ['MARKET',[0,1,.52],'Online'],
-      ['PLATFORM',[1.03,2.2,-.52],'PHP']
+      ['GROWER',[-1.25,1,.48],'Crops'],
+      ['MARKET',[0,1,.52],t=>['Listed','Ordered','Packing'][Math.floor(t/3)%3]],
+      ['BUYER',[1.03,2.2,-.52],'Produce']
     ]
   };
   return sensors[id].map(([label,anchor,sample])=>{

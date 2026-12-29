@@ -27,7 +27,11 @@ with sync_playwright() as p:
         source = response.text().replace(
             'import {buildRoad,followRoad}', 'import {buildRoad,followRoad,frameRoad}').replace(
             "window.dispatchEvent(new CustomEvent('factory-ready'",
-            "window.equipmentQA={THREE,frameRoad,stations,camera,vehicleContact,get road(){return road},at(t){time=t;draw();}};"
+            "const indexOf=id=>stops.findIndex(stop=>stop.id===id);"
+            "window.equipmentQA={THREE,frameRoad,stations,camera,vehicleContact,get road(){return road},"
+            "station:id=>stations[indexOf(id)],tool:id=>road.tools[indexOf(id)],"
+            "values:()=>[...document.querySelectorAll('#signals .readout b')].map(e=>e.textContent),"
+            "at(t){time=t;draw();}};"
             "window.dispatchEvent(new CustomEvent('factory-ready'")
         route.fulfill(response=response, body=source)
 
@@ -36,27 +40,42 @@ with sync_playwright() as p:
     page.wait_for_selector('.webgl-ready')
 
     # Each machine exposes its own three projected signals in the project view.
-    signal_names = [
-        ['GRIPPER', 'PART SENSOR', 'PLC'], ['LOCAL LLM', 'TOOL CALL', 'LABVIEW'],
-        ['ROBOT L', 'LAMP', 'ROBOT R'], ['VISION', 'FIXTURE', 'PICK UNIT'],
-        ['NOZZLE', 'FEEDBACK', 'FLOW'], ['RAW WATER', 'TREATMENT', 'REMOTE'],
-        ['CONTROL', 'I/O', 'HMI'], ['SOURCE', 'SAMPLES', 'VIEW'],
-        ['PACK', 'CURRENT', 'TEMP'], ['DISCOVER', 'CHAT', 'WORKSPACE'],
-        ['PRODUCE', 'MARKET', 'PLATFORM'],
-    ]
+    signal_names = {
+        'smartfarm': ['GROWER', 'MARKET', 'BUYER'],
+        'journey': ['DISCOVER', 'COMMUNITY', 'TRAVEL GROUP'],
+        'battery': ['BMS', 'FAN PWM', 'REMOTE'],
+        'viewer': ['LS PLC', 'TEMPERATURE', 'SETPOINT'],
+        'embedded': ['BOARD', 'FIRMWARE', 'DYE BATH'],
+        'water': ['INLET', 'PUMP', 'REMOTE'],
+        'process': ['NOZZLE', 'FEEDBACK', 'FLOW'],
+        'vision': ['ALIGN', 'X OFFSET', 'FOCUS'],
+        'g90': ['ROBOT L', 'LAMP', 'ROBOT R'],
+        'local-llm': ['LABVIEW', 'ROUTE', 'LOCAL LLM'],
+        'plc-ai': ['GRIPPER', 'PART SENSOR', 'PLC'],
+    }
+    projects = page.evaluate('factoryStops.map(stop=>stop.id)')
+    assert projects == list(signal_names), projects
 
-    def check_project(index):
+    def visit(project):
+        index = projects.index(project)
+        page.evaluate('(i)=>window.dispatchEvent(new CustomEvent("factory-visit",{detail:i}))', index)
         page.wait_for_function("""i => factoryState.mode === 'project' &&
             factoryState.active === i &&
             document.querySelector('#scene-viewport').dataset.currentStation === String(i)""", arg=index)
         page.wait_for_selector('#signals .readout')
-        expect(page.locator('#signals .readout span')).to_have_text(signal_names[index])
-        values = page.locator('#signals .readout b').all_text_contents()
-        assert len(values) == 3 and all(values), (index, values)
+        expect(page.locator('#signals .readout span')).to_have_text(signal_names[project])
+        values = page.evaluate('equipmentQA.values()')
+        assert len(values) == 3 and all(values), (project, values)
 
-    def visit(index):
-        page.evaluate('(i)=>window.dispatchEvent(new CustomEvent("factory-visit",{detail:i}))', index)
-        check_project(index)
+    def check_screen(name):
+        # A fixed time produces identical telemetry. Rewinding must be deterministic too.
+        assert page.evaluate("""name => {
+            const panel=equipmentQA.stations[factoryState.active].getObjectByName(name);
+            const image=(panel.material?.map ?? panel.children.find(o=>o.material?.map).material.map).image;
+            const sample=t=>{equipmentQA.at(t);return image.toDataURL()};
+            const first=sample(0),next=sample(2);
+            return first!==next && next===sample(2) && first===sample(0);
+        }""", name), name
 
     # With reduced motion each synchronous redraw uses the requested framing.
     def camera_position():
@@ -98,15 +117,17 @@ with sync_playwright() as p:
     }""")
     vehicle_id = page.evaluate('equipmentQA.road.vehicle.car.uuid')
 
-    visit(0)
+    visit('smartfarm')
     project_eye = camera_position()
     assert road_eye != project_eye
-    # Opening the first chapter builds its two remaining fixtures and
-    # transfers the five models from the line to the inspection bench.
+    # The university chapter reuses all three initially visible fixtures.
+    # Opening the final chapter builds just its five additional machines.
+    assert page.evaluate('equipmentQA.stations.filter(Boolean).length') == 3
+    visit('plc-ai')
     assert page.evaluate("""() => {
         const {stations}=equipmentQA;
-        return stations.filter(Boolean).length===5 &&
-            factoryStops.slice(0,5).every(({index,x,baseY})=>{
+        return stations.filter(Boolean).length===8 &&
+            factoryStops.filter(stop=>stop.era==='sl').every(({index,x,baseY})=>{
                 const g=stations[index];
                 if(!g)return false;
                 const p=g.getWorldPosition(g.position.clone());
@@ -114,9 +135,10 @@ with sync_playwright() as p:
                        Math.abs(p.x-x)<.001 && Math.abs(p.z)<.001;
             });
     }""")
+    check_screen('PLC ladder monitor')
     # The callouts must reflect the same mechanical cycle as the gripper.
     assert page.evaluate("""() => {
-        const machine=equipmentQA.stations[0], part=machine.getObjectByName('Housing');
+        const machine=equipmentQA.station('plc-ai'), part=machine.getObjectByName('Housing');
         const arm=machine.getObjectByName('Forearm');
         const state=()=>[...document.querySelectorAll('.readout b')].map(e=>e.textContent).join('/');
         const anchor=()=>document.querySelector('#signals circle').getAttribute('cy');
@@ -153,16 +175,19 @@ with sync_playwright() as p:
         // Sample the same clock used by ROAD, with every bench already
         // prepared by OVERVIEW. Rewinding must restore each moving part.
         const {tools}=equipmentQA.road;
-        const probes=['I/O feedback','Inference activity','Photometer carriage',
-            'Transfer nest','Retractable dispenser','Recirculation pump','Output bank',
-            'Sample input','Charge and discharge instruments','Itinerary flight','Irrigation carriage'];
-        return probes.every((name,i)=>{
-            const {bench,operate}=tools[i];
+        const probes={
+            smartfarm:'Irrigation carriage',journey:'Itinerary flight',battery:'Charge and discharge instruments',
+            viewer:'Sample input',embedded:'Output bank',water:'Recirculation pump',
+            process:'Retractable dispenser',vision:'Transfer nest',g90:'Photometer carriage',
+            'local-llm':'Inference activity','plc-ai':'I/O feedback'
+        };
+        return tools.every(({bench,operate})=>{
+            const name=probes[bench.userData.project];
             const part=bench.getObjectByName(name);
             if(!part)throw Error('Missing '+name);
             const pose=t=>{
                 operate(t);
-                const p=i===8?part.children[0]:part;
+                const p=bench.userData.project==='battery'?part.children[0]:part;
                 const values=[...p.position.toArray(),...p.quaternion.toArray(),...p.scale.toArray()];
                 if(!values.every(Number.isFinite))throw Error('Invalid pose for '+name);
                 return values.join('/');
@@ -176,8 +201,8 @@ with sync_playwright() as p:
     # The left-side mechanisms must stay registered to their fixtures when
     # revisiting a bay, including the two outer alignment positions.
     assert page.evaluate("""() => {
-        const {tools}=equipmentQA.road;
-        const vision=tools[3],dispenser=tools[4],water=tools[5];
+        const {tool}=equipmentQA;
+        const vision=tool('vision'),dispenser=tool('process'),water=tool('water');
         const clamps=vision.bench.getObjectsByProperty('name','Locating clamp');
         const nest=vision.bench.getObjectByName('Transfer nest');
         const slide=dispenser.bench.getObjectByName('Dispense slide');
@@ -282,18 +307,37 @@ with sync_playwright() as p:
     expect(page.locator('#portfolio')).to_have_attribute('data-mode', 'road')
     check_car(5)
 
-    visit(1)
-    # Lamps sit between the two robot bases; four vision robots face the fixture.
-    visit(2)
+    visit('local-llm')
+    check_screen('Live site layout')
     assert page.evaluate('''() => {
-        const g=equipmentQA.stations[2],lamp=g.getObjectByName('automotive-headlamp');
+        const {station,at,values}=equipmentQA;
+        const marker=station('local-llm').getObjectByName('Sample route position');
+        at(0);const p=marker.position.clone(),start=values();
+        at(4);const end=values();
+        return p.distanceTo(marker.position)>.2 && start.every((item,i)=>item!==end[i]);
+    }''')
+    # Lamps sit between the two robot bases; four vision robots face the fixture.
+    visit('g90')
+    assert page.evaluate('''() => {
+        const g=equipmentQA.station('g90'),lamp=g.getObjectByName('automotive-headlamp');
         const left=g.getObjectByName('lamp-robot-left'),right=g.getObjectByName('lamp-robot-right');
-        return left.position.x<lamp.position.x && lamp.position.x<right.position.x;
+        const beams=lamp.getObjectsByProperty('name','headlamp-beam');
+        if(!(left.position.x<lamp.position.x && lamp.position.x<right.position.x) ||
+           !g.getObjectByName('beam-pattern') || beams.length!==6)return false;
+        const {bench,operate}=equipmentQA.tool('g90'),meter=bench.getObjectByName('Photometer carriage');
+        const field=t=>{
+            operate(t);equipmentQA.at(t);
+            const brightest=beams.reduce((a,b)=>a.material.opacity>b.material.opacity?a:b);
+            return [meter.position.x,brightest.position.x];
+        };
+        const start=field(0),end=field(1.5);
+        return end[0]-start[0]>1 && end[1]-start[1]>.8 &&
+               JSON.stringify(start)===JSON.stringify(field(0));
     }''')
     page.screenshot(path=str(out/'lamp.png'))
-    visit(3)
+    visit('vision')
     assert page.evaluate('''() => {
-        const robots=equipmentQA.stations[3].children.filter(o=>o.name.startsWith('vision-robot-'));
+        const robots=equipmentQA.station('vision').children.filter(o=>o.name.startsWith('vision-robot-'));
         return robots.length===4 && robots.every(robot=>{
             const inward=robot.position.clone().setY(0).normalize().negate();
             const reach=inward.clone().set(1,0,0).applyQuaternion(robot.quaternion);
@@ -302,7 +346,7 @@ with sync_playwright() as p:
     }''')
     # The overhead optical axis intersects the shared fixture from above the arms.
     assert page.evaluate('''() => {
-        const g=equipmentQA.stations[3],camera=g.getObjectByName('overhead-vision-camera');
+        const g=equipmentQA.station('vision'),camera=g.getObjectByName('overhead-vision-camera');
         const target=camera.position.clone().set(0,1.19,0).sub(camera.position).normalize();
         const axis=target.clone().set(0,0,1).applyQuaternion(camera.quaternion);
         g.updateWorldMatrix(true,true);
@@ -310,16 +354,33 @@ with sync_playwright() as p:
         const point=g.worldToLocal(lens.getWorldPosition(lens.position.clone()));
         return axis.dot(target)>.999 && point.y>2.2;
     }''')
+    check_screen('alignment-microscope')
+    check_screen('alignment-feedback')
+    assert page.evaluate('''() => {
+        const {station,tool,at,values}=equipmentQA;
+        const chuck=station('vision').getObjectByName('alignment-lens-chuck');
+        const {bench,operate}=tool('vision'),nest=bench.getObjectByName('Transfer nest');
+        const pose=t=>{
+            at(t);operate(t);
+            const [phase,dx,focus]=values();
+            return {phase,offset:parseFloat(dx),focus:parseInt(focus),x:chuck.position.x,slide:nest.position.x};
+        };
+        const start=pose(0),locked=pose(.4),exchange=pose(1.5);
+        return start.phase==='Align' && locked.phase==='Lock' && exchange.phase==='Load' &&
+            locked.offset<start.offset && locked.focus>start.focus && locked.x<start.x &&
+            locked.slide===0 && Math.abs(exchange.slide)>1;
+    }''')
     page.screenshot(path=str(out/'vision-desktop.png'))
     page.set_viewport_size({'width':390,'height':844})
     page.screenshot(path=str(out/'vision-mobile.png'))
-    visit(0)
+    visit('plc-ai')
     page.screenshot(path=str(out/'plc-mobile.png'))
     page.set_viewport_size({'width':1000,'height':700})
     # The dispensing tip remains above the workpiece throughout its sweep.
-    visit(4)
+    visit('process')
+    check_screen('dispensing-controller')
     assert page.evaluate('''() => {
-        const g=equipmentQA.stations[4],tip=g.getObjectByName('dispensing-stream');
+        const g=equipmentQA.station('process'),tip=g.getObjectByName('dispensing-stream');
         return [0,3,9].every(t=>{
             equipmentQA.at(t);g.updateWorldMatrix(true,true);
             const local=g.worldToLocal(tip.getWorldPosition(tip.position.clone()));
@@ -327,31 +388,53 @@ with sync_playwright() as p:
         });
     }''')
     # Large SCADA display is in front of treatment vessels, with a separate remote terminal.
-    visit(5)
+    visit('water')
     assert page.evaluate('equipmentQA.stations.filter(g=>g?.visible).length') == 3
     assert page.evaluate('''() => {
-        const g=equipmentQA.stations[5],monitor=g.getObjectByName('scada-supervisory-monitor');
-        return g.children.filter(o=>o.name==='water-treatment-vessel').every(o=>o.position.z<monitor.position.z)
+        const g=equipmentQA.station('water'),monitor=g.getObjectByName('scada-supervisory-monitor');
+        const tanks=g.children.filter(o=>o.name==='water-treatment-vessel');
+        return tanks.length===3 && tanks.every(o=>o.position.z<monitor.position.z)
             && !!g.getObjectByName('remote-control-terminal');
     }''')
-    for index in [6,7,9,10]:
-        visit(index)
-    assert page.evaluate('equipmentQA.stations.filter(Boolean).length') == 11
-    # A fixed time produces identical telemetry, and advancing time changes the screen.
-    for index,name in [(4,'dispensing-controller'),(5,'scada-supervisory-monitor'),(8,'battery-live-monitor')]:
-        visit(index)
-        assert page.evaluate('''([index,name]) => {
-            const panel=equipmentQA.stations[index].getObjectByName(name);
-            const image=panel.children.find(o=>o.material?.map).material.map.image;
-            equipmentQA.at(0);const first=image.toDataURL();
-            equipmentQA.at(2);const next=image.toDataURL();
-            equipmentQA.at(2);return first!==next && next===image.toDataURL();
-        }''', [index,name])
-    # Same phase in opposite charge/discharge halves reverses current travel and indication.
+    check_screen('scada-supervisory-monitor')
+    check_screen('remote-control-terminal')
     assert page.evaluate('''() => {
-        const dot=equipmentQA.stations[8].getObjectByName('charge-discharge-current');
-        equipmentQA.at(1);const position=dot.position.clone(),color=dot.material.color.getHex();
-        equipmentQA.at(9);return position.distanceTo(dot.position)>.2 && color!==dot.material.color.getHex();
+        const {station,tool,at,values}=equipmentQA;
+        const gauges=station('water').getObjectsByProperty('name','tank-level-indicator');
+        const {bench,operate}=tool('water');
+        const glasses=bench.getObjectsByProperty('name','Vessel sight glass');
+        return gauges.length===3 && [0,1,3,10].every((t,i)=>{
+            at(t);operate(t);
+            const [inlet,pump,command]=values();
+            return inlet===Math.round(gauges[0].scale.y*100)+'%' &&
+                pump===['P-02','P-01','P-01','P-02'][i] &&
+                command===['Write','ACK','Online','ACK'][i] &&
+                glasses.every((g,j)=>Math.abs(g.children[0].scale.y-gauges[j].scale.y)<.001);
+        });
+    }''')
+    visit('viewer')
+    check_screen('Trend monitor')
+    visit('embedded')
+    check_screen('Dye cycle controller')
+    visit('journey')
+    assert page.evaluate('equipmentQA.stations.filter(Boolean).length') == 11
+    visit('battery')
+    check_screen('battery-live-monitor')
+    # Charge direction changes while both fan models track the same PWM cycle.
+    assert page.evaluate('''() => {
+        const {station,tool,at,values}=equipmentQA;
+        const dot=station('battery').getObjectByName('charge-discharge-current');
+        const fan=station('battery').getObjectByName('bms-pwm-impeller');
+        const {bench,operate}=tool('battery'),blower=bench.getObjectByName('PWM cooling fan');
+        const sample=t=>{
+            at(t);operate(t);
+            if(Math.abs(fan.rotation.z-blower.rotation.z)>.001)throw Error('Fan desynchronised');
+            return values();
+        };
+        const charge=sample(1),position=dot.position.clone(),color=dot.material.color.getHex();
+        const discharge=sample(9);
+        return position.distanceTo(dot.position)>.2 && color!==dot.material.color.getHex() &&
+            charge[2]==='Charge' && discharge[2]==='Discharge' && charge[1]!==discharge[1];
     }''')
     # Reduced motion keeps all of these animations frozen until explicitly enabled.
     assert page.locator('#motion-toggle').get_attribute('aria-pressed')=='true'

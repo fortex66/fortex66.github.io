@@ -75,7 +75,8 @@ function rung(time){
 
 function plcCabinet(b){
   const {box,trim,black,steel,cobalt,enamel,satin,bolt,tube}=b;
-  const cx=-1.023;
+  // Keep the logic panel on the aisle-facing side, clear of the last robot.
+  const cx=1.023,screenX=-1.34;
   // Recessed galvanized backplate inside a folded, gasketed cabinet.
   box(2.49,2.72,.142,enamel,cx,1.36,-.722);
   box(2.347,2.613,.069,satin,cx,1.36,-.627);
@@ -106,20 +107,20 @@ function plcCabinet(b){
     for(let k=0;k<25;k++)box(.044,.085,.034,steel,cx-.965+.08*k,y,.084);
   }
   duct(.83);duct(1.925);
-  box(.381,.395,.506,trim,-1.833,2.247,.008);
-  box(.309,.297,.038,b.yellow,-1.833,2.247,.265);
-  b.cyl(.108,.065,b.rubber,-1.833,2.247,.302).rotation.x=Math.PI/2;
-  box(.076,.208,.056,b.orange,-1.833,2.247,.351).rotation.z=-.53;
+  box(.381,.395,.506,trim,cx-.81,2.247,.008);
+  box(.309,.297,.038,b.yellow,cx-.81,2.247,.265);
+  b.cyl(.108,.065,b.rubber,cx-.81,2.247,.302).rotation.x=Math.PI/2;
+  box(.076,.208,.056,b.orange,cx-.81,2.247,.351).rotation.z=-.53;
   for(let i=0;i<6;i++){
-    const x=-1.54+.149*i;
+    const x=cx-.517+.149*i;
     box(.136,.375,.467,i<3?b.white:b.graphite,x,2.257,-.024);
     box(.096,.122,.098,i<3?trim:cobalt,x,2.231,.237);
     box(.101,.036,.026,i<3?cobalt:b.white,x,2.346,.212);
     tube([[x,2.089,.087],[x,2.045,.11],[x-.021,1.958,-.015]],.018,i<3?b.loom:b.blue);
   }
-  box(.625,.435,.521,b.aluminum,-.388,2.257,.003);
-  for(let i=0;i<7;i++)box(.043,.252,.061,trim,-.62+.059*i,2.27,.249);
-  box(.058,.041,.023,b.green,-.156,2.176,.267);
+  box(.625,.435,.521,b.aluminum,cx+.635,2.257,.003);
+  for(let i=0;i<7;i++)box(.043,.252,.061,trim,cx+.403+.059*i,2.27,.249);
+  box(.058,.041,.023,b.green,cx+.867,2.176,.267);
 
   // The wide CPU and narrower field I/O cards have individual plug-in
   // terminals. Wire numbers and diagnostics share one animated strip.
@@ -165,38 +166,130 @@ function plcCabinet(b){
   });
   const bank=b.moving('I/O feedback',b.glow(cx,1.609,.349,.649,0x44ffd3));
   b.animate(t=>{bank.position.y=-.104*rung(t);});
-  display(b,1.293,1.589,1.727,1.307,ladder);
-  beacon(b,2.033,2.348,.05);
-  tube([[.183,.32,-.262],[.473,.208,-.242],[.841,.177,-.209],[1.167,.29,-.207]],.065,b.loom);
-  controls(b,1.293,.432,.573);
+  display(b,screenX,1.589,1.785,1.34,ladder);
+  beacon(b,screenX-.743,2.364,.05);
+  tube([[-.183,.32,-.262],[-.473,.208,-.242],[-.841,.177,-.209],[-1.167,.29,-.207]],.065,b.loom);
+  controls(b,screenX,.432,.573);
 }
 
-function ladder(c,w,h,t){
-  const active=rung(t);
-  c.fillStyle='#061a2c';c.fillRect(0,0,w,h);
-  c.fillStyle='#174055';c.fillRect(0,0,w,36);
-  c.fillStyle='#e5f7ff';c.font='bold 21px Arial';c.fillText('PLC',17,26);
-  c.fillStyle=mint;c.fillText('RUN',244,26);
-  c.fillStyle='#95d8ff';c.fillRect(16,41,5,h-47);c.fillRect(w-21,41,5,h-47);
-  for(let i=0;i<4;i++){
-    const y=(i+.5)*(h-46)/4+41;
-    const on=i===active;
-    if(on){
-      c.fillStyle='#11665b';c.fillRect(21,y-22,w-42,44);
+// PLC scan sample. The seal-in contact parallels the start pulse and the
+// normally closed release interlock breaks it. Timer output permits lift.
+export function ladder(c,w,h,t){
+  c.save();c.scale(w/480,h/360);
+  const phase=rung(t),seconds=t%7.4;
+  c.fillStyle='#08192d';c.fillRect(0,0,480,360);
+  c.fillStyle='#173e59';c.fillRect(0,0,480,39);
+  const line=(a,b,d,e,color)=>{
+    c.strokeStyle=color;c.lineWidth=4;c.beginPath();c.moveTo(a,b);c.lineTo(d,e);c.stroke();
+  };
+  const tag=(name,x,y,color,size=17)=>{
+    c.fillStyle=color;c.font='bold '+size+'px monospace';c.textAlign='center';c.fillText(name,x,y);
+  };
+  const off='#87afc8',lit='#5ef1b8';
+  tag('LD   /   PICK',113,28,'#dff3ff',24);
+  tag('RUN',417,28,lit,24);
+  line(44,50,44,349,lit);line(459,50,459,349,off);
+  function rungLine(row,y,on){
+    const color=on?lit:off;
+    if(row===phase){c.fillStyle='#0d493e';c.fillRect(45,y-34,412,55);}
+    tag('0'+(row+1),22,y+5,color,18);
+    line(44,y,459,y,color);
+    return color;
+  }
+  function contact(x,y,name,color,nc=false){
+    c.fillStyle='#08192d';c.fillRect(x-14,y-12,28,24);
+    for(const u of [-14,14])line(x+u,y-14,x+u,y+14,color);
+    if(nc)line(x-16,y+14,x+16,y-14,color);
+    tag(name,x,y-18,color);
+  }
+  function coil(y,name,color){
+    c.strokeStyle=color;c.lineWidth=4;
+    c.fillStyle='#08192d';c.fillRect(389,y-14,27,28);
+    for(const s of [0,1]){
+      c.beginPath();c.arc(402,y,15,s*Math.PI-1.15,s*Math.PI+1.15);c.stroke();
     }
-    c.fillStyle=c.strokeStyle=on?mint:'#6ea1bc';
-    c.fillRect(21,y-2,49,4);c.fillRect(94,y-2,46,4);
-    c.fillRect(164,y-2,59,4);c.fillRect(255,y-2,w-276,4);
-    for(let x=70;x<=140;x+=70){
-      c.fillRect(x-3,y-14,6,28);c.fillRect(x+21,y-14,6,28);
-      if(on)c.fillRect(x,y-3,24,6);
-    }
-    c.beginPath();c.arc(239,y,15,0,Math.PI*2);c.lineWidth=5;c.stroke();
-    if(on){
-      c.fill();
-      c.fillStyle='#f5fffc';c.fillRect(25+258*(t*.91%1),y-8,12,16);
+    if(color===lit){c.fillStyle=lit;c.fillRect(396,y-6,12,12);}
+    tag(name,402,y-19,color);
+  }
+  let color=rungLine(0,85,phase<3);
+  contact(124,85,'START',seconds<.5?lit:off);
+  line(70,85,70,135,color);line(70,135,176,135,color);line(176,135,176,85,color);
+  contact(124,135,'RUN',color);
+  contact(249,85,'RETURN',color,true);coil(85,'RUN',color);
+  color=rungLine(1,191,phase===1||phase===2);
+  contact(118,191,'RUN',phase<3?lit:off);contact(215,191,'PART',color);
+  c.fillStyle='#173e59';c.fillRect(304,158,126,57);c.strokeStyle=color;c.lineWidth=3;c.strokeRect(304,158,126,57);
+  tag('TON   T1',367,181,color,20);tag('370 ms',367,205,ice,17);
+  color=rungLine(2,263,phase===2);
+  contact(118,263,'T1.Q',color);contact(215,263,'GRIP',color);coil(263,'LIFT',color);
+  color=rungLine(3,327,phase===3);
+  contact(118,327,'HOME',color);contact(215,327,'RUN',color,true);coil(327,'RESET',color);
+  c.restore();
+}
+
+// Anonymous sample floor plan. The highlighted path runs in the aisles
+// between machines. A validated tool call records the sampled location in LabVIEW.
+const floorRoute=[[47,190],[47,362],[319,362],[319,190],[590,190],[590,31],[319,31],[319,190],[47,190]];
+export function shiftSample(t){
+  const step=(t*.6+1.51)%8,i=Math.floor(step),u=step-i;
+  const [x,y]=floorRoute[i],[x1,y1]=floorRoute[i+1];
+  return {x:x+(x1-x)*u,y:y+(y1-y)*u,zone:['A','C','C','B','B','B','A','A'][i],
+    segment:i,task:i<3?'Inspect':i<6?'Walkdown':'Return'};
+}
+export function floorPlan(c,w,h,t){
+  const full=w/h>1.4;
+  c.save();c.scale(w/(full?1024:672),h/580);
+  const marker=shiftSample(t),x0=18,y0=77;
+  const text=(label,x,y,color='#dcebf4',size=26)=>{
+    c.fillStyle=color;c.font='bold '+size+'px Arial';c.fillText(label,x,y);
+  };
+  c.fillStyle='#061523';c.fillRect(0,0,1024,580);
+  c.fillStyle='#15374e';c.fillRect(0,0,1024,63);
+  text('LabVIEW',20,44,ice,38);text('SITE MAP',232,43,'#daebfa',32);
+  text('● LIVE',514,43,mint,28);
+  c.save();c.translate(x0,y0);
+  c.fillStyle='#132f43';c.fillRect(0,0,636,394);
+  c.strokeStyle='#28516a';c.lineWidth=2;
+  for(let x=0;x<636;x+=23)c.strokeRect(x,0,1,394);
+  for(let y=0;y<394;y+=23)c.strokeRect(0,y,636,1);
+  for(const [i,label] of ['A','B','C','D'].entries()){
+    const x=i%2?363:87,y=i<2?61:225;
+    c.fillStyle='#244965';c.fillRect(x,y,187,107);
+    c.fillStyle='#8daec1';c.fillRect(x,y,5,107);
+    text(label,x+16,y+65,'#e7f5ff',39);
+    for(let n=0;n<3;n++){
+      const px=x+59+39*n;
+      c.fillStyle='#0a2033';c.fillRect(px,y+14,34,79);
+      c.fillStyle='#547d96';c.fillRect(px+6,y+26,22,38);
+      c.fillStyle=(i===1&&n===2)?gold:mint;c.fillRect(px+7,y+73,20,9);
     }
   }
+  c.lineJoin='round';c.lineCap='round';
+  c.strokeStyle='#62bfea';c.lineWidth=6;c.setLineDash([11,12]);c.beginPath();
+  for(const p of floorRoute)c.lineTo(...p);
+  c.stroke();c.setLineDash([]);
+  c.strokeStyle=gold;c.lineWidth=10;c.beginPath();
+  for(let i=0;i<=marker.segment;i++)c.lineTo(...floorRoute[i]);
+  c.lineTo(marker.x,marker.y);c.stroke();
+  c.fillStyle='#ffb84966';c.beginPath();c.arc(marker.x,marker.y,24+4*Math.sin(t*5),0,2*Math.PI);c.fill();
+  c.fillStyle='#ffffff';c.beginPath();c.arc(marker.x,marker.y,15,0,2*Math.PI);c.fill();
+  c.fillStyle='#d07d1b';c.beginPath();c.arc(marker.x,marker.y,9,0,2*Math.PI);c.fill();
+  c.restore();
+  c.fillStyle='#133752';c.fillRect(18,490,636,72);
+  text('Operator',37,538,'#edfaff',34);text('Zone '+marker.zone,274,538,gold,34);
+  text(marker.task,461,538,mint,34);
+  if(full){
+    c.fillStyle='#112d43';c.fillRect(674,78,332,484);
+    text('Local LLM',697,128,'#f6faff',36);
+    text('“Trace the route',697,191,ice,30);text('from Zone A.”',697,229,ice,30);
+    text('↓',700,272,gold,38);
+    text('Validated call',697,311,'#e5f0fc',32);
+    text('A → C → B → A',697,356,gold,28);
+    text('LabVIEW MCP',697,432,'#c8e6f9',29);
+    c.fillStyle='#0c4a47';c.fillRect(694,466,292,70);
+    text('✓  Applied',718,513,mint,35);
+  }
+  c.restore();
 }
 
 // Activity travels through the inference servers, then the validation rack.
@@ -281,18 +374,7 @@ function inferenceRack(b){
   box(1.4,.048,.488,black,x,.467,.529);
   for(let j=0;j<4;j++)for(let i=0;i<14;i++)
     box(.079,.034,.084,(j+i)%5?satin:steel,x+(i-6.5)*.096,.505,.36+j*.11);
-  display(b,x,1.59,1.756,1.751,(c,w,h,t)=>{
-    const p=t*.18%1;
-    c.fillStyle='#09162c';c.fillRect(0,0,w,h);
-    c.fillStyle='#ebfaff';c.font='bold 97px Arial';c.fillText('LLM',56,96);
-    for(let i=0;i<16;i++){
-      const a=15+112*Math.sin(i*.42+8*t*.18)**2*(.69+.31*Math.cos(i*1.32-t*5));
-      c.fillStyle=i<16*p?mint:i%3?ice:'#ac95ff';
-      c.fillRect(12+18.8*i,191-a/2,13,a);
-    }
-    c.fillStyle='#244667';c.fillRect(15,h-41,w-30,17);
-    c.fillStyle=p>.78?mint:ice;c.fillRect(15,h-41,(w-30)*p,17);
-  });
+  display(b,x,1.59,1.756,1.751,floorPlan);
 }
 
 function controller(b){
@@ -383,40 +465,25 @@ function controller(b){
     b.tube([[pin,.41,.42],[pin,.193,.587+i*.089],[.361,.167,.608+i*.09],
       [.726,.585,.437],[end,.606,.286],[end,.671,.208]],.029,[b.orange,trim,b.blue][i]);
   }
+  // Firmware runs the dye cycle on the custom board. A numeric readout,
+  // physical keys and a rotary selector replace the previous touch panel.
+  b.rounded(1.724,1.938,.259,trim,x,1.576,.107,.068);
+  box(1.617,1.837,.071,b.enamel,x,1.576,.255);
+  box(1.521,.663,.053,black,x,2.081,.309);
+  b.liveScreen(1.408,.559,x,2.081,.34,dyeScreen);
+  for(let row=0;row<3;row++)for(let i=0;i<4;i++){
+    const u=x-.607+i*.249,y=1.494-row*.283;
+    box(.209,.219,.087,trim,u,y,.337);
+    box(.163,.166,.077,i===3?(row===0?b.green:row===1?b.orange:b.red):satin,u,y,.399);
+    if(i!==3)box(.063,.021,.011,b.white,u,y,.443);
+  }
+  for(const [r,d,m] of [[.237,.12,satin],[.193,.221,black],[.138,.259,b.graphite]]){
+    b.cyl(r,d,m,x+.486,1.198,.341).rotation.x=Math.PI/2;
+  }
+  box(.042,.109,.029,b.white,x+.526,1.273,.477).rotation.z=-.476;
   const io=b.moving('Output bank',b.glow(-1,2.224,.416,.674,0x55efcc));
-  b.animate(t=>{io.position.x=(level(t)-.5)*1.87;});
-  display(b,x,1.672,1.766,1.46,gauge);
-  controls(b,x,.413,.615);
-}
-
-function level(t){
-  return .5+.408*Math.sin(t*1.86)+.086*Math.sin(t*4.22);
-}
-
-function gauge(c,w,h,t){
-  const start=.8*Math.PI,span=1.4*Math.PI;
-  const angle=start+level(t)*span;
-  c.fillStyle='#071a2b';c.fillRect(0,0,w,h);
-  for(let i=0;i<=20;i++){
-    const a=start+span*i/20;
-    c.save();c.translate(w/2,139);c.rotate(a);
-    c.fillStyle=i%5?'#84a6be':'#d9edff';c.fillRect(113,-2,i%5?7:15,4);
-    c.restore();
-  }
-  c.lineWidth=18;
-  for(let n=0;n<2;n++){
-    c.beginPath();c.arc(w/2,139,99,start,n?angle:start+span);
-    c.strokeStyle=n?ice:'#294765';c.stroke();
-  }
-  c.lineWidth=11;c.strokeStyle='#fff';c.beginPath();
-  c.moveTo(w/2,139);c.lineTo(w/2+83*Math.cos(angle),139+83*Math.sin(angle));c.stroke();
-  c.beginPath();c.arc(w/2,139,11,0,Math.PI*2);c.fillStyle='#e9f8ff';c.fill();
-  c.fillStyle='#92dfff';c.textAlign='center';c.font='bold 24px monospace';
-  c.fillText(Math.round(100*level(t))+'%',w/2,188);
-  for(let i=0;i<10;i++){
-    c.fillStyle=.1*i<level(t)?i>7?gold:mint:'#294765';
-    c.fillRect(22+28*i,h-49,23,25);
-  }
+  b.animate(t=>{io.position.x=(thermalCycle(t).pv-68)*.039;});
+  controls(b,x,.357,.615);
 }
 
 function dataViewer(b){
@@ -432,23 +499,7 @@ function dataViewer(b){
     b.tube([[x,1.49,-.097],[x,.746,-.149],[x*.796,.423,-.278],[x*.654,.226,-.084]],.049,b.loom);
   }
   display(b,-.994,1.731,2.468,1.7,trend,true);
-  display(b,1.347,1.731,1.686,1.7,(c,w,h,t)=>{
-    c.fillStyle='#07172e';c.fillRect(0,0,w,h);
-    c.font='bold 22px monospace';
-    for(let i=0;i<3;i++){
-      const n=signal(t,i);
-      const y=31+i*69;
-      c.fillStyle='#284460';c.fillRect(24,y+7,w-48,25);
-      c.fillStyle=channels[i];c.fillRect(24,y+7,(w-48)*n,25);
-      c.fillText('CH '+(i+1),24,y);
-      c.fillStyle='#e2f1ff';c.fillText(Math.round(n*100)+'%',w-66,y);
-    }
-    c.fillStyle='#294765';c.fillRect(24,216,w-48,2);
-    for(let i=0;i<12;i++){
-      c.fillStyle=signal(t,i%3)>Math.floor(i/3)*.24?mint:'#294765';
-      c.fillRect(23+(i%6)*47,239+Math.floor(i/6)*35,37,24);
-    }
-  },true);
+  display(b,1.347,1.731,1.686,1.7,remotePanel,true);
   b.rounded(3.917,.582,.813,b.enamel,0,.342,.229);
   box(3.763,.487,.06,satin,0,.343,.647);
   for(const s of [-1,1]){
@@ -460,8 +511,7 @@ function dataViewer(b){
     }
     box(.082,.444,.065,black,s*1.923,.343,.853);
   }
-  // Network inputs in three banks. The patch leads correspond to the
-  // channels recorded on the scope and metered on the second display.
+  // Three groups of patch leads along the acquisition rail.
   for(let i=0;i<12;i++){
     const x=i*.292-1.605;
     box(.238,.343,.067,trim,x,.334,.701);
@@ -476,27 +526,69 @@ function dataViewer(b){
     }
   }
   const sample=b.moving('Sample input',b.glow(-1.605,.448,.789,.587,0x60ffdf));
-  b.animate(t=>{sample.position.x=.292*Math.floor(12*signal(t,0));});
+  b.animate(t=>{sample.position.x=.292*Math.floor(12*((t*.287)%1));});
 }
 
-// Both displays sample the same three inputs. The right edge of each trace
-// is the present reading and matches the bar on the smaller monitor.
-const channels=[ice,gold,mint];
-function signal(t,i){
-  return .5+.32*Math.sin(t*3+i*2)+.145*Math.sin(t*6.81-i);
+// Compressed, illustrative heat / hold / cool cycle. The historical graph,
+// controller face and remote feedback all read this same sample function.
+export function thermalCycle(t){
+  const cycle=((t+4)%20+20)%20;
+  const on=cycle<10, age=cycle%10;
+  const u=Math.min(1,age/8),progress=u*(2-u);
+  const pv=on?48+40*progress:88-40*progress;
+  return {pv,sv:on?88:48,command:on?'ON':'OFF',phase:age<.48?'Write':age<1.05?'ACK':'Read'};
 }
+
+export function dyeScreen(c,w,h,t){
+  const {pv,sv,command}=thermalCycle(t);
+  c.save();c.scale(w/360,h/144);
+  c.fillStyle='#09131b';c.fillRect(0,0,360,144);
+  c.fillStyle='#dce9e7';c.font='bold 23px monospace';
+  c.fillText('DYE  /  '+(command==='ON'?'HEAT':'COOL'),14,28);
+  c.fillStyle=mint;c.fillText('RUN',295,28);
+  c.font='bold 60px monospace';c.fillStyle='#ff9356';c.fillText(pv.toFixed(1)+'°',10,97);
+  c.font='bold 39px monospace';c.fillStyle=mint;c.fillText('SV '+sv,219,92);
+  for(let i=0;i<18;i++){
+    c.fillStyle=i<pv*.18?ice:'#1a3b53';c.fillRect(15+i*18.3,114,14,16);
+  }
+  c.restore();
+}
+
+function remotePanel(c,w,h,t){
+  const {pv,sv,phase,command}=thermalCycle(t);
+  c.save();c.scale(w/320,h/320);
+  c.fillStyle='#071a2b';c.fillRect(0,0,320,320);
+  c.fillStyle='#154464';c.fillRect(0,0,320,52);
+  c.fillStyle='#edfaff';c.font='bold 28px Arial';c.fillText('REMOTE',21,36);
+  c.fillStyle=mint;c.fillText('PLC',234,36);
+  c.font='bold 26px monospace';
+  c.fillStyle=ice;c.fillText('PV',20,109);c.fillStyle=gold;c.fillText('SV',20,173);
+  c.font='bold 50px monospace';c.fillStyle=ice;c.fillText(pv.toFixed(1)+'°C',85,117);
+  c.fillStyle=gold;c.fillText(sv.toFixed(1)+'°C',85,180);
+  c.fillStyle=command==='ON'?'#146953':'#38485b';c.fillRect(19,203,282,54);
+  c.fillStyle='#eeffff';c.font='bold 29px Arial';c.fillText('HEAT   /   '+command,53,241);
+  c.fillStyle=mint;c.font='bold 25px Arial';c.fillText('Modbus TCP',20,298);
+  c.fillStyle='#e5eef7';c.fillText(phase,230,298);
+  c.restore();
+}
+
 function trend(c,w,h,t){
   c.fillStyle='#06192d';c.fillRect(0,0,w,h);
+  c.fillStyle='#19405d';c.fillRect(0,0,w,44);
+  c.font='bold 24px Arial';c.fillStyle=ice;c.fillText('PV °C',14,31);
+  c.fillStyle=gold;c.fillText('SET',119,31);
+  c.fillStyle=mint;c.fillText('LIVE',242,31);
   c.fillStyle='#1a405d';
-  for(let x=0;x<w;x+=32)c.fillRect(x,0,2,h);
-  for(let y=0;y<h;y+=28)c.fillRect(0,y,w,2);
+  for(let x=0;x<w;x+=32)c.fillRect(x,44,2,h);
+  for(let y=56;y<h;y+=30)c.fillRect(0,y,w,2);
   c.lineWidth=5;c.lineJoin='round';c.lineCap='round';
-  for(let i=0;i<3;i++){
-    const y=10+i*(h-20)/3;
-    c.beginPath();c.strokeStyle=channels[i];
-    for(let x=4;x<=w-8;x+=4)c.lineTo(x,y+54*(1-signal(t+(x-w+8)/48,i)));
-    c.stroke();
-    c.fillStyle=channels[i];
-    c.beginPath();c.arc(w-8,y+54*(1-signal(t,i)),6,0,Math.PI*2);c.fill();
+  for(const id of ['sv','pv']){
+    c.beginPath();c.strokeStyle=id==='pv'?ice:gold;
+    for(let x=0;x<=312;x+=2){
+      const value=thermalCycle(t+(x-312)/12)[id];
+      c.lineTo(x,h-25-(value-48)*3);
+    }
+    c.stroke();c.fillStyle=c.strokeStyle;
+    c.beginPath();c.arc(312,h-25-(thermalCycle(t)[id]-48)*3,6,0,2*Math.PI);c.fill();
   }
 }

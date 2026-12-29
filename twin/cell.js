@@ -31,7 +31,8 @@ function palette({standard, texture, steel}) {
   return colors;
 }
 
-export function buildCell(parent, kit, index) {
+export function buildCell(parent, kit, stop) {
+  const index=stop.index, controller=stop.id==='plc-ai';
   const {box,cylinder,mesh,geom,black,steel,graphite,texture} = kit;
   const colors = palette(kit);
   const {navy,chrome,warm,orange,amber,blue} = colors;
@@ -47,7 +48,7 @@ export function buildCell(parent, kit, index) {
     box(frame,.45,.075,.55,graphite,x,.04,-.25);
     box(frame,.38,.025,.49,black,x,3.37,-.25);
     box(frame,.36,.34,.5,navy,x,3.55,-.25);
-    if (!index) {
+    if (controller) {
       // Reveal seams and rolled edges on the painted box section.
       box(frame,.009,3.24,.008,graphite,x-sign*.174,1.7,-.009);
       box(frame,.455,.01,.56,steel,x,.08,-.25);
@@ -78,7 +79,7 @@ export function buildCell(parent, kit, index) {
   // Wire bundle behind a gutter with inspection slots.
   box(frame,4.03,.14,.19,black,-.207,3.807,-.238);
   box(frame,4.1,.022,.27,steel,-.2,3.912,-.207);
-  if (!index) {
+  if (controller) {
     for (const [y,r,m] of [[3.768,.022,blue],[3.823,.032,black],[3.877,.019,graphite]]) {
       cylinder(frame,r,4,m,-.2,y,-.098).rotation.z=Math.PI/2;
     }
@@ -98,11 +99,10 @@ export function buildCell(parent, kit, index) {
   guard(frame,kit,colors,0,-1.78,4.48,2.18,0);
   box(frame,.082,2.18,.082,colors.safety,0,1.09,-1.78);
   for(const sign of [-1,1]) guard(frame,kit,colors,sign*2.24,-1.11,1.34,2.18,Math.PI/2);
-  if (index!==0) return {plc:null};
+  if (!controller) return {plc:null};
   guard(frame,kit,colors,-2.50,1.397,1.46,1.57,0);
   buildConveyor(parent,kit,colors);
-  const plc=controlPanel(parent,kit,colors);
-  return {plc};
+  return controlPanel(parent,kit,colors);
 }
 
 function guard(group,kit,colors,x,z,width,height,yaw) {
@@ -233,34 +233,26 @@ function controlPanel(group,kit,{enamel,chrome,green,blue}) {
   hmi.rotation.set(-.23,-.145,0);
   group.add(hmi);
   box(group,.195,.23,.329,graphite,2.13,1.81,.156);
-  rounded(hmi,.783,.846,.139,graphite,0,0,0,.039);
-  rounded(hmi,.717,.672,.024,black,0,.052,.069,.019);
-  const ladder=kit.texture(c=>{
-    c.fillStyle='#0e1b28';
-    c.fillRect(0,0,384,336);
-    c.strokeStyle='#dceaf3';
-    c.lineWidth=4;
-    for(const x of [30,354]){
-      c.beginPath();c.moveTo(x,26);c.lineTo(x,310);c.stroke();
-    }
-    for(const y of [64,168,272]){
-      c.strokeStyle=y===168?'#79ffdf':'#78f1ff';
-      c.beginPath();
-      c.moveTo(30,y);c.lineTo(101,y);
-      c.moveTo(119,y);c.lineTo(286,y);
-      c.moveTo(326,y);c.lineTo(354,y);
-      for(const x of [101,119]){c.moveTo(x,y-19);c.lineTo(x,y+19);}
-      c.moveTo(326,y);c.arc(306,y,20,0,Math.PI*2);
-      c.stroke();
-    }
-  },384,336);
-  mesh(hmi,geom('ladder-display',()=>new THREE.PlaneGeometry(.655,.607)),
-    new THREE.MeshBasicMaterial({map:ladder,toneMapped:false}),0,.054,.084).castShadow=false;
+  rounded(hmi,1.196,.954,.148,graphite,0,0,0,.039);
+  rounded(hmi,1.136,.824,.026,black,0,.046,.076,.021);
+  const program=kit.texture((c,w,h)=>kit.ladder(c,w,h,0),480,360);
+  const face=mesh(hmi,geom('ladder-display',()=>new THREE.PlaneGeometry(1.044,.783)),
+    new THREE.MeshBasicMaterial({map:program,toneMapped:false}),0,.046,.094);
+  face.name='PLC ladder monitor';face.castShadow=false;
+  const c=program.image.getContext('2d');
+  let frame=0;
+  function update(t){
+    const tick=Math.floor(t*12);
+    if(tick===frame)return;
+    frame=tick;
+    kit.ladder(c,480,360,frame/12);
+    program.needsUpdate=true;
+  }
   for(let i=0;i<7;i++){
-    const x=-.284+i*.088+(i===6?.052:0);
-    box(hmi,.077,.077,.013,black,x,-.345,.076);
-    box(hmi,.062,.062,.017,i===6?green:aluminum,x,-.345,.09);
+    const x=-.424+i*.13+(i===6?.06:0);
+    box(hmi,.077,.077,.013,black,x,-.414,.076);
+    box(hmi,.062,.062,.017,i===6?green:aluminum,x,-.414,.09);
   }
   tube(group,[[2.21,1.48,.30],[2.24,1.206,.066],[2.248,.455,.044],[2.25,.197,.018],[2.36,.112,-.047]],.019,black);
-  return plc;
+  return {plc,update};
 }

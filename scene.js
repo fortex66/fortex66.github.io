@@ -3,16 +3,16 @@ import * as THREE from './vendor/three.module.min.js';
 import {departureAt,dispatchDuration,frameDeparture,buildSky} from './twin/dispatch.js';
 import {buildExterior} from './twin/exterior.js';
 import {buildRoad,followRoad} from './twin/road.js';
-import {buildWaterBay} from './twin/water-bay.js';
+import {buildWaterBay,waterCycle} from './twin/water-bay.js';
 import {buildGantry} from './twin/gantries.js';
 import {buildFitter} from './twin/fitters.js';
 import {buildLineArms,buildAuxiliaryArms} from './twin/line-arms.js';
 import {buildLineServices} from './twin/line-services.js';
 import {buildWorks} from './twin/works.js';
 import {buildAisle,buildBench} from './twin/aisle.js';
-import {buildControls} from './twin/control-units.js';
-import {buildProcessUnit} from './twin/process-units.js';
-import {buildStudyUnit} from './twin/study-units.js';
+import {buildControls,ladder,floorPlan,shiftSample,thermalCycle,dyeScreen} from './twin/control-units.js';
+import {buildProcessUnit,buildLampModule,alignmentSample,drawAlignment} from './twin/process-units.js';
+import {buildStudyUnit,batteryCycle} from './twin/study-units.js';
 import {buildSupply} from './twin/supply.js';
 import {buildChassis} from './twin/chassis.js';
 import {buildVehicle,vehicleContact} from './twin/bodywork.js';
@@ -93,6 +93,7 @@ function createFactory(){
   kit.light=new THREE.MeshBasicMaterial({color:0xf6fcff,toneMapped:false,fog:false});
   kit.orange=standard(0xff941a,.23,.33);
   let road,benchBuilt=false;
+  Object.assign(kit,{ladder,thermalCycle,dyeScreen,shiftSample,batteryCycle,waterCycle});
   const builders={buildAisle,buildWorks,buildExterior,buildSky,frameDeparture,buildVehicle,vehicleContact,buildCarrier,buildLineArms,buildAuxiliaryArms,buildGantry,buildFitter,buildLineServices,buildSupply,buildChassis,planting,buildControls,buildProcessUnit,buildStudyUnit};
   function platform(stop,index){
     const group=new THREE.Group();
@@ -101,7 +102,7 @@ function createFactory(){
     group.position.set(stop.x,stop.baseY,0);
     group.scale.setScalar(stop.size);
     scene.add(group);
-    if(index&&stop.id!=='water'){
+    if(stop.id!=='plc-ai'&&stop.id!=='water'){
       const fixture=new THREE.Group();
       buildFixture(fixture,kit,stop.id);
       batchStatic(fixture);
@@ -148,37 +149,49 @@ function createFactory(){
     cylinder(g,.12,.18,graphite,0,height+.5,0);return g;
   }
   function headlamp(parent){
-    // An original, generic automotive lamp: tapered housing, optics and twin DRLs.
-    const lamp=new THREE.Group();lamp.name='automotive-headlamp';lamp.position.set(0,1.62,.15);parent.add(lamp);
-    const outline=new THREE.Shape();outline.moveTo(-1.1,-.37);outline.lineTo(.84,-.32);outline.quadraticCurveTo(1.15,-.27,1.18,-.05);outline.lineTo(.98,.29);outline.quadraticCurveTo(.88,.4,.68,.4);outline.lineTo(-1.06,.34);outline.quadraticCurveTo(-1.18,.28,-1.1,-.37);
-    const housingGeometry=new THREE.ExtrudeGeometry(outline,{depth:.34,bevelEnabled:true,bevelThickness:.045,bevelSize:.04,bevelSegments:3,curveSegments:16,steps:1});housingGeometry.translate(0,0,-.2);
-    mesh(lamp,housingGeometry,graphite);
-    const inset=mesh(lamp,new THREE.ShapeGeometry(outline),black,0,0,.17);inset.scale.set(.94,.9,1);
-    const led=new THREE.MeshStandardMaterial({color:0xe8f5ff,emissive:0xbedfff,emissiveIntensity:2,metalness:.15,roughness:.2});
-    for(const x of [-.69,-.08,.53]){
-      const cup=cylinder(lamp,.175,.1,steel,x,0,.23);cup.rotation.x=Math.PI/2;
-      const optical=cylinder(lamp,.136,.06,black,x,0,.3);optical.rotation.x=Math.PI/2;
-      const lens=sphere(lamp,.108,cobalt,x,0,.34);lens.scale.z=.42;
-      ring(lamp,.116,.015,aluminum,x,0,.362);
-      sphere(lamp,.03,led,x+.035,.035,.39);
+    const lamp=new THREE.Group();
+    lamp.name='automotive-headlamp';lamp.position.set(0,1.62,.15);parent.add(lamp);
+    const piece=(shape,m,x,y,z)=>mesh(lamp,shape,m,x-1.12,y-1.471,z-.096);
+    const zones=buildLampModule({piece,trim:graphite,steel,black,cobalt,light:kit.light,
+      amber:new THREE.MeshBasicMaterial({color:0xffad45,toneMapped:false})},1);
+    const bracket=new THREE.Group();
+    lamp.add(bracket);
+    for(const x of [-.64,.64]){
+      box(bracket,.323,.153,.477,graphite,x,-.419,-.051);
+      box(bracket,.198,.172,.263,steel,x,-.304,-.049);
+      cylinder(bracket,.041,.043,black,x,-.419,.199).rotation.x=Math.PI/2;
     }
-    for(const y of [-.235,.235])tube(lamp,[[-.98,y,.29],[-.35,y,.32],[.52,y,.32],[.86,y*.83,.29]],.028,led);
-    tube(lamp,[[.94,-.19,.26],[1.01,-.04,.26],[.9,.2,.26]],.019,amber);
-    const glass=new THREE.MeshPhysicalMaterial({color:0xc4e5f4,metalness:.08,roughness:.08,transparent:true,opacity:.13,clearcoat:1,side:THREE.DoubleSide,depthWrite:false});
-    const cover=mesh(lamp,new THREE.ShapeGeometry(outline),glass,0,0,.41);cover.castShadow=false;
-    for(const x of [-.75,.65]){box(lamp,.13,.18,.15,steel,x,-.46,0);cylinder(lamp,.035,.07,black,x,-.37,.22).rotation.x=Math.PI/2;}
+    for(let k=0;k<8;k++)box(bracket,.037,.251,.264,graphite,-.478+.141*k,-.091,-.367);
+    tube(bracket,[[-.373,-.038,-.264],[-.611,-.277,-.496],[-.427,-.641,-.53],[.093,-.741,-.241]],.034,rubber);
+    kit.batchEnamel(bracket,true);
     const beamFade=texture((c,w,h)=>{
       const gradient=c.createLinearGradient(0,0,0,h);
-      gradient.addColorStop(0,'#dddddd');gradient.addColorStop(.35,'#666666');gradient.addColorStop(1,'#000000');
+      gradient.addColorStop(0,'#ffffff');gradient.addColorStop(.24,'#565656');gradient.addColorStop(1,'#000');
       c.fillStyle=gradient;c.fillRect(0,0,w,h);
     },32,128);beamFade.colorSpace=THREE.NoColorSpace;
-    const beamMaterial=new THREE.MeshBasicMaterial({color:0xb5dfff,alphaMap:beamFade,transparent:true,opacity:.09,blending:THREE.AdditiveBlending,side:THREE.DoubleSide,depthWrite:false});
-    for(const x of [-.69,-.08,.53]){
-      const beam=mesh(lamp,new THREE.ConeGeometry(.34,1.6,24,1,true),beamMaterial,x,0,1.21);
-      beam.name='headlamp-beam';beam.rotation.x=-Math.PI/2;beam.castShadow=false;beam.receiveShadow=false;
-    }
+    const beams=zones.map(({x,y,z})=>{
+      const material=new THREE.MeshBasicMaterial({color:0xb5dfff,alphaMap:beamFade,transparent:true,
+        blending:THREE.AdditiveBlending,side:THREE.DoubleSide,depthWrite:false});
+      for(const row of [-1,1]){
+        const beam=mesh(lamp,geom('matrix-beam',()=>new THREE.CylinderGeometry(.047,.235,1.48,16,1,true)),
+          material,x-1.12,y-1.485+.163*row,z+.644);
+        beam.name='headlamp-beam';beam.scale.x=1.574;
+        beam.rotation.x=-Math.PI/2;beam.castShadow=beam.receiveShadow=false;
+      }
+      return material;
+    });
     const spill=new THREE.PointLight(0xb8dfff,2.2,4,2);spill.position.set(0,0,.65);lamp.add(spill);
-    animateStation(parent,t=>{const intensity=.9+Math.sin(t*.9)*.1;led.emissiveIntensity=2.6*intensity;beamMaterial.opacity=.1*intensity;spill.intensity=2.2*intensity;});
+    const illuminate=t=>{
+      let intensity=0;
+      for(let i=0;i<zones.length;i++){
+        const power=1-THREE.MathUtils.smootherstep(Math.abs(1.709*Math.sin(t*1.07)-zones[i].x),.084,1.023);
+        zones[i].material.color.setHex(0xd8efff).multiplyScalar(.12+power);
+        beams[i].opacity=.04+.159*power;
+        intensity+=power;
+      }
+      spill.intensity=1.56+intensity*.852;
+    };
+    illuminate(0);animateStation(parent,illuminate);
     batchStatic(lamp);
     return lamp;
   }
@@ -186,34 +199,43 @@ function createFactory(){
     const monitor=new THREE.Group();monitor.name='llm-monitoring-console';parent.add(monitor);
     for(const x of [-1.35,1.35])column(monitor,x,.2,-.75,1.7);
     rounded(monitor,3.96,2.3,.18,graphite,0,1.98,-.57,.08);
-    const dashboard=texture((c,w,h)=>{
-      c.fillStyle='#0b1725';c.fillRect(0,0,w,h);
-      c.fillStyle='#e4eff7';c.font='600 108px Arial';c.fillText('LOCAL LLM',70,139);
-      c.fillStyle='#91b2cc';c.font='34px monospace';c.fillText('LANGUAGE → TOOLS → MONITORING',73,207);
-      c.fillStyle='#152e45';c.fillRect(70,265,560,430);c.strokeStyle='#6ea6cd';c.lineWidth=3;c.strokeRect(70,265,560,430);
-      c.fillStyle='#e7f2fa';c.font='600 138px Arial';c.fillText('LLM',197,473);
-      c.fillStyle='#9fc4df';c.font='36px monospace';c.fillText('LOCAL INFERENCE',187,536);
-      const network=[[150,603],[240,645],[350,595],[465,644],[546,602]];
-      c.strokeStyle='#608da9';c.lineWidth=3;for(let i=0;i<network.length-1;i++){c.beginPath();c.moveTo(...network[i]);c.lineTo(...network[i+1]);c.stroke();}
-      c.fillStyle='#c0e5ff';for(const [x,y] of network){c.beginPath();c.arc(x,y,9,0,Math.PI*2);c.fill();}
-      c.fillStyle='#e4eff7';c.font='54px Arial';c.fillText('LabVIEW',775,330);
-      c.fillStyle='#93b4cf';c.font='29px monospace';c.fillText('SYSTEM MONITORING',777,379);
-      for(let i=0;i<4;i++){const y=435+i*65;c.strokeStyle='#243e53';c.beginPath();c.moveTo(775,y);c.lineTo(w-75,y);c.stroke();}
-      for(let line=0;line<2;line++){c.strokeStyle=line?'#a0b8c9':'#80d1ff';c.lineWidth=5;c.beginPath();for(let i=0;i<70;i++){const x=775+i*9,y=525+line*65-Math.sin(i*.18+line)*28-Math.cos(i*.53)*12;i?c.lineTo(x,y):c.moveTo(x,y);}c.stroke();}
-      c.strokeStyle='#93bbd5';c.lineWidth=4;c.beginPath();c.moveTo(657,477);c.lineTo(735,477);c.lineTo(721,465);c.moveTo(735,477);c.lineTo(721,489);c.stroke();
-      c.fillStyle='#a9c3d5';c.font='34px monospace';c.fillText('REQUEST',90,810);c.fillText('VALIDATED TOOL CALL',470,810);c.fillText('STATUS',1260,810);
-      c.strokeStyle='#416983';c.lineWidth=4;c.beginPath();c.moveTo(90,742);c.lineTo(w-90,742);c.stroke();
-    },1536,900);
-    mesh(monitor,new THREE.PlaneGeometry(3.78,2.16),new THREE.MeshBasicMaterial({map:dashboard,toneMapped:false}),0,1.98,-.466);
-    rounded(monitor,3.65,.15,.85,white,0,.65,.43);rounded(monitor,2.35,.045,.48,graphite,-.15,.76,.47);
-    for(let row=0;row<3;row++)for(let col=0;col<12;col++)box(monitor,.12,.014,.06,aluminum,-1.02+col*.15,.79,.3+row*.1);
-    const mouse=rounded(monitor,.19,.06,.26,graphite,1.37,.77,.46);
-    batchStatic(monitor);
-    for(let i=0;i<3;i++){
-      const signal=sphere(monitor,.026,glow,0,1.98+2.16*(.5-742/900),-.442);
-      animateStation(parent,t=>signal.position.x=-1.65+((t*.18+i/3)%1)*3.3);
+    const map=texture((c,w,h)=>floorPlan(c,w,h,0),1024,580);
+    const display=mesh(monitor,new THREE.PlaneGeometry(3.78,2.16),
+      new THREE.MeshBasicMaterial({map,toneMapped:false}),0,1.98,-.466);
+    display.name='Live site layout';
+    const context=map.image.getContext('2d');
+
+    // A scaled tabletop model repeats the displayed cells. The position
+    // marker travels along its actual aisles, following the same sample.
+    const px=x=>(x-318)*.0053,pz=y=>.39+(y-197)*.00258;
+    rounded(monitor,3.65,.15,1.18,aluminum,0,.65,.39);
+    box(monitor,3.52,.05,1.1,graphite,0,.737,.39);
+    for(let i=0;i<4;i++){
+      const x=i%2?363:87,y=i<2?61:225;
+      box(monitor,.969,.033,.276,cobalt,px(x+94),.774,pz(y+53));
+      for(let j=0;j<3;j++){
+        const u=px(x+76+39*j),v=pz(y+54);
+        box(monitor,.173,.145,.202,white,u,.856,v);
+        box(monitor,.116,.015,.144,steel,u,.936,v);
+        box(monitor,.124,.039,.011,i===1&&j===2?amber:glow,u,.864,v+.102);
+      }
     }
+    const line=new THREE.MeshBasicMaterial({color:0x5ccffb,toneMapped:false});
+    for(const x of [47,319,590])box(monitor,.03,.008,.886,line,px(x),.767,.39);
+    for(const y of [31,190,362])box(monitor,2.886,.008,.03,line,0,.767,pz(y));
     tube(monitor,[[-1.35,.45,-.75],[-1.35,.31,-.1],[1.2,.31,-.1],[1.2,.52,.43]],.028,black);
+    batchStatic(monitor);
+    const marker=sphere(monitor,.066,new THREE.MeshBasicMaterial({color:0xffbf4c,toneMapped:false}),0,.84,0);
+    marker.name='Sample route position';marker.castShadow=false;
+    let frame=-1;
+    const update=t=>{
+      const s=shiftSample(t);
+      marker.position.set(px(s.x),.84,pz(s.y));
+      if(state.active!==parent.userData.stopIndex||frame===Math.floor(t*10))return;
+      frame=Math.floor(t*10);
+      floorPlan(context,1024,580,t);map.needsUpdate=true;
+    };
+    update(0);animateStation(parent,update);
   }
   // Project monitors and actuators only run in the visible inspection.
   function animateStation(station,update){
@@ -265,18 +287,62 @@ function createFactory(){
   }
   function lampCell(g){
     g.userData.equipment='dual-robot-headlamp-cell';
-    robot(g,-1.62,-.18,.86,{name:'lamp-robot-left'});
-    robot(g,1.62,-.18,.86,{name:'lamp-robot-right',yaw:Math.PI,phase:1.8});
+    robot(g,-1.62,-.674,.86,{name:'lamp-robot-left'});
+    robot(g,1.62,-.674,.86,{name:'lamp-robot-right',yaw:Math.PI,phase:1.8});
     rounded(g,1.95,.48,.95,white,0,.6,.15,.09);rounded(g,1.8,.15,.8,graphite,0,.96,.15);
     for(const x of [-.64,.64])cylinder(g,.045,.35,steel,x,1.16,.18);
     headlamp(g);
-    for(const x of [-1.93,1.93])column(g,x,.2,-1.1,2.7);
-    box(g,3.96,.11,.11,aluminum,0,2.9,-1.1);screen(g,'LAMP INSPECTION','DUAL ROBOT CELL',1.4,.42,0,2.65,-1.05);
+    for(const x of [-1.93,1.93])column(g,x,.2,-1.399,2.7);
+    box(g,3.96,.11,.11,aluminum,0,2.9,-1.399);
+    // Side-by-side beam profiles on a photometric grid. The vertical
+    // cursor travels with the physical detector on the opposite bench.
+    rounded(g,2.377,.671,.107,graphite,0,2.621,-1.312);
+    const map=texture((c,w,h)=>{
+      c.fillStyle='#081923';c.fillRect(0,0,w,h);
+      c.strokeStyle='#426179';c.lineWidth=1.5;
+      for(let x=0;x<=w;x+=32){c.beginPath();c.moveTo(x,0);c.lineTo(x,h);c.stroke();}
+      for(let y=0;y<=h;y+=32){c.beginPath();c.moveTo(0,y);c.lineTo(w,y);c.stroke();}
+      for(const x of [137,375]){
+        c.save();c.translate(x,79);c.scale(1,.358);
+        const beam=c.createRadialGradient(0,0,2,0,0,114);
+        for(const [r,col] of [[0,'#fffac8'],[.22,'#ffc440'],[.48,'#5cffc1'],[.73,'#2299ef'],[1,'#0644bd00']])beam.addColorStop(r,col);
+        c.fillStyle=beam;c.fillRect(-115,-112,230,224);
+        c.restore();
+      }
+      c.fillStyle='#cde6f5';c.font='bold 24px monospace';c.fillText('LAMP INSPECTION',16,29);
+    },512,128);
+    const monitor=mesh(g,new THREE.PlaneGeometry(2.289,.573),new THREE.MeshBasicMaterial({map,toneMapped:false}),0,2.621,-1.249);
+    monitor.name='beam-pattern';
+    const cursor=box(g,.015,.404,.009,kit.light,0,2.547,-1.237);
+    animateStation(g,t=>cursor.position.x=.912*Math.sin(t*1.07));
   }
   function visionCell(g){
     g.userData.equipment='four-direction-vision-and-pick-place';
-    fixture(g,0,0);rounded(g,.66,.14,.48,graphite,0,.97,0);
-    rounded(g,.35,.12,.28,white,0,1.1,0);
+    g.userData.alignment=alignmentSample;
+    fixture(g);
+    // Crossed slides with a gold-contact sensor carrier under the lens chuck.
+    const table=new THREE.Group(),chuck=new THREE.Group();
+    g.add(table,chuck);chuck.name='alignment-lens-chuck';
+    for(const sign of [-1,1]){
+      box(table,.96,.062,.112,graphite,0,.895,.263*sign);
+      box(table,.102,.044,.74,steel,.292*sign,.984,0);
+      cylinder(table,.068,.239,steel,.374*sign,1.192,0);
+      box(table,.087,.078,.364,graphite,.374*sign,1.302,0);
+      for(let k=-3;k<=3;k++)box(table,.035,.013,.081,amber,k*.065,1.141,sign*.188);
+    }
+    box(table,.84,.052,.75,aluminum,0,.946,0);
+    box(table,.782,.059,.657,graphite,0,1.039,0);
+    box(table,.61,.072,.487,black,0,1.105,0);
+    box(table,.436,.012,.275,steel,0,1.147,0);
+    box(table,.412,.025,.251,cobalt,0,1.162,0);
+    kit.batchEnamel(table,true);
+    for(const sign of [-1,1])box(chuck,.227,.052,.133,steel,.282*sign,0,0);
+    for(const [r,h,y,mat] of [[.142,.079,-.092,black],[.187,.039,-.047,steel],
+        [.202,.122,.022,graphite],[.192,.022,.084,amber],[.159,.029,.109,black],[.123,.017,.132,cobalt]]){
+      cylinder(chuck,r,h,mat,0,y,0);
+    }
+    kit.batchEnamel(chuck);
+    ring(chuck,.141,.012,glow,0,.127,0).rotation.x=Math.PI/2;
     // The four bases form a compass around the shared alignment fixture.
     const specs=[['west',-1.65,0,0,'gripper',.72],['east',1.65,0,Math.PI,'gripper',.72],['north',0,-1.2,-Math.PI/2,'vision',.65],['south',0,1.2,Math.PI/2,'vision',.6]];
     specs.forEach(([direction,x,z,yaw,tool,scale],i)=>robot(g,x,z,scale,{name:`vision-robot-${direction}`,yaw,tool,phase:i*1.6}));
@@ -284,11 +350,19 @@ function createFactory(){
       rounded(g,.7,.11,.46,graphite,x,.38,.93);
       for(const dx of [-.17,.17])rounded(g,.16,.07,.18,white,x+dx,.48,.93);
     }
-    const optic=ring(g,.27,.02,aqua,0,1.19,0);optic.rotation.x=-Math.PI/2;optic.name='alignment-target';
-    box(g,.54,.008,.018,aqua,0,1.18,0);box(g,.018,.008,.5,aqua,0,1.18,0);
+    const optic=ring(g,.277,.014,aqua.clone(),0,1.19,0);
+    optic.rotation.x=-Math.PI/2;optic.name='alignment-target';
     const pulse=new THREE.MeshBasicMaterial({color:0x80ddf0,transparent:true,opacity:.13,side:THREE.DoubleSide,depthWrite:false});
-    const scan=mesh(g,new THREE.PlaneGeometry(.7,.5),pulse,0,1.24,0);scan.rotation.x=-Math.PI/2;scan.castShadow=false;scan.name='vision-scan';
-    animateStation(g,t=>{scan.position.y=1.22+(Math.sin(t*1.2)+1)*.09;pulse.opacity=.1+(Math.sin(t*1.2)+1)*.06;});
+    const scan=mesh(g,new THREE.CylinderGeometry(.085,.235,.949,24,1,true),pulse,0,1.955,-.153);
+    scan.rotation.x=-.174;scan.castShadow=scan.receiveShadow=false;scan.name='vision-scan';
+    const align=t=>{
+      const {dx,dy,dz,score,locked}=alignmentSample(t);
+      chuck.position.set(dx*.009,1.338+.012*dz,dy*.009);
+      chuck.rotation.set(dy*.014,0,-dx*.011);
+      optic.material.color.copy(locked?green.color:aqua.color);
+      pulse.opacity=.026+.081*score;
+    };
+    align(0);animateStation(g,align);
     for(const x of [-1.6,1.6])column(g,x,.2,-1.5,3.05);
     box(g,3.3,.12,.12,aluminum,0,3.25,-1.5);
     for(const x of [-.38,.38])box(g,.075,.12,1.2,steel,x,3.25,-.9);
@@ -314,7 +388,23 @@ function createFactory(){
     for(const x of [-.35,.35])for(const z of [-.25,.25])points.push(origin,new THREE.Vector3(x,1.2,z));
     const sights=new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(points),sightMaterial);g.add(sights);
     animateStation(g,t=>{lightMaterial.emissiveIntensity=.65+Math.sin(t*1.2)*.15;sightMaterial.opacity=.18+(Math.sin(t*1.2)+1)*.035;});
-    screen(g,'PICK & PLACE / ACTIVE ALIGN','OVERHEAD VISION / SHARED FIXTURE',2.6,.4,0,2.61,-1.45);
+    for(const side of [-1,1]){
+      const x=1.107*side,y=2.51,z=-1.37;
+      box(g,.11,.351,.113,steel,x,3.058,z);
+      rounded(g,1.33,1.031,.115,graphite,x,y,z);
+      const map=texture((c,w,h)=>drawAlignment(c,w,h,0,side),320,244);
+      const face=mesh(g,new THREE.PlaneGeometry(1.251,.954),new THREE.MeshBasicMaterial({map,toneMapped:false}),x,y,z+.063);
+      face.name=side<0?'alignment-microscope':'alignment-feedback';
+      const canvas=map.image,ctx=canvas.getContext('2d');
+      let frame=0;
+      animateStation(g,t=>{
+        const next=Math.floor(t*12);
+        if(next===frame||state.active!==g.userData.stopIndex)return;
+        frame=next;
+        drawAlignment(ctx,canvas.width,canvas.height,frame/12,side);
+        map.needsUpdate=true;
+      });
+    }
   }
 
   function dispensingCell(g){
@@ -353,50 +443,119 @@ function createFactory(){
   }
   function batteryCell(g){
     g.userData.equipment='battery-charge-discharge-monitoring';
-    rounded(g,2.14,.24,1.65,graphite,-.94,.42,.28);
-    const cells=new THREE.Group();cells.name='battery-cell-pack';g.add(cells);
-    for(let row=0;row<2;row++)for(let col=0;col<6;col++){
-      const x=-1.8+col*.34,z=-.12+row*.8;
-      const cell=cylinder(cells,.136,.64,cobalt,x,.88,z);cell.name='battery-cell';
-      cylinder(cells,.1,.03,steel,x,1.216,z);cylinder(cells,.04,.025,copper,x,1.24,z);
-    }
-    for(const z of [-.12,.68])box(g,1.86,.023,.055,copper,-.95,1.26,z);
-    const board=new THREE.Group();board.name='charge-discharge-circuit';board.position.set(1.05,.68,.04);g.add(board);
-    rounded(board,1.34,.1,1.28,standard(0x1d5d59,.25,.55));
-    for(const x of [-.51,.51])for(const z of [-.5,.5])cylinder(board,.025,.11,steel,x,.01,z);
-    for(const x of [-.28,.28]){
-      rounded(board,.33,.12,.39,black,x,.12,0);
-      for(let k=0;k<5;k++)box(board,.4,.035,.022,steel,x,.14,-.15+k*.07);
-    }
-    for(const z of [-.4,.4]){
-      cylinder(board,.095,.2,graphite,-.46,.16,z);
-      const coil=ring(board,.1,.035,copper,.43,.13,z);coil.rotation.x=-Math.PI/2;
-      for(const x of [-.2,0,.2])box(board,.1,.028,.045,amber,x,.075,z);
-      box(board,.9,.008,.016,copper,0,.059,z+.08);
-    }
-    const supply=new THREE.Group();supply.name='bidirectional-charger';g.add(supply);
-    rounded(supply,1.28,.46,.62,white,1.06,.46,1.01);screen(supply,'CHARGE ↔ DISCHARGE','CURRENT CONTROL',1.05,.29,1.06,.5,1.34);
-    const positive=standard(0xc46359,.25,.4);
-    tube(g,[[-.05,1.26,-.12],[.28,1.32,-.12],[.3,.85,.1],[.4,.78,.1]],.027,positive);
-    tube(g,[[-.05,1.26,.68],[.25,1.1,.72],[.35,.81,.38],[.43,.78,.35]],.027,black);
-    tube(g,[[1.05,.72,.6],[1.05,.82,.78],[1.05,.72,1.02]],.03,black);
-    const energyCurve=new THREE.CatmullRomCurve3([new THREE.Vector3(1.05,.76,1.02),new THREE.Vector3(.5,.86,.8),new THREE.Vector3(.1,1.3,.5),new THREE.Vector3(-.94,1.3,.28)]);
-    mesh(g,new THREE.TubeGeometry(energyCurve,32,.018,6,false),graphite);
-    const chargeDot=sphere(g,.055,green);chargeDot.name='charge-discharge-current';chargeDot.castShadow=false;
-    const sample=t=>{const phase=(t%16)/16;return{charging:phase<.5,soc:62+12*(1-Math.cos(phase*Math.PI*2))/2};};
-    const point=new THREE.Vector3();
-    const flow=t=>{const state=sample(t),u=(t*.25)%1;energyCurve.getPointAt(state.charging?u:1-u,point);chargeDot.position.copy(point);chargeDot.material=state.charging?green:aqua;};flow(0);animateStation(g,flow);
-    for(const x of [-1.35,1.35])column(g,x,.2,-1.02,1.5);
-    dashboard(g,'battery-live-monitor','BATTERY / LIVE MONITORING',(c,t)=>{
-      const state=sample(t);c.fillStyle=state.charging?'#92e9b9':'#88d9ff';c.font='600 46px Arial';c.fillText(state.charging?'CHARGING':'DISCHARGING',48,195);
-      c.fillStyle='#deeff8';c.font='56px Arial';c.fillText(`${state.soc.toFixed(0)}% SOC`,48,278);c.fillText(`${state.charging?'+':'−'}2.4 A`,440,278);c.fillText(`${(28+Math.sin(t*.3)*.8).toFixed(1)}°C`,840,278);
-      for(let i=0;i<12;i++){
-        const height=90+state.soc*.65+Math.sin(i*.8+t*.3)*13,x=50+i*92;
-        c.fillStyle='#234052';c.fillRect(x,324,62,185);c.fillStyle=i%3?'#65bbd0':'#84dac7';c.fillRect(x,509-height,62,height);
-        c.fillStyle='#aac9dd';c.font='22px monospace';c.fillText(String(i+1).padStart(2,'0'),x+16,542);
+    const pack=new THREE.Group();pack.name='battery-cell-pack';g.add(pack);
+    rounded(pack,2.14,.24,1.65,graphite,-.94,.42,.28);
+    for(const z of [-.12,.68]){
+      for(let col=0;col<6;col++){
+        const x=-1.8+col*.34;
+        const cell=cylinder(pack,.136,.64,cobalt,x,.88,z);cell.name='battery-cell';
+        cylinder(pack,.14,.053,steel,x,1.184,z);
+        cylinder(pack,.088,.036,black,x,1.224,z);
+        cylinder(pack,.037,.089,steel,x,1.258,z);
       }
-      chart(c,50,574,1090,80,t*.5);c.fillStyle='#92b5cb';c.font='23px monospace';c.fillText('CELL VOLTAGES  /  CURRENT  /  TEMPERATURE',50,695);
-    },{x:0,y:2.25,z:-.87,w:3.15,h:1.48});
+      box(pack,1.86,.023,.073,copper,-.95,1.26,z);
+    }
+    for(const x of [-1.971,.061])box(pack,.087,.746,1.18,aluminum,x,.917,.277);
+    for(const y of [.61,1.168])box(pack,2.036,.081,.068,steel,-.95,y,.877);
+    // The board is tilted toward the operator on four insulated standoffs.
+    const board=new THREE.Group();board.name='charge-discharge-circuit';
+    board.position.set(1.047,1.012,.24);board.rotation.x=-.667;g.add(board);
+    const solder=standard(0xd7deeb,.85,.26),mask=standard(0x10745b,.17,.48);
+    rounded(board,1.537,1.024,.074,mask,0,0,0,.023);
+    for(const s of [-1,1])for(const d of [-1,1]){
+      const x=.702*s,y=.444*d;
+      cylinder(board,.031,.107,solder,x,y,.011).rotation.x=Math.PI/2;
+      const h=1.012+y*.786-.037;
+      cylinder(g,.041,h-.215,amber,1.047+x,(h+.215)/2,.213-y*.619);
+    }
+    // Hand-fitted QFP, solder fillets, copper traces, FETs and terminal blocks.
+    const cx=-.164,cy=.024;
+    box(board,.372,.372,.075,black,cx,cy,.076);
+    box(board,.249,.249,.014,graphite,cx,cy,.115);
+    for(let i=0;i<8;i++)for(const s of [-1,1]){
+      const a=(i-3.5)*.04;
+      box(board,.087,.018,.023,solder,cx+s*.213,cy+a,.059);
+      box(board,.017,.091,.023,solder,cx+a,cy+s*.213,.059);
+      box(board,.125,.009,.007,copper,cx+s*.308,cy+a,.041);
+      box(board,.009,.125,.007,copper,cx+a,cy+s*.311,.041);
+    }
+    for(const s of [-1,1]){
+      const y=.236*s;
+      cylinder(board,.097,.15,graphite,.601,y,.119).rotation.x=Math.PI/2;
+      cylinder(board,.082,.017,solder,.601,y,.195).rotation.x=Math.PI/2;
+      ring(board,.105,.039,copper,.342,y,.096);
+      for(const x of [-.438,-.301,-.164,-.027,.11]){
+        box(board,.085,.09,.038,solder,x,s*.407,.058);
+        box(board,.063,.062,.052,black,x,s*.409,.082);
+      }
+    }
+    box(board,.171,.697,.164,steel,-.616,0,.111);
+    for(let i=0;i<6;i++){
+      const y=(i-2.5)*.111;
+      box(board,.151,.095,.053,kit.trim,-.616,y,.21);
+      cylinder(board,.021,.027,solder,-.616,y,.246).rotation.x=Math.PI/2;
+      box(board,.059,.04,.02,i<4?green:kit.orange,.213+i*.083,-.008,.064);
+    }
+    for(let j=0;j<3;j++){
+      const z=-.102+j*.352;
+      tube(g,[[.025,1.27,z],[.176,1.322,z],[.232,1.061,.374],[.41,.972+j*.072,.419-j*.044]],.026,
+        [kit.orange,steel,black][j]);
+    }
+    batchStatic(board);
+    const supply=new THREE.Group();supply.name='bidirectional-charger';g.add(supply);
+    rounded(supply,1.486,.481,.718,white,1.062,.46,1.01);
+    screen(supply,'REMOTE I/O','CHARGE  /  DISCHARGE',1.014,.326,.917,.467,1.378);
+    for(const y of [.36,.56]){
+      cylinder(supply,.078,.074,graphite,1.611,y,1.382).rotation.x=Math.PI/2;
+      cylinder(supply,.052,.026,y>.4?green:aqua,1.611,y,1.426).rotation.x=Math.PI/2;
+    }
+    // Axial PWM cooling fan. Rotate only the impeller inside its fixed shroud.
+    const fx=-1.447,fy=.903;
+    rounded(pack,.778,.773,.157,black,fx,fy,.949);
+    ring(pack,.348,.028,aluminum,fx,fy,1.028);
+    const fan=new THREE.Group();fan.name='bms-pwm-impeller';fan.position.set(fx,fy,1.068);g.add(fan);
+    for(let i=0;i<7;i++){
+      const a=2*Math.PI*i/7;
+      const vane=box(fan,.115,.228,.033,i?steel:cobalt,-.205*Math.sin(a),.205*Math.cos(a),0);
+      vane.rotation.set(0,.34,a+.25,'ZXY');
+    }
+    cylinder(fan,.116,.108,graphite,0,0,.012).rotation.x=Math.PI/2;
+    cylinder(fan,.072,.028,solder,0,0,.072).rotation.x=Math.PI/2;
+    kit.batchEnamel(fan);
+    tube(pack,[[fx+.356,fy,.955],[-.84,fy,.95],[-.314,.551,.914],[.073,.586,.902],[.554,.647,.58]],.034,rubber);
+    const energyCurve=new THREE.CatmullRomCurve3([[1.05,.709,1.01],[.494,.766,.819],[.123,1.359,.682],[-.94,1.313,.68]].map(p=>new THREE.Vector3(...p)));
+    mesh(g,new THREE.TubeGeometry(energyCurve,32,.019,6,false),kit.orange);
+    const chargeDot=sphere(g,.055,green);chargeDot.name='charge-discharge-current';chargeDot.castShadow=false;
+    const flow=t=>{
+      const state=batteryCycle(t),u=(t*.25)%1;
+      energyCurve.getPointAt(state.charging?u:1-u,chargeDot.position);
+      chargeDot.material=state.charging?green:aqua;
+      fan.rotation.z=-state.angle;
+    };
+    flow(0);animateStation(g,flow);
+    for(const x of [-1.35,1.35])column(g,x,.2,-1.02,1.5);
+    dashboard(g,'battery-live-monitor','BMS  /  REMOTE CONTROL',(c,t)=>{
+      const {soc,charging,pwm,temp}=batteryCycle(t);
+      const mode=charging?'#8cf4c8':'#70dcff';
+      c.fillStyle=mode;c.font='bold 93px Arial';c.fillText(Math.round(soc*100)+'%',42,241);
+      c.fillStyle='#e5f4ff';c.font='bold 59px Arial';c.fillText(charging?'+2.4 A':'−2.4 A',347,233);
+      c.fillText(temp.toFixed(1)+'°C',667,233);
+      for(let i=0;i<12;i++){
+        const h=66+92*soc+Math.sin(i*.8+t*.3)*14,x=47+i*61;
+        c.fillStyle='#193651';c.fillRect(x,286,42,170);
+        c.fillStyle=mode;c.fillRect(x,456-h,42,h);
+        c.fillStyle='#acc7dd';c.font='24px monospace';c.fillText(String(i+1).padStart(2,'0'),x+6,489);
+      }
+      c.fillStyle='#223f56';c.fillRect(812,269,341,220);
+      c.fillStyle='#a9d2ea';c.font='bold 42px Arial';c.fillText('FAN PWM',853,336);
+      c.fillStyle='#fff';c.font='bold 68px Arial';c.fillText(pwm+'%',851,422);
+      c.fillStyle='#67d9fd';c.fillRect(847,446,2.77*pwm,12);
+      for(let j=0;j<2;j++){
+        const on=charging===(j===0),x=46+567*j;
+        c.fillStyle=on?mode:'#1a3448';c.fillRect(x,535,539,127);
+        c.fillStyle=on?'#092138':'#96b0cb';c.font='bold 53px Arial';c.fillText(j?'DISCHARGE':'CHARGE',x+85,617);
+      }
+    },{x:0,y:2.285,z:-.87,w:3.469,h:1.747});
   }
 
   const halo=texture((ctx,w,h)=>{
@@ -410,11 +569,14 @@ function createFactory(){
     water:waterCell,battery:batteryCell,'local-llm':llmMonitoring};
 
   // Reuse each machine in its full-sized road bay and its instrumented close-up.
+  const hasEnclosure=id=>['g90','vision','process'].includes(id);
+  const plcIndex=stops.findIndex(stop=>stop.id==='plc-ai');
   function enclosure(g,i){
     const cell=new THREE.Group();
-    const {plc}=buildCell(cell,kit,i);
-    dressCell(cell,kit,i);
-    buildServices(cell,kit,i);
+    const {plc,update}=buildCell(cell,kit,stops[i]);
+    if(update)animateStation(g,update);
+    dressCell(cell,kit,stops[i].zone);
+    buildServices(cell,kit,stops[i]);
     const bloom=new THREE.SpriteMaterial({map:halo,color:0xff9417,transparent:true,depthTest:false,
       opacity:.43,depthWrite:false,blending:THREE.AdditiveBlending});
     const beacon=new THREE.Sprite(bloom);
@@ -430,17 +592,18 @@ function createFactory(){
     platform(stop,i);
     const g=stations[i];
     let plc;
-    if(i===0){
+    if(id==='plc-ai'){
       ({plc}=enclosure(g,i));
       arm=buildArm(g,kit);
       signals=arm.update(0);
     }else if(staticProjects[id]){
       const equipment=new THREE.Group();
-      staticProjects[id](equipment,kit);
+      const tick=staticProjects[id](equipment,kit);
+      if(tick)animateStation(g,tick);
       batchStatic(equipment);
       g.add(equipment);
     }else machines[id](g);
-    readouts[i]=instrumentation(g,id,arm,plc);
+    readouts[i]=instrumentation(g,id,arm,plc,kit);
   }
 
   const visible3D=()=>state.mode==='road'||state.mode==='factory'||state.mode==='project';
@@ -524,7 +687,7 @@ function createFactory(){
         centerX=p.x;scaleFactor=p.size;baseY=p.baseY;
       }
     }
-    if(project&&[2,3,4].includes(state.active)&&!enclosures.has(state.active)){
+    if(project&&hasEnclosure(stops[state.active].id)&&!enclosures.has(state.active)){
       const {cell}=enclosure(stations[state.active],state.active);
       enclosures.set(state.active,cell);
     }
@@ -541,7 +704,7 @@ function createFactory(){
     const distance=(18+7*travel)*scaleFactor;
     const inspectUnit=portrait?Math.min(w/7.6,h/14.7):Math.min(w/11.2,h/7.3);
     const scale=inspectUnit/scaleFactor*(1-.33*travel);
-    const height=[0,2,3,4].includes(state.active)?1.82:1.42;
+    const height=state.active===plcIndex||hasEnclosure(stops[state.active].id)?1.82:1.42;
     aim.set(centerX,height*scaleFactor+baseY,0);
     camera.position.set(Math.sin(yaw)*Math.cos(elevation),Math.sin(elevation),Math.cos(yaw)*Math.cos(elevation))
       .multiplyScalar(distance).add(aim);
@@ -576,7 +739,7 @@ function createFactory(){
         if(stations[i])stations[i].visible=visible;
       }
       animations.forEach(fn=>fn(time));
-      if(stations[0]?.visible)arm.update(time);
+      if(stations[plcIndex]?.visible)arm.update(time);
       const shot=advanceDeparture(delta);
       const mapRect=overview||shot?.match?lineMap.getBoundingClientRect():null;
       road.draw(camera,w,h,state.portrait,dolly,time,renderOptics,quality,moving,
@@ -591,7 +754,7 @@ function createFactory(){
     const travel=Math.min(1,Math.abs(centerX-next.x)/4);
     const distance=detailCamera(w,h,travel);
     animations.forEach(fn=>fn(time));
-    if(stations[0]?.visible)signals=arm.update(time);
+    if(stations[plcIndex]?.visible)signals=arm.update(time);
     renderOptics(scene,revision,distance,1,quality);
     const showTags=travel<.075;
     renderTags(camera,readouts[state.active],time,signals,showTags?1:0);

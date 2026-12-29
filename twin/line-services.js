@@ -59,7 +59,7 @@ export function buildLineServices(building,kit,stops,carrierZ){
     box(frame,4.38,.055,.201,steel,0,.562,0);
     kit.batchEnamel(frame,true);
     const map=texture((c,w,h)=>{
-      const accent=['#73deff','#ffbf71','#bba8ff'][zone];
+      const accent=['#bba8ff','#ffbf71','#73deff'][zone];
       c.fillStyle='#08182a';c.fillRect(0,0,w,h);
       c.fillStyle=accent;c.fillRect(0,0,201,h);
       c.textAlign='center';c.textBaseline='middle';
