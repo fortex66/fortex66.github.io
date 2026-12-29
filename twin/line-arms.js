@@ -229,21 +229,35 @@ function makeLinks(kit,service=false){
   disk(wrist,trim,0,-.449,0,.051,.095);
   disk(wrist,steel,0,-.493,0,.034,.046);
   disk(wrist,trim,0,-tool+.009,0,.063,.018);
+  // The stereo head has two coated lenses, working-distance spacers,
+  // annular illuminators and telltales on the rear of the housing.
+  const lamps=group('Stereo illuminators');
+  const led=new THREE.MeshBasicMaterial({color:0x76dfff,toneMapped:false});
+  const optic=standard(0x1266a1,.68,.11);
   for(const s of [-1,1]){
     box(wrist,steel,.089*s,-.436,0,.049,.123,.075);
-    box(probe,black,.173*s,-.456,0,.175,.143,.159);
-    disk(probe,steel,.173*s,-.552,0,.056,.066);
-    disk(probe,trim,.173*s,-.591,0,.044,.032);
+    const x=.188*s;
+    box(probe,graphite,x,-.503,0,.202,.103,.188);
+    disk(probe,steel,x,-.561,0,.087,.034);
+    disk(probe,black,x,-.602,0,.082,.057);
+    disk(probe,trim,x,-.649,0,.052,.041);
+    disk(probe,optic,x,-.672,0,.039,.013);
+    disk(probe,black,x,-.679,0,.022,.005);
+    disk(lamps,led,x,-.627,0,.086,.039);
+    box(probe,trim,x,-.389,0,.19,.031,.195);
+    box(lamps,led,x,-.372,0,.138,.014,.047);
+    box(lamps,led,0,-.438,s*.123,.165,.035,.012);
     box(clamp,steel,.136*s,-.462,0,.068,.18,.11);
     box(clamp,black,.114*s,-.584,0,.114,.092,.104);
   }
-  box(probe,paint,0,-.438,0,.575,.114,.24);
+  box(probe,paint,0,-.438,0,.61,.114,.24);
   box(clamp,paint,0,-.416,0,.385,.117,.175);
   for(const part of [rail,carriage,arm,fore,wrist,foot,probe,clamp]){
     kit.batchEnamel(part,part===rail||part===foot);
   }
-  const status=new THREE.MeshBasicMaterial({color:0x76dfff,toneMapped:false});
-  box(probe,status,0,-.516,0,.128,.029,.074).castShadow=false;
+  kit.batchStatic(lamps);
+  lamps.children[0].castShadow=false;
+  probe.add(lamps);
   return {rail,carriage,arm,fore,wrist,foot,probe,clamp};
 }
 
@@ -278,9 +292,28 @@ function pose(robot,x,y,z,n,twist){
   wrist.rotateY(twist);
 }
 
-export function buildLineArms(parent,kit){
+// Each row of seats and each fixed pane needs its own point of support.
+// A rigid spreader stays level while the spindle turns behind it.
+function spreader(parent,kit,side,glass){
+  const {box,steel,trim,orange,black}=kit;
+  const frame=group(glass?'Glazing suction rail':'Seat handling frame');
+  const last=glass?1.786:.945;
+  box(frame,.072,.075,last+.115,steel,.103,0,last*.5);
+  for(const z of glass?[0,.912,last]:[0,last]){
+    box(frame,.077,.134,.094,orange,.103,0,z);
+    box(frame,.13,.048,.055,trim,.031,0,z);
+    box(frame,.048,.122,.126,black,-.038,0,z);
+  }
+  kit.batchEnamel(frame);
+  frame.scale.x=side;
+  parent.add(frame);
+  return frame;
+}
+
+export function buildLineArms(parent,kit,stage){
   const robots=[-1,1].map(side=>{
     const robot=mounts(parent,kit,side,'wrist');
+    if(stage===1||stage===6)robot.frame=spreader(parent,kit,side,stage===6);
     const rail=templates.get(kit).rail.clone();
     rail.position.x=robot.carriage.position.x=side*base;
     parent.add(rail);
@@ -292,7 +325,7 @@ export function buildLineArms(parent,kit){
   // so rewinding and jumping to a station have the same pose as arrival.
   return function tick(offset,time,contact,release=0,index=0){
     const tail=index===2||index===10;
-    const fit=smootherstep(offset,-1.85,-.06)*(1-smootherstep(offset,2.25,5.05))*(1-release);
+    const fit=smootherstep(offset,-1.85,-.06)*(1-release);
     const pull=1-fit,guard=Math.sin(Math.PI*fit);
     n.copy(tail?rear:lateral).lerp(parked,pull).normalize();
     const x=lerp(2.2,contact[0],fit)+.175*guard*n.x+tool*n.x;
@@ -303,8 +336,43 @@ export function buildLineArms(parent,kit){
       const {side}=robot;
       robot.carriage.position.z=slide;
       n.x=side*Math.abs(n.x);
-      pose(robot,side*x,y,z,n,side*.38*fit*Math.sin(time*2.7));
+      if(robot.frame)robot.frame.position.set(side*x-tool*n.x,y-tool*n.y,z-tool*n.z);
+      pose(robot,side*x,y,z,n,0);
     }
+  };
+}
+
+// Opposing stereo pairs share a trigger. Keep the target and the viewpoint
+// separate so the optical axis stays on the part throughout each move.
+// Coordinates are metres in the station frame, mirrored for each side.
+const scanZones=['Lower flange','Lamp pocket','Pillar','Roof rail'];
+const tailScan=[
+  [.74,.85,2.27, 1.71,1.04,3.18],
+  [.859,1.407,2.216, 1.51,1.62,3.21],
+  [.66,1.785,1.946, 1.67,2.065,2.883],
+  [.53,2.04,1.588, 1.138,2.593,2.838]
+];
+const noseScan=[
+  [.737,.816,2.181, 1.638,1.095,3.236],
+  [.835,1.268,2.144, 1.787,1.574,2.934],
+  [.901,1.556,.937, 1.575,2.038,2.943],
+  [.682,2.031,.389, 1.389,2.53,2.805]
+];
+const finalScan=[
+  [.995,.833,1.013, 1.72,1.088,.856],
+  [.862,1.248,2.086, 1.822,1.502,1.478],
+  [.851,1.716,.721, 1.668,1.91,1.186],
+  [.731,2.039,.288, 1.594,2.183,.808]
+];
+export function inspectionSample(time){
+  const step=THREE.MathUtils.euclideanModulo(time,9.6)/2.4;
+  const index=Math.floor(step),t=step-index;
+  const capture=t>=.71;
+  return {
+    phase:capture?'Capture':t>=.565?'Settle':'Move',
+    zone:scanZones[index],index,capture,progress:step*.25,
+    move:smootherstep(t,0,.565),
+    intensity:smootherstep(t,.505,.77)*(1-smootherstep(t,.862,1))
   };
 }
 
@@ -313,6 +381,8 @@ export function buildLineArms(parent,kit){
 // clear. On the glass line they instead reach laterally below the hoist.
 export function buildAuxiliaryArms(parent,kit,index){
   const crew=[];
+  const standby=new THREE.Color(0x268eb0),exposure=new THREE.Color(0xc3fcff);
+  let illumination;
   function add(side,x,z,size,height,head='probe'){
     const mount=group('Inspection robot');
     mount.position.set(side*x,0,z);
@@ -322,7 +392,12 @@ export function buildAuxiliaryArms(parent,kit,index){
     const arm=mounts(mount,kit,side,head,service);
     mount.add(templates.get(kit).foot.clone());
     const phase=index*1.61+side*1.13+z*.61;
-    crew.push({arm,side,x,z,size,height,phase});
+    const scan=head==='probe'?(index===10?finalScan:z<0?noseScan:tailScan):null;
+    if(scan){
+      const lights=arm.wrist.getObjectByName('Stereo illuminators').children[0];
+      lights.material=illumination??=lights.material.clone();
+    }
+    crew.push({arm,side,x,z,size,height,phase,scan});
   }
   function pair(x,z,size,height,head){
     add(-1,x,z,size,height,head);
@@ -339,14 +414,46 @@ export function buildAuxiliaryArms(parent,kit,index){
     add(-1,3.12,2.88,.864,1.75,'clamp');
   }else if(index<10){
     pair(2.94,-4.41,.748,index>7?1.05:1.55,index===1||index===6?'clamp':'probe');
+  }else if(index===10){
+    // Tuck the last pair between the outside assembly rails and the booth.
+    pair(2.31,-1.86,.595,1.23);
   }
   const n=new THREE.Vector3();
-  return function tick(offset,time){
+  // The small viewfinder uses the same sightline as the left inspection
+  // wrist. Its transform stays in station coordinates until render time.
+  const view={eye:new THREE.Vector3(),target:new THREE.Vector3()};
+  if(index===0||index===10)parent.userData.view=view;
+  return function tick(offset,time,lowering=0){
     const active=smootherstep(offset,-2.4,-.03)*(1-smootherstep(offset,.03,2.6));
     // Fold below the sightline as the camera passes the previous bay.
     const stow=smootherstep(-offset,2.45,6.75);
-    for(const {arm,side,x,z,size,height,phase} of crew){
+    const sample=illumination&&inspectionSample(time);
+    const final=index===10;
+    const lock=active*(1-smootherstep(lowering,0,.85));
+    if(illumination)illumination.color.lerpColors(standby,exposure,lock*sample.intensity);
+    for(const {arm,side,x,z,size,height,phase,scan} of crew){
       const end=Math.sign(z);
+      if(scan){
+        const {index:i,move}=sample;
+        const a=scan[(i+3)%4],b=scan[i];
+        // Withdraw slightly between poses, especially on the return stroke.
+        // No joint drifts during the optical settling and exposure dwell.
+        const arc=Math.sin(Math.PI*move);
+        const px=lerp(final?1.953:x-.815,lerp(a[3],b[3],move)+(i?.135:.294)*arc,lock);
+        const py=lerp(lerp(final?1.08:1.285,lerp(a[4],b[4],move)+.078*arc,lock),.48,stow);
+        const pz=lerp(final?1.109:Math.abs(z)-.823-(z<0?.99*stow:0),
+          lerp(a[5],b[5],move)+(final?0:.133)*arc,lock);
+        if(side<0&&(final||z>0)){
+          view.eye.set(-px,py,end*pz);
+          view.target.set(-lerp(a[0],b[0],move),lerp(a[1],b[1],move),end*lerp(a[2],b[2],move));
+        }
+        n.set(side*lerp(1,px-lerp(a[0],b[0],move),lock),
+          lerp(.34,py-lerp(a[1],b[1],move),lock),
+          end*lerp(.54,pz-lerp(a[2],b[2],move),lock)).normalize();
+        // Keep both imagers level as the wrist pans and tilts.
+        pose(arm,side*(px-x)/size,py/size,(end*pz-z)/size,n,Math.atan2(n.x,n.z));
+        continue;
+      }
       const wave=Math.sin(time*1.2+phase);
       const hover=Math.cos(time*.92+phase);
       const s=active*(.945+.055*hover);

@@ -6,7 +6,7 @@ import {buildRoad,followRoad} from './twin/road.js';
 import {buildWaterBay,waterCycle,vesselFinish,diagram as waterDiagram,remote as waterRemote} from './twin/water-bay.js';
 import {buildGantry} from './twin/gantries.js';
 import {buildFitter} from './twin/fitters.js';
-import {buildLineArms,buildAuxiliaryArms} from './twin/line-arms.js';
+import {buildLineArms,buildAuxiliaryArms,inspectionSample} from './twin/line-arms.js';
 import {buildLineServices} from './twin/line-services.js';
 import {buildWorks} from './twin/works.js';
 import {buildAisle,buildBench} from './twin/aisle.js';
@@ -126,10 +126,6 @@ function createFactory(){
     tube(arm,[[.12,-.1,-.2],[-.53,.75,-.23],[-.42,1.08,-.18],[.26,1.83,-.15],[.9,1.42,-.15],[1.14,1,.05]],.038,black);
     rounded(arm,.26,.18,.23,graphite,1.14,.87,.08);
     box(arm,.035,.23,.11,steel,1.05,.67,.08);box(arm,.035,.23,.11,steel,1.23,.67,.08);
-    if(options.tool==='vision'){
-      const camera=sensor(arm,1.14,.89,.32);camera.rotation.x=Math.PI/2;camera.scale.setScalar(.55);
-      const optic=ring(arm,.13,.018,glow,1.14,.53,.08);optic.rotation.x=Math.PI/2;
-    }
     batchStatic(arm);
     animateStation(parent,t=>{arm.rotation.y=Math.sin(t*.45+(options.phase??x))*.13;});return g;
   }
@@ -311,6 +307,60 @@ function createFactory(){
     const cursor=box(g,.015,.404,.009,kit.light,0,2.547,-1.237);
     animateStation(g,t=>cursor.position.x=.912*Math.sin(t*1.07));
   }
+  // Work in each arm's local radial plane. The two jaws follow the
+  // chuck tabs, while the other two wrists keep the optical axis in view.
+  function alignmentArm(parent,direction,x,z,yaw,vision){
+    const base=new THREE.Group(),plane=new THREE.Group();
+    base.name='vision-robot-'+direction;
+    base.userData.role=vision?'vision':'gripper';
+    base.position.set(x,0,z);base.rotation.y=yaw;
+    parent.add(base);base.add(plane);
+    const span=Math.hypot(x,z);
+    plane.position.x=span;
+    cylinder(base,.264,.119,graphite,0,.309,0);
+    cylinder(base,.195,.364,white,0,.546,0);
+    cylinder(base,.219,.061,steel,0,.693,0);
+    function link(length,r){
+      const part=new THREE.Group();plane.add(part);
+      rounded(part,length,r*1.38,r*1.5,white,length*.5,0,0);
+      box(part,length*.58,r*.64,r*1.53,steel,length*.49,0,0);
+      cylinder(part,r,r*2.04,graphite,0,0,0).rotation.x=Math.PI/2;
+      for(const sign of [-1,1]){
+        cylinder(part,r*.72,.023,steel,0,0,sign*r).rotation.x=Math.PI/2;
+        ring(part,r*.556,.011,amber,0,0,sign*(r+.016));
+      }
+      tube(part,[[0,0,-r],[.12,.13,-r],[length*.73,.13,-r],[length,0,-r]],.019,rubber);
+      kit.batchEnamel(part,true);
+      return part;
+    }
+    const a=vision?.786:1.031,b=vision?.64:.89;
+    const move=armDrive(link(a,.132),link(b,.117),-span,.75,0,a,b);
+    const wrist=new THREE.Group();
+    wrist.name=vision?'Tracking microscope':'Chuck gripper';
+    plane.add(wrist);
+    cylinder(wrist,.094,.19,graphite).rotation.x=Math.PI/2;
+    if(vision){
+      const lens=sensor(wrist,0,0,0);
+      lens.rotation.y=Math.PI/2;lens.scale.setScalar(.604);
+      ring(wrist,.094,.012,glow,.203,0,0).rotation.y=Math.PI/2;
+    }else{
+      box(wrist,.125,.197,.136,graphite,0,-.121,0);
+      for(const sign of [-1,1]){
+        box(wrist,.085,.128,.027,steel,0,-.262,sign*.08);
+        box(wrist,.078,.038,.02,black,0,-.289,sign*.072);
+      }
+    }
+    batchStatic(wrist);
+    const c=Math.cos(yaw),s=Math.sin(yaw);
+    return (chuck,engage)=>{
+      const tx=chuck.x*c-chuck.z*s,tz=chuck.x*s+chuck.z*c;
+      const reach=vision?.516+.22*(1-engage):.282;
+      const rise=vision?.169+.11*(1-engage):.286;
+      wrist.position.set(tx-reach,chuck.y+rise,tz);
+      if(vision)wrist.rotation.z=-Math.atan2(rise,reach);
+      move(wrist.position.x,wrist.position.y,tz);
+    };
+  }
   function visionCell(g){
     g.userData.equipment='four-direction-vision-and-pick-place';
     g.userData.alignment=alignmentSample;
@@ -339,8 +389,12 @@ function createFactory(){
     kit.batchEnamel(chuck);
     ring(chuck,.141,.012,glow,0,.127,0).rotation.x=Math.PI/2;
     // The four bases form a compass around the shared alignment fixture.
-    const specs=[['west',-1.65,0,0,'gripper',.72],['east',1.65,0,Math.PI,'gripper',.72],['north',0,-1.2,-Math.PI/2,'vision',.65],['south',0,1.2,Math.PI/2,'vision',.6]];
-    specs.forEach(([direction,x,z,yaw,tool,scale],i)=>robot(g,x,z,scale,{name:`vision-robot-${direction}`,yaw,tool,phase:i*1.6}));
+    const handlers=[
+      alignmentArm(g,'west',-1.65,0,0,false),
+      alignmentArm(g,'east',1.65,0,Math.PI,false),
+      alignmentArm(g,'north',0,-1.2,-Math.PI/2,true),
+      alignmentArm(g,'south',0,1.2,Math.PI/2,true)
+    ];
     for(const x of [-1.55,1.55]){
       rounded(g,.7,.11,.46,graphite,x,.38,.93);
       for(const dx of [-.17,.17])rounded(g,.16,.07,.18,white,x+dx,.48,.93);
@@ -350,14 +404,6 @@ function createFactory(){
     const pulse=new THREE.MeshBasicMaterial({color:0x80ddf0,transparent:true,opacity:.13,side:THREE.DoubleSide,depthWrite:false});
     const scan=mesh(g,new THREE.CylinderGeometry(.085,.235,.949,24,1,true),pulse,0,1.955,-.153);
     scan.rotation.x=-.174;scan.castShadow=scan.receiveShadow=false;scan.name='vision-scan';
-    const align=t=>{
-      const {dx,dy,dz,score,locked}=alignmentSample(t);
-      chuck.position.set(dx*.009,1.338+.012*dz,dy*.009);
-      chuck.rotation.set(dy*.014,0,-dx*.011);
-      optic.material.color.copy(locked?green.color:aqua.color);
-      pulse.opacity=.026+.081*score;
-    };
-    align(0);animateStation(g,align);
     for(const x of [-1.6,1.6])column(g,x,.2,-1.5,3.05);
     box(g,3.3,.12,.12,aluminum,0,3.25,-1.5);
     for(const x of [-.38,.38])box(g,.075,.12,1.2,steel,x,3.25,-.9);
@@ -382,7 +428,16 @@ function createFactory(){
     const points=[];
     for(const x of [-.35,.35])for(const z of [-.25,.25])points.push(origin,new THREE.Vector3(x,1.2,z));
     const sights=new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(points),sightMaterial);g.add(sights);
-    animateStation(g,t=>{lightMaterial.emissiveIntensity=.65+Math.sin(t*1.2)*.15;sightMaterial.opacity=.18+(Math.sin(t*1.2)+1)*.035;});
+    const align=t=>{
+      const {dx,dy,dz,locked,engage,capture}=alignmentSample(t);
+      chuck.position.set(dx*.014*engage,1.338+dz*.012*engage+.135*(1-engage),dy*.014*engage);
+      for(const move of handlers)move(chuck.position,engage);
+      optic.material.color.copy(locked?green.color:aqua.color);
+      lightMaterial.emissiveIntensity=.32+engage*.34+capture*1.74;
+      pulse.opacity=(.044+capture*.209)*engage;
+      sightMaterial.opacity=(.138+capture*.359)*engage;
+    };
+    align(0);animateStation(g,align);
     for(const side of [-1,1]){
       const x=1.107*side,y=2.51,z=-1.37;
       box(g,.11,.351,.113,steel,x,3.058,z);
@@ -638,6 +693,45 @@ function createFactory(){
   const portfolio=stage.parentElement;
   const dispatch=document.querySelector('#dispatch');
   const inspect=document.querySelector('#equipment-zoom');
+  const inspection=document.querySelector('#inspection');
+  const finder=inspection.querySelector('.viewfinder');
+  const channel=finder.querySelector('.camera-id');
+  const region=inspection.querySelector('.reading span');
+  const status=inspection.querySelector('b');
+  const probe=new THREE.PerspectiveCamera(49,2,.03,7);
+  const focusPoint=new THREE.Vector3(),clearColor=new THREE.Color();
+  // A second, scissored view of just the car. No canvas readback, second
+  // WebGL context, or duplicate factory render. The optical wrist supplies
+  // both the eye and the centre of the reticle in station coordinates.
+  function showInspection(on,w,h){
+    const station=road.tools[state.active]?.auxiliary;
+    const view=station?.userData.view;
+    inspection.hidden=!on||!view;
+    if(inspection.hidden)return;
+    const {phase,zone,index,capture}=inspectionSample(time);
+    if(status.textContent!==phase||region.textContent!==zone){
+      status.textContent=phase;
+      region.textContent=zone;
+      channel.textContent='VISION  0'+(index+1)+'/04';
+      inspection.toggleAttribute('data-capture',capture);
+    }
+    const rect=finder.getBoundingClientRect();
+    const y=h-rect.bottom;
+    probe.position.copy(view.eye).add(station.position);
+    probe.lookAt(focusPoint.copy(view.target).add(station.position));
+    probe.aspect=rect.width/rect.height;
+    probe.updateProjectionMatrix();
+    const alpha=renderer.getClearAlpha();
+    renderer.getClearColor(clearColor);
+    renderer.setClearColor(0x112233,1);
+    renderer.setScissorTest(true);
+    renderer.setScissor(rect.left,y,rect.width,rect.height);
+    renderer.setViewport(rect.left,y,rect.width,rect.height);
+    renderer.render(road.vehicle.car,probe);
+    renderer.setScissorTest(false);
+    renderer.setViewport(0,0,w,h);
+    renderer.setClearColor(clearColor,alpha);
+  }
   let focus=0,zoom=0,inspecting=false,hitKey='';
   function setInspection(on){
     inspecting=on;
@@ -709,6 +803,7 @@ function createFactory(){
   }
   function select(){
     const entering=previousMode!==state.mode;
+    inspection.hidden=true;
     setInspection(false);
     if(entering)zoom=0;
     inspect.hidden=true;
@@ -801,6 +896,7 @@ function createFactory(){
       const mapRect=overview||shot?.match?lineMap.getBoundingClientRect():null;
       road.draw(camera,w,h,state.portrait,dolly,time,renderOptics,quality,moving,
         {overview,shot,mapRect,delivered:state.delivered,focus,zoom});
+      showInspection(!overview&&!shot&&!zoom&&!inspecting&&!travelling&&!drag,w,h);
       inspect.hidden=overview||!!shot||travelling;
       if(!inspect.hidden&&!zoom)locateEquipment(w,h);
       if(driveTime===dispatchDuration)revealPlan();
@@ -868,7 +964,7 @@ function createFactory(){
   document.addEventListener('visibilitychange',wake);
   window.addEventListener('factory-resume',wake);
   canvas.addEventListener('webglcontextlost',e=>{
-    e.preventDefault();disposed=true;setInspection(false);inspect.hidden=true;
+    e.preventDefault();disposed=true;setInspection(false);inspect.hidden=inspection.hidden=true;
     cancelAnimationFrame(raf);fail('WebGL context lost');
   });
   setResolution();select();if(visible3D())draw();labelMotion();

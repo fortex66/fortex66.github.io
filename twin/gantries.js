@@ -203,7 +203,7 @@ export function buildGantry(parent,kit,index){
     // Stop travelling at hand-off, then reel in before the camera passes.
     const lift=smootherstep(-offset,0,tail?4.7:6.1);
     const z=Math.min(3.18,Math.max(0,offset))+contact[2];
-    const y=lerp(contact[1]+.51*smootherstep(offset,3.08,5.6),6.48,lift);
+    const y=lerp(contact[1],6.48,lift);
     yoke.position.set(0,y,z);
     upper.position.z=lower.position.z=collar.position.z=hose.position.z=trolley.position.z=z+mastZ;
     const bottom=y+.415,height=6.954-bottom;

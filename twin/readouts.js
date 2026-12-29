@@ -21,7 +21,10 @@ export function instrumentation(station, id, arm, plc, kit) {
       ['ROBOT R',[1.46,1.6,-.18],'Ready']
     ],
     vision: [
-      ['ALIGN',[0,2.74,-.15],t=>station.userData.alignment(t).phase],
+      ['ALIGN',[0,2.74,-.15],t=>{
+        const {phase,capture,step}=station.userData.alignment(t);
+        return capture>.04?'Shot '+step+'/4':phase;
+      }],
       ['X OFFSET',[0,1.24,.3],t=>station.userData.alignment(t).dx.toFixed(2)+' µm'],
       ['FOCUS',[1.65,1.46,0],t=>Math.round(station.userData.alignment(t).score*100)+'%']
     ],

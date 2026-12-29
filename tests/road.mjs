@@ -4,6 +4,33 @@ import assert from 'node:assert/strict';
 import {PerspectiveCamera,OrthographicCamera,Vector3} from '../vendor/three.module.min.js';
 import {followRoad,frameRoad,framePlan} from '../twin/road.js';
 import {departureAt,dispatchDuration,frameDeparture} from '../twin/dispatch.js';
+import {inspectionSample} from '../twin/line-arms.js';
+import {alignmentSample} from '../twin/process-units.js';
+
+// Every exposure must happen after motion has settled, not mid-correction.
+for(const hz of [30,60,120]){
+  const shots=new Map(),areas=new Set();
+  for(let frame=0;frame<9.6*hz;frame++){
+    const t=frame/hz;
+    const inspection=inspectionSample(t);
+    if(inspection.capture){
+      assert.equal(inspection.move,1);
+      areas.add(inspection.zone);
+    }
+    if(t>=5.7)continue;
+    const {step,settled,capture,dx,dy,dz}=alignmentSample(t+2.9);
+    if(capture<=0)continue;
+    assert.ok(settled);
+    const pose=[dx,dy,dz];
+    if(shots.has(step))assert.deepEqual(pose,shots.get(step));
+    shots.set(step,pose);
+  }
+  assert.equal(areas.size,4);
+  assert.deepEqual([...shots.keys()],[1,2,3,4]);
+  for(let i=2;i<=4;i++){
+    assert.ok(Math.hypot(...shots.get(i))<Math.hypot(...shots.get(i-1)));
+  }
+}
 
 const camera=new PerspectiveCamera(),point=new Vector3();
 const sizes=[[2560,1080],[1440,900],[1920,1080],[1024,768],[768,1024],[390,844],[320,568],[844,390]];

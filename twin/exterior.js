@@ -92,6 +92,11 @@ export function buildExterior(parent,kit){
       for(const dx of [-1.52,0,1.52])bar(1.184,.416,.059,black,x*s+dx,2.603,-111.46);
       bar(5.48,.211,1.15,blue,x*s,4.619,-111.797);
       bar(3.79,.049,.067,ice,x*s,4.488,-112.289);
+      top(8.74,7.5,light,x*s,-.004,-112.55);
+      for(const d of sides){
+        bar(.08,.26,.061,amber,x*s+2.44*d,3.89,-111.395);
+        for(const y of [.56,.99])bar(.172,.17,.302,trim,x*s+2.54*d,y,-111.436);
+      }
       for(const d of [-2.54,2.54])bar(.162,1.26,.294,yellow,x*s+d,.635,-111.436);
     }
     for(const x of [7.13,19.41]){
@@ -240,32 +245,199 @@ export function buildExterior(parent,kit){
       top(14,15,light,x,-.003,z+2.56);
     }
   }
-  // A belt of planted islands separates the access roads from the other
-  // buildings. Faceted leaf clusters share geometry and baked colours.
-  const grass=flat(0x253e44);
-  const greens=[0x1b3f44,0x315359,0x335c60].map(c=>standard(c,.12,.78));
-  const foliage=geom('yard-crown',()=>new THREE.IcosahedronGeometry(1,1));
-  function tree(x,z){
-    const h=3.84+random()*2.766;
-    post(.141,h*.68,trim,x,h*.34,z);
-    for(let i=0;i<4;i++){
-      const a=i*2.08;
-      const p=mesh(fixed,foliage,greens[i%3],x+Math.cos(a)*.63,h*(.59+.093*i),z+Math.sin(a)*.66);
-      p.rotation.set(random()*.83,random()*6.28,random()*.343);
-      p.scale.set(.224*h,.226*h,.264*h);
+  // Completed cars wait under photovoltaic shelters on either side of
+  // the test lane. The shells share two small lofts, including the windows.
+  function shell(name,sections){
+    return geom('yard-'+name,()=>{
+      const vertices=[],indices=[];
+      for(const [z,y,w,topY,topW] of sections){
+        const n=vertices.length/3;
+        vertices.push(-w,y,z,w,y,z,topW,topY,z,-topW,topY,z);
+        if(n)for(let i=0;i<4;i++){
+          const a=n+i,b=n+(i+1)%4;
+          indices.push(a-4,b-4,b,b,a,a-4);
+        }
+      }
+      const end=vertices.length/3-4;
+      indices.push(0,2,1,0,3,2,end,end+1,end+2,end,end+2,end+3);
+      const g=new THREE.BufferGeometry();
+      g.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
+      g.setAttribute('uv',new THREE.BufferAttribute(new Float32Array(vertices.length/3*2),2));
+      g.setIndex(indices);
+      const skin=g.toNonIndexed();
+      skin.computeVertexNormals();
+      return skin;
+    });
+  }
+  const body=shell('body',[[-2.23,.28,.82,.83,.87],[-1.67,.22,.96,.95,.95],
+    [-.98,.22,.96,1.02,.95],[1.84,.22,.96,1.02,.95],[2.21,.34,.87,.98,.88]]);
+  const cabin=shell('cabin',[[-1.24,.97,.91,1.01,.89],[-.47,.96,.91,1.55,.76],
+    [1.49,.96,.91,1.55,.76],[1.99,.96,.91,1.02,.89]]);
+  const red=flat(0xd43a34);
+  const rims=map((c,w,h)=>{
+    c.fillStyle='#111825';c.fillRect(0,0,w,h);
+    c.translate(w/2,h/2);
+    c.strokeStyle='#9aa8b4';c.lineWidth=6;
+    c.beginPath();c.arc(0,0,w*.319,0,2*Math.PI);c.stroke();
+    for(let i=0;i<5;i++){
+      c.rotate(Math.PI*.4);
+      c.fillStyle='#8b9ba7';c.fillRect(-5,0,10,h*.317);
     }
-    top(10,8,shade,x,-.002,z);
+    c.fillStyle='#ced4d9';c.beginPath();c.arc(0,0,11,0,2*Math.PI);c.fill();
+  },128,128);
+  const wheel=geom('yard-wheel',()=>new THREE.CircleGeometry(.354,16));
+  const paints=[kit.white,blue,zinc,slate];
+  function parked(x,z,paint){
+    mesh(fixed,body,paint,x,0,z);
+    mesh(fixed,cabin,trim,x,0,z);
+    bar(1.55,.078,2.07,paint,x,1.56,z+.5);
+    bar(1.76,.167,4.43,black,x,.278,z);
+    bar(1.79,.075,.212,steel,x,.388,z-2.141);
+    bar(1.48,.164,.084,trim,x,.532,z+2.194);
+    bar(.469,.123,.054,ivory,x,.532,z+2.245);
+    bar(1.52,.078,.285,paint,x,1.57,z+1.562);
+    bar(1.72,.184,.064,trim,x,.678,z-2.243);
+    bar(1.71,.084,.063,red,x,.85,z+2.223);
+    for(const s of sides){
+      bar(.099,.091,2.197,trim,x+s*.934,.31,z);
+      bar(.113,.043,3.56,steel,x+s*.907,1.01,z+.322);
+      bar(.068,.089,.53,red,x+s*.894,.863,z+1.947);
+      bar(.245,.112,.187,paint,x+s*.946,1.125,z-.822);
+      bar(.436,.064,.07,ice,x+s*.624,.734,z-2.251);
+      bar(.111,.6,.13,paint,x+s*.844,1.25,z+.475).rotation.z=s*.26;
+      for(const d of sides){
+        const wz=z+1.415*d;
+        post(.35,.223,black,x+s*.896,.343,wz).rotation.z=Math.PI/2;
+        mesh(fixed,wheel,rims,x+s*1.011,.343,wz).rotation.y=s*Math.PI/2;
+        bar(.052,.043,.204,trim,x+s*.946,.875,z+.181+d*.51);
+      }
+    }
+    top(5.34,9.1,shade,x,.012,z);
+    top(4.72,8.2,shade,x,.014,z);
+  }
+  for(const s of sides){
+    for(const z of [-128,-144]){
+      const cx=20.7*s;
+      top(34,12,shade,cx,-.002,z);
+      bar(22.7,.177,5.94,trim,cx,3.37,z);
+      for(const d of sides){
+        bar(22.8,.241,.119,steel,cx,3.39,z+d*2.99);
+        bar(22.44,.049,.051,ice,cx,3.246,z+d*2.92);
+      }
+      for(let i=0;i<5;i++){
+        const x=s*(9.5+5.6*i);
+        bar(.36,.514,.482,slate,x,.257,z);
+        bar(.158,3.22,.259,zinc,x,1.61,z);
+        bar(.18,.17,5.81,zinc,x,3.21,z);
+        for(const d of sides)bar(.107,.116,2.35,zinc,x,2.811,z+d*1.092).rotation.x=-d*.32;
+        if(i<4)top(5.49,5.74,solar,x+s*2.8,3.478,z);
+      }
+      for(let i=0;i<8;i++){
+        const x=s*(10.9+i*2.8);
+        const slot=i+(s<0?1:0)+(z<-140?2:0);
+        if(slot%3!==1)parked(x,z,paints[slot%paints.length]);
+      }
+    }
+  }
+
+  // High-level glazed passage links the service halls. Keep a clear line
+  // of sight through the exit to the ridgeline beyond the campus.
+  bar(18.32,3.1,4.25,blue,0,7.34,-198);
+  face(18.1,2.52,glass,0,7.37,-195.86,0);
+  for(const y of [5.91,8.83])bar(18.48,.253,4.95,zinc,0,y,-198);
+  bar(18.13,.073,.086,ice,0,5.77,-195.59);
+  for(const s of sides){
+    for(const x of [4.25,7.64]){
+      bar(.684,5.96,.892,slate,x*s,2.98,-198);
+      bar(.09,4.23,.089,ice,x*s,3.6,-197.532);
+    }
+    for(let i=0;i<4;i++)bar(.174,3,.181,trim,s*(.18+i*2.24),7.37,-195.75);
+  }
+
+  // Staggered office wings behind the shelters give the orbit depth.
+  // Slab edges, lit glass and a recessed lobby read at both camera scales.
+  for(const s of sides){
+    const x=s*54,z=s<0?-133:-151;
+    const floors=s<0?5:3;
+    bar(23.9,4,29,trim,x,2,z);
+    top(44,58,shade,x,-.004,z);
+    for(let i=0;i<floors;i++){
+      const y=4+i*3.44;
+      bar(25,3.44,30,blue,x,y+1.72,z);
+      bar(25.7,.38,30.7,zinc,x,y,z);
+      for(let j=-1;j<2;j++){
+        face(9.83,2.72,glass,x-s*12.526,y+1.72,z+10*j,-s*Math.PI/2);
+        for(const d of sides)face(8.18,2.72,glass,x+8.3*j,y+1.72,z+d*15.03,d===1?0:Math.PI);
+      }
+      if(i===0||i===floors-1)bar(.082,.093,30.47,ice,x-s*12.861,y-.21,z);
+    }
+    const roof=4+floors*3.44;
+    bar(25.84,.67,30.84,slate,x,roof,z);
+    bar(12,2.14,21,zinc,x+s*3,roof+1,z);
+    for(let j=-5;j<=5;j++)bar(.39,roof-4,.202,trim,x-s*12.704,roof/2+2,z+j*3);
+    for(let j=-2;j<=2;j++){
+      bar(1.1,4.02,1,zinc,x-s*12,2,z+j*6);
+      if(j<2)face(5.52,3.1,glass,x-s*11.99,1.63,z+j*6+3,-s*Math.PI/2);
+    }
+  }
+  // Crossed leaf sprays follow the branch tips. A single cutout texture
+  // gives a broken silhouette even in the close shot past the office.
+  const grass=flat(0x283f40);
+  const leaves=map((c,w,h)=>{
+    c.translate(w/2,h/2);
+    for(let i=0;i<64;i++){
+      const angle=i*2.4,r=64*Math.sqrt(random());
+      const x=Math.cos(angle)*r,y=Math.sin(angle)*r;
+      for(let j=0;j<32;j++){
+        const a=random()*Math.PI*2,d=random()*22;
+        const u=x+Math.cos(a)*d,v=y+Math.sin(a)*d;
+        const l=Math.round(26-v*.12+random()*13-d*.35);
+        c.fillStyle='hsl('+(154+random()*12)+', 25%, '+l+'%)';
+        c.beginPath();c.ellipse(u,v,3+random()*4,2+random()*2,a,0,Math.PI*2);c.fill();
+      }
+    }
+  },192,192);
+  leaves.alphaTest=.45;
+  leaves.side=THREE.DoubleSide;
+  const lowerLeaves=leaves.clone();
+  lowerLeaves.color.set(0x9aaba8);
+  const wood=standard(0x463e39,.03,.91);
+  const limb=geom('yard-limb',()=>new THREE.CylinderGeometry(.38,1,1,6,1,true));
+  const up=new THREE.Vector3(0,1,0);
+  function tree(x,z,planted=true){
+    const h=4.56+random()*2.12,spread=h*(.24+random()*.13),phase=random()*6.28;
+    const trunk=mesh(fixed,limb,wood,x,h*.38,z);
+    trunk.scale.set(.152,h*.76,.152);
+    for(let i=0;i<8;i++){
+      const angle=phase+i*2.4;
+      const reach=spread*(.45+random()*.28)*(1-i*.082);
+      const dx=Math.cos(angle)*reach,dz=Math.sin(angle)*reach;
+      const root=h*(.25+.047*i),dy=h*(.22+random()*.08);
+      const branch=mesh(fixed,limb,wood,x+dx*.5,root+dy*.5,z+dz*.5);
+      const axis=new THREE.Vector3(dx,dy,dz);
+      branch.scale.set(.067,axis.length(),.067);
+      branch.quaternion.setFromUnitVectors(up,axis.normalize());
+      const width=spread*(1.23+random()*.5);
+      for(let j=0;j<3;j++){
+        const spray=mesh(fixed,panel,i<4?lowerLeaves:leaves,x+dx,root+dy,z+dz);
+        spray.rotation.set(j===2?1.24:.43-random()*.86,angle+j*1.57,random()-.5,'YXZ');
+        spray.scale.set(width,width*(.85+random()*.4),1);
+      }
+    }
+    top(9,7,shade,x,planted ? .178 : -.002,z);
   }
   for(const s of sides){
     for(const z of [-114,-152]){
-      bar(43.146,.161,4.6,slate,s*43.75,.051,z);
-      bar(42.91,.096,4.38,grass,s*43.75,.12,z);
-      for(let i=0;i<6;i++)tree(s*(24.26+i*7.46),z);
+      const short=z===-152||s<0;
+      const width=short?17.56:43.146,x=s*(22.177+width/2);
+      bar(width,.161,4.6,slate,x,.051,z);
+      bar(width-.24,.096,4.38,grass,x,.12,z);
+      for(let i=0;i<(short?3:6);i++)tree(s*(24.26+i*(short?6.34:7.46)),z);
     }
     bar(7.412,.135,122.35,slate,s*39.74,.052,-47.5);
     bar(7.12,.092,122.07,grass,s*39.74,.118,-47.5);
     for(let i=0;i<16;i++)tree(s*(38+random()*3.417),10-i*7.48);
-    for(let i=0;i<8;i++)tree(s*(6.65+random()*1.42),-157.3-i*7.4);
+    for(let i=0;i<8;i++)tree(s*(6.65+random()*1.42),-157.3-i*7.4,false);
   }
   // Far service halls and a two-layer mountain silhouette frame the drive
   // out. Fog is left to the main camera so it follows the crane movement.
@@ -323,9 +495,13 @@ export function buildExterior(parent,kit){
   for(const [r,h,color] of [[220,38,0x385875],[276,59,0x54728b]]){
     const positions=[];
     let prev;
-    for(let i=0;i<=192;i++){
-      const a=Math.PI*2*i/192;
-      const v=[Math.cos(a)*r,h*(.56+.14*Math.cos(a*9)+.13*Math.sin(a*13)+random()*.15),-48+Math.sin(a)*r];
+    // Continuous rolling ridges with different profiles at each depth.
+    // Reduce the amplitude at each frequency to avoid sharp sawtooth peaks.
+    for(let i=0;i<=640;i++){
+      const a=Math.PI*2*i/640;
+      const ridge=.59+.132*Math.cos(a*9+r)+.084*Math.sin(a*13+h)
+        +.029*Math.sin(a*28+r)+.014*Math.cos(a*57+h)+.006*Math.sin(a*103+r);
+      const v=[Math.cos(a)*r,h*ridge,-48+Math.sin(a)*r];
       if(prev){
         const p=[prev[0],-.2,prev[2]],q=[v[0],-.2,v[2]];
         positions.push(...p,...v,...prev,...p,...q,...v);
@@ -334,7 +510,18 @@ export function buildExterior(parent,kit){
     }
     const geo=new THREE.BufferGeometry();
     geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
-    const m=flat(color);m.side=THREE.DoubleSide;
+    // Cool valleys and lighter upper slopes keep separate ridges readable
+    // through the distance fog. Vary the colours per vertex, not per face.
+    const colors=[],base=new THREE.Color(color),haze=new THREE.Color(0xbed3e2);
+    const tint=new THREE.Color();
+    for(let i=0;i<positions.length;i+=3){
+      const x=positions[i],y=positions[i+1],z=positions[i+2];
+      const height=Math.max(0,y/h);
+      const slope=Math.sin(x*.146+z*.073)*.035+Math.cos(x*.112-z*.09)*.049;
+      tint.copy(base).lerp(haze,.31*(1-height)+slope).toArray(colors,i);
+    }
+    geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+    const m=flat(0xffffff);m.vertexColors=true;m.side=THREE.DoubleSide;
     mesh(parent,geo,m).castShadow=false;
   }
   fixed.traverse(o=>{o.castShadow=false;});
