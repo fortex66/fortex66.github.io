@@ -91,7 +91,10 @@ bayMap.addEventListener('pointerleave',()=>previewBay(active));
 mapHint.addEventListener('click',()=>openBay(active));
 const cue=document.querySelector('#scroll-cue');
 const roadCue=document.querySelector('#road-cue');
-const state=window.factoryState={mode,zone,active};
+// Use the OS preference as the initial value. Input and rendering must
+// follow the same setting after the visitor explicitly chooses Play.
+const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
+const state=window.factoryState={mode,zone,active,paused:reducedMotion.matches};
 let followed=false;
 const touch=matchMedia('(pointer:coarse)');
 const viewport=window.matchMedia('(max-aspect-ratio: 1/1), (max-width: 650px) and (min-height: 501px)');
@@ -220,17 +223,23 @@ function step(direction){
   visit(i,true);
 }
 // A trackpad gesture can send a tail of tiny events after the fingers lift.
-const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
 let wheelSum=0,lastWheel=0,lastChange=0,locked=false,swipeStart=null;
 function resetGesture(){
   wheelSum=lastWheel=lastChange=0;
   locked=false;
   swipeStart=null;state.drag=0;
 }
+function setPaused(paused){
+  resetGesture();
+  state.paused=paused;
+  window.dispatchEvent(new Event('factory-motion'));
+}
+motion.addEventListener('click',()=>setPaused(!state.paused));
+reducedMotion.addEventListener('change',e=>setPaused(e.matches));
 const canBrowse=()=>['road','factory','project'].includes(mode)&&!dialog.open;
 function browse(direction){
   const next=active+direction;
-  if(mode==='road'&&next===stops.length&&!reducedMotion.matches){
+  if(mode==='road'&&next===stops.length&&!state.paused){
     window.dispatchEvent(new Event('factory-dispatch'));
     return;
   }
@@ -245,7 +254,7 @@ window.addEventListener('wheel',e=>{
   const now=performance.now();
   const delta=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?innerHeight:1);
   const reverse=wheelSum*delta<0;
-  const touring=mode!=='project'&&!reducedMotion.matches;
+  const touring=mode!=='project'&&!state.paused;
   // One sweep includes the trackpad's decaying tail. A deliberate reversal
   // can interrupt the move, even while the carrier is still approaching.
   const fresh=now-lastWheel>200;
@@ -277,7 +286,7 @@ window.addEventListener('touchstart',e=>{
 portfolio.addEventListener('touchmove',e=>{
   if(!swipeStart||!canBrowse()||e.touches.length!==1)return;
   if(e.cancelable)e.preventDefault();
-  if(mode==='road'||mode==='factory'){
+  if(!state.paused&&(mode==='road'||mode==='factory')){
     const dx=swipeStart.x-e.touches[0].clientX,dy=swipeStart.y-e.touches[0].clientY;
     const drag=Math.abs(dy)>Math.abs(dx)?dy:dx;
     state.drag=Math.max(-.52,Math.min(.52,drag/Math.max(320,innerHeight*.72)));

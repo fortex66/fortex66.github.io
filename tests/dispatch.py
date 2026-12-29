@@ -20,6 +20,10 @@ with sync_playwright() as p:
         source = source.replace("window.dispatchEvent(new CustomEvent('factory-ready'", """
           window.qa={
             road, draw, advanceDeparture,
+            roadPose(){
+              const car=road.vehicle.car.getWorldPosition(camera.position.clone());
+              return [car.z,camera.position.z];
+            },
             get t(){return driveTime;},
             at(t){driveTime=t;draw();},
             shutter(){return road.carrier.parent.getObjectByName('Dispatch shutter').children;},
@@ -35,6 +39,27 @@ with sync_playwright() as p:
     motion = page.locator('#motion-toggle')
     expect(button).to_be_hidden()
     assert page.evaluate("qa.road.tools[0].auxiliary.children.length===4")
+
+    # Keep the OS preference set to reduce. A visitor who presses Play
+    # should see the car and camera travel together, even on a wheel reversal.
+    def wheel_frame(delta, target):
+        page.mouse.wheel(0, delta)
+        page.wait_for_function('i => factoryState.active===i', arg=target)
+        return page.evaluate('() => {qa.draw(.05);return qa.roadPose()}')
+
+    expect(motion).to_have_attribute('aria-pressed', 'true')
+    first = page.evaluate('qa.roadPose()')
+    second = wheel_frame(100, 1)
+    assert all(b < a for a, b in zip(first, second))
+    for _ in range(2):
+        motion.click()
+        expect(motion).to_have_attribute('aria-pressed', 'false')
+        moving = wheel_frame(-100, 0)
+        assert all(b < mid < a for a, b, mid in zip(first, second, moving)), moving
+        motion.click()
+        expect(motion).to_have_attribute('aria-pressed', 'true')
+        assert wheel_frame(100, 1) == second
+
     page.keyboard.press('End')
     page.evaluate('qa.draw()')
     expect(button).to_have_text('Play drive-out')
@@ -107,5 +132,5 @@ with sync_playwright() as p:
     expect(page).to_have_url(url + '/#overview')
     expect(page.locator('#bay-map [aria-current]')).to_be_focused()
     assert not errors, errors
-    print('PASS industrial arms, automatic and explicit drive-out, shutter, wheels, overview, replay, pause, reverse and skip')
+    print('PASS reduced motion override for wheel travel, automatic and explicit drive-out, shutter, wheels, overview, replay, pause, reverse and skip')
     browser.close()
