@@ -173,6 +173,33 @@ with sync_playwright() as p:
             return true;
         });
     }""")
+    # The left-side mechanisms must stay registered to their fixtures when
+    # revisiting a bay, including the two outer alignment positions.
+    assert page.evaluate("""() => {
+        const {tools}=equipmentQA.road;
+        const vision=tools[3],dispenser=tools[4],water=tools[5];
+        const clamps=vision.bench.getObjectsByProperty('name','Locating clamp');
+        const nest=vision.bench.getObjectByName('Transfer nest');
+        const slide=dispenser.bench.getObjectByName('Dispense slide');
+        const nozzle=dispenser.bench.getObjectByName('Retractable dispenser');
+        const tanks=water.bench.getObjectsByProperty('name','Vessel sight glass');
+        if(clamps.length!==2 || tanks.length!==2)return false;
+        const contacted=new Set();
+        for(let i=0;i<=160;i++){
+            const t=.05*i;
+            vision.operate(t);dispenser.operate(t);water.operate(t);
+            for(const [j,c] of clamps.entries()){
+                if(c.position.y>=0)continue;
+                if(Math.abs(nest.position.x-(j?1.13:-1.13))>.001)return false;
+                contacted.add(j);
+            }
+            if(Math.abs(slide.position.x-nozzle.position.x)>.001)return false;
+            const volume=tanks.reduce((sum,g)=>sum+g.children[0].scale.y,0);
+            if(Math.abs(volume-.978)>.001)return false;
+        }
+        for(const tool of [vision,dispenser,water])tool.operate(0);
+        return contacted.size===2;
+    }""")
     assert page.evaluate("""() => {
         const {stations,road:{bays,tools,carrier,planCamera}}=equipmentQA;
         if(bays.length!==11 || tools.filter(Boolean).length!==11 ||

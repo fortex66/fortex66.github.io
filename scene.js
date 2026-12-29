@@ -14,6 +14,7 @@ import {buildControls} from './twin/control-units.js';
 import {buildProcessUnit} from './twin/process-units.js';
 import {buildStudyUnit} from './twin/study-units.js';
 import {buildSupply} from './twin/supply.js';
+import {buildChassis} from './twin/chassis.js';
 import {buildVehicle,vehicleContact} from './twin/bodywork.js';
 import {buildCarrier} from './twin/carrier.js';
 import {buildFixture} from './twin/fixtures.js';
@@ -92,7 +93,7 @@ function createFactory(){
   kit.light=new THREE.MeshBasicMaterial({color:0xf6fcff,toneMapped:false,fog:false});
   kit.orange=standard(0xff941a,.23,.33);
   let road,benchBuilt=false;
-  const builders={buildAisle,buildWorks,buildExterior,buildSky,frameDeparture,buildVehicle,vehicleContact,buildCarrier,buildLineArms,buildAuxiliaryArms,buildGantry,buildFitter,buildLineServices,buildSupply,planting,buildControls,buildProcessUnit,buildStudyUnit};
+  const builders={buildAisle,buildWorks,buildExterior,buildSky,frameDeparture,buildVehicle,vehicleContact,buildCarrier,buildLineArms,buildAuxiliaryArms,buildGantry,buildFitter,buildLineServices,buildSupply,buildChassis,planting,buildControls,buildProcessUnit,buildStudyUnit};
   function platform(stop,index){
     const group=new THREE.Group();
     group.name='station-'+stop.id;
