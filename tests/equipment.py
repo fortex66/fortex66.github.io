@@ -222,23 +222,73 @@ with sync_playwright() as p:
         const nest=vision.bench.getObjectByName('Transfer nest');
         const slide=dispenser.bench.getObjectByName('Dispense slide');
         const nozzle=dispenser.bench.getObjectByName('Retractable dispenser');
+        const bead=dispenser.bench.getObjectByName('Metered bead').children[0].geometry;
+        const poses=['North','South','East','West'].map(direction=>{
+            const frame=vision.bench.getObjectByName('Alignment robot '+direction);
+            return {arm:frame.getObjectByName('Tool forearm'),samples:new Set()};
+        });
+        const lens=vision.bench.getObjectByName('Optical module');
         const tanks=water.bench.getObjectsByProperty('name','Vessel sight glass');
-        if(clamps.length!==2 || tanks.length!==2)return false;
+        if(clamps.length!==2 || tanks.length!==3)return false;
         const contacted=new Set();
+        const depth=[];
+        let last=0;
         for(let i=0;i<=160;i++){
             const t=.05*i;
             vision.operate(t);dispenser.operate(t);water.operate(t);
+            for(const {arm,samples} of poses)samples.add(arm.quaternion.toArray().join('/'));
+            if(i===8 && Math.abs(lens.position.x)>.002)throw Error('Lens off the optical axis at lock');
+            if(i===35 && lens.position.y<.7)throw Error('No lens pickup');
             for(const [j,c] of clamps.entries()){
                 if(c.position.y>=0)continue;
                 if(Math.abs(nest.position.x-(j?1.13:-1.13))>.001)return false;
                 contacted.add(j);
             }
             if(Math.abs(slide.position.x-nozzle.position.x)>.001)return false;
-            const volume=tanks.reduce((sum,g)=>sum+g.children[0].scale.y,0);
+            const count=bead.drawRange.count;
+            if(count>last && count<bead.index.count){
+                const end=bead.parameters.path.getPointAt(count/bead.index.count);
+                const tip=nozzle.position.clone().add(new equipmentQA.THREE.Vector3(0,.6175,.647));
+                if(end.distanceTo(tip)>.06)throw Error('Dispense path detached from tip');
+                depth.push(tip.z);
+            }
+            last=count;
+            // The first two tanks transfer fluid between them.
+            const volume=tanks.slice(0,2).reduce((sum,g)=>sum+g.children[0].scale.y,0);
             if(Math.abs(volume-.978)>.001)return false;
         }
         for(const tool of [vision,dispenser,water])tool.operate(0);
-        return contacted.size===2;
+        return contacted.size===2 && poses.every(p=>p.samples.size>5) &&
+            Math.max(...depth)-Math.min(...depth)>.32;
+    }""")
+    # The compact instruments replay the same physical cycle and cell scan
+    # on a revisit. Sample their canvas textures before the overview closes.
+    assert page.evaluate("""() => {
+        const {tool}=equipmentQA;
+        for(const [id,names] of [
+            ['battery',['BMS charge history','BMS cell voltages']],
+            ['embedded',['Dye recipe profile','Dye keypad readout']],
+            ['water',['Treatment overview','Remote pump feedback']],
+            ['vision',['Vision fiducials','Alignment residuals']]
+        ]){
+            const {bench,operate}=tool(id);
+            const screens=names.map(s=>bench.getObjectByName(s).material.map.image);
+            const sample=t=>{operate(t);return screens.map(s=>s.toDataURL())};
+            const a=sample(0),b=sample(2),c=sample(0);
+            if(a.some((data,i)=>data===b[i] || data!==c[i]))throw Error('Screen replay '+id);
+        }
+        const battery=tool('battery'),probe=battery.bench.getObjectByName('BMS cell scan');
+        const positions=new Set();
+        for(let i=0;i<12;i++){
+            battery.operate((i+.5)/1.5);
+            positions.add(probe.position.toArray().join('/'));
+        }
+        battery.operate(0);
+        const dye=tool('embedded'),key=dye.bench.getObjectByName('Recipe increment key');
+        dye.operate(14.5);
+        const pressed=key.position.z;
+        dye.operate(0);
+        return positions.size===12 && pressed<key.position.z;
     }""")
     assert page.evaluate("""() => {
         const {stations,road:{bays,tools,carrier,planCamera}}=equipmentQA;
@@ -401,10 +451,14 @@ with sync_playwright() as p:
     check_screen('dispensing-controller')
     assert page.evaluate('''() => {
         const g=equipmentQA.station('process'),tip=g.getObjectByName('dispensing-stream');
+        const nozzle=g.getObjectByName('dispensing-nozzle');
         return [0,3,9].every(t=>{
             equipmentQA.at(t);g.updateWorldMatrix(true,true);
             const local=g.worldToLocal(tip.getWorldPosition(tip.position.clone()));
-            return local.x>-.76 && local.x<.36 && local.z>-.17 && local.z<.57 && Math.abs(local.y-1.023)<.03;
+            const values=equipmentQA.values();
+            return local.x>-.76 && local.x<.36 && local.z>-.17 && local.z<.57 &&
+                Math.abs(local.y-1.035)<.03 && tip.visible===(Number(values[2])>0) &&
+                (tip.visible?nozzle.position.y<1.7:nozzle.position.y>1.8);
         });
     }''')
     # Large SCADA display is in front of treatment vessels, with a separate remote terminal.
@@ -423,9 +477,18 @@ with sync_playwright() as p:
         const gauges=station('water').getObjectsByProperty('name','tank-level-indicator');
         const {bench,operate}=tool('water');
         const glasses=bench.getObjectsByProperty('name','Vessel sight glass');
-        return gauges.length===3 && [0,1,3,10].every((t,i)=>{
+        const pumps=bench.getObjectsByProperty('name','Recirculation pump');
+        return pumps.length===2 && gauges.length===3 && [0,1,3,10].every((t,i)=>{
             at(t);operate(t);
             const [inlet,pump,command]=values();
+            const angles=pumps.map(o=>o.rotation.z);
+            operate(t+.1);
+            for(const [j,rotor] of pumps.entries()){
+                const expected=pump==='P-0'+(j+1)?-.51:0;
+                if(Math.abs(rotor.rotation.z-angles[j]-expected)>1e-6)
+                    throw Error('Pump motion disagrees with PLC at '+t);
+            }
+            operate(t);
             return inlet===Math.round(gauges[0].scale.y*100)+'%' &&
                 pump===['P-02','P-01','P-01','P-02'][i] &&
                 command===['Write','ACK','Online','ACK'][i] &&
@@ -436,6 +499,10 @@ with sync_playwright() as p:
     check_screen('Trend monitor')
     visit('embedded')
     check_screen('Dye cycle controller')
+    check_screen('Dye recipe profile')
+    assert page.evaluate("""() => [0,5,9,14.5].map(t=>{
+        equipmentQA.at(t);return equipmentQA.values()[1];
+    })""") == ['Heat','Hold','Cool','Edit']
     visit('journey')
     assert page.evaluate('equipmentQA.stations.filter(Boolean).length') == 11
     visit('battery')

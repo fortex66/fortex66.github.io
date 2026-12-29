@@ -373,150 +373,283 @@ function inferenceRack(b){
   });
 }
 
-// Bend a woven strip over the roller. Only the texture offset changes at
-// runtime, so the fabric can share the cabinet's static geometry batches.
-function fabric(b,x,dyed){
-  const r=.26,y=2.241,z=.34,bottom=.561;
-  const length=2*(y-bottom)+Math.PI*r, width=.773;
+// The sample represents one process minute per second. Hold the strip
+// stationary while the operator programs the next run. Integrating the
+// speed ramp analytically keeps the rollers and the moving weave in phase
+// on replay, including when the viewer skips several frames.
+export function dyeStep(t){
+  const {pv,sv}=thermalCycle(t);
+  const cycles=Math.floor((t+4)/20),at=t+4-20*cycles;
+  const stage=at<8?0:at<10?1:at<18?2:3;
+  const u=Math.min(18,at);
+  const travel=u<1?u*u/2:u<17?u-.5:17-(18-u)**2/2;
+  const target=stage===3?84+2*Math.min(2,Math.floor((at-18)*2)):88;
+  return {pv,sv,target,stage,at,distance:.438*(17*cycles+travel)};
+}
+
+// White feed and indigo take-up webs. The texture follows actual arc
+// length around the rolls. Shallow creases flatten at both contact points.
+function dyeWeb(b,x,dyed){
+  const {box,cyl,steel,trim,stainless}=b;
+  const y=2.153,z=.204,r=.338,width=.88;
+  const path=[[1.63,z-r]];
+  for(let j=0;j<=20;j++){
+    const a=j*Math.PI/20;
+    path.push([y+r*Math.sin(a),z-r*Math.cos(a)]);
+  }
+  for(let j=1;j<=10;j++)path.push([y-(y-1.017)*j/10,z+r,j>=8?0:.019*Math.sin(Math.PI*j/8)]);
+  for(let j=1;j<=8;j++){
+    const a=j*Math.PI/24;
+    path.push([1.017-.395*Math.sin(a),z+r-.395*(1-Math.cos(a))]);
+  }
+  const distances=[0];
+  for(let j=1;j<path.length;j++){
+    const [a,h]=path[j-1];
+    distances.push(distances[j-1]+Math.hypot(path[j][0]-a,path[j][1]-h));
+  }
+  const length=distances.at(-1);
   const web=b.screen(width,length,x,0,0,(c,w,h)=>{
-    const g=c.createLinearGradient(0,0,w,0);
-    for(const [u,v] of [[0,.65],[.04,.93],[.17,.81],[.46,1],[.77,.83],[.91,1],[1,.6]]){
-      g.addColorStop(u,'rgb('+ (dyed?[28,125,244]:[255,246,223]).map(a=>Math.round(a*v)).join(',') +')');
+    const g=c.createLinearGradient(0,0,w,0),tint=dyed?[35,136,251]:[255,245,218];
+    for(let j=0;j<=48;j++){
+      const u=j/48,k=.88+.059*Math.sin(19*u)+.035*Math.cos(36*u)+.018*Math.sin(67*u);
+      g.addColorStop(u,'rgb('+tint.map(a=>Math.round(a*k)).join(',')+')');
     }
     c.fillStyle=g;c.fillRect(0,0,w,h);
-    c.fillStyle='#041e3120';
-    for(let i=1;i<w;i+=3)c.fillRect(i,0,1,h);
-    for(let j=2;j<h;j+=5)c.fillRect(0,j,w,1);
+    // Twill and a pair of woven selvages, with regular registration marks.
+    c.strokeStyle='#10203531';c.lineWidth=1;
+    c.beginPath();
+    for(let i=-w;i<h;i+=4){c.moveTo(0,i);c.lineTo(w,i+w);}
+    c.stroke();
+    c.fillStyle=dyed?'#cef4ff99':'#866d497f';
+    for(const u of [7,w-10]){
+      c.fillRect(u,0,3,h);
+      for(let v=0;v<h;v+=14)c.fillRect(u-4,v,11,3);
+    }
     for(let j=0;j<4;j++){
-      const v=(j+.53)*h/4;
-      c.fillStyle=dyed?'#9fddff':'#887653';c.fillRect(0,v,w,6);
-      c.fillRect(0,v+10,w,2);
+      const v=(j+.55)*h/4;
+      c.fillRect(0,v,w,5);c.fillRect(0,v+10,w,2);
+      c.fillRect(14,v-9,22,6);c.fillRect(w-36,v+16,22,6);
     }
-    for(const u of [6,w-9])c.fillRect(u,0,3,h);
-  },160);
-  const g=new THREE.PlaneGeometry(width,length,1,18),{position,uv}=g.attributes;
-  for(let j=0;j<=18;j++){
-    const angle=Math.PI*Math.max(0,Math.min(16,j-1))/16;
-    const v=j===0?0:j===18?1:(y-bottom+r*angle)/length;
-    for(let k=0;k<2;k++){
-      const i=j*2+k;
-      position.setXYZ(i,(k-.5)*width,j===0||j===18?bottom:y+r*Math.sin(angle),z-r*Math.cos(angle));
-      uv.setXY(i,k,1-v);
-    }
+  },192);
+  const g=new THREE.PlaneGeometry(width,length,18,path.length-1);
+  const {position,uv}=g.attributes;
+  for(let j=0;j<path.length;j++)for(let k=0;k<=18;k++){
+    const i=j*19+k,u=k/18,[v,d,fold=0]=path[j];
+    position.setXYZ(i,(u-.5)*width,v,d+fold*(Math.cos(u*19)+Math.sin(u*27)));
+    uv.setXY(i,u,1-distances[j]/length);
   }
   web.geometry=g;web.scale.setScalar(1);
+  web.name=dyed?'Indigo textile':'Undyed textile';
   const map=web.material.map;
   map.wrapT=THREE.RepeatWrapping;
-  b.animate(t=>{map.offset.y=(dyed?-1:1)*t*.093%1;});
+  // Each reel has a keyed drive shaft, black rims and contrasting witness
+  // marks. The two bearing blocks stay bolted to the frame.
+  function shaft(rad,len,mat,u){
+    const part=cyl(rad,len,mat,u,0,0);part.rotation.z=Math.PI/2;return part;
+  }
+  const parts=[shaft(.128,1.241,stainless,0),shaft(r-.006,.905,steel,0)];
+  for(const s of [-1,1]){
+    parts.push(shaft(.349,.063,trim,s*.48),shaft(.309,.034,stainless,s*.524));
+    for(let i=0;i<6;i++){
+      const a=i*Math.PI/3;
+      const stripe=box(.059,.101,.016,i===0?b.orange:steel,s*.48,.349*Math.sin(a),.349*Math.cos(a));
+      stripe.rotation.x=-a;parts.push(stripe);
+    }
+  }
+  const reel=b.rigid(dyed?'Take-up reel':'Feed reel',...parts);
+  reel.position.set(x,y,z);
+  b.animate(t=>{
+    const travel=(dyed?-1:1)*dyeStep(t).distance;
+    reel.rotation.x=travel/r;
+    map.offset.y=(travel/length)%1;
+  });
 }
 
 function dyeBath(b){
-  const {box,cyl,steel,trim,satin,black,stainless,bolt}=b;
-  const mid=-1.121;
-  for(const x of [-2.216,mid,-.026]){
-    box(.103,2.488,.19,satin,x,1.244,-.297);
-    box(.046,2.389,.068,trim,x,1.239,-.188);
-    box(.129,.321,.798,trim,x,2.238,.071);
-    box(.144,.164,.222,steel,x,2.242,.463);
-    bolt(x,2.242,.584,.049);
+  const {box,cyl,steel,trim,satin,black,stainless,bolt,tube}=b;
+  const x=-1.038;
+  box(2.607,.119,1.536,trim,x,.06,.135);
+  box(2.594,.645,1.481,satin,x,.424,.145);
+  for(const u of [x-1.211,x,x+1.211]){
+    box(.145,1.901,.221,satin,u,1.695,-.347);
+    box(.057,1.806,.05,trim,u,1.682,-.212);
+    box(.142,.327,.967,trim,u,2.153,.036);
+    box(.151,.176,.154,steel,u,2.153,.531);
+    bolt(u,2.153,.622,.055);
+    for(const v of [.937,1.249]){
+      box(.147,.15,.822,satin,u,v,.01);
+      bolt(u,v,.427,.042);
+    }
   }
-  box(2.318,.133,1.101,trim,mid,.071,.323);
-  box(2.298,.521,1.063,satin,mid,.358,.315);
-  box(2.214,.076,.843,b.cobalt,mid,.63,.329);
-  b.screen(2.105,.84,mid,.669,.329,(c,w,h)=>{
-    c.fillStyle='#075bcd';c.fillRect(0,0,w,h);
+  box(2.576,.14,.391,trim,x,2.646,-.266);
+  box(2.466,.051,.221,b.light,x,2.568,-.177);
+  for(const s of [-1,1]){
+    box(2.596,.122,.101,stainless,x,.767,.16+s*.699);
+    box(.098,.133,1.466,steel,x+s*1.246,.769,.165);
+    const u=x+.606*s;
+    for(const v of [.937,1.249])cyl(.09,1.151,stainless,u,v,v<1?.438:.45).rotation.z=Math.PI/2;
+    dyeWeb(b,u,s===1);
+  }
+  // A sight port and the side-mounted circulation pump share the same
+  // dye reservoir. The oblong waveform represents moving liquid.
+  b.screen(2.406,1.317,x,.757,.152,(c,w,h)=>{
+    c.fillStyle='#0754ad';c.fillRect(0,0,w,h);
     c.strokeStyle='#4ecaff';c.lineWidth=2;
-    for(const u of [.242,.76])for(let i=0;i<4;i++){
-      c.beginPath();c.ellipse(u*w,h*.55,76+14*i,29+11*i,0,0,2*Math.PI);c.stroke();
+    for(const u of [.25,.75])for(let i=0;i<4;i++){
+      c.beginPath();c.ellipse(u*w,h*.68,96+15*i,32+11*i,0,0,2*Math.PI);c.stroke();
     }
   }).rotation.x=-Math.PI/2;
-  for(const s of [-1,1]){
-    box(2.333,.102,.098,stainless,mid,.641,.329+s*.495);
-    box(.139,.112,1.079,steel,mid+s*1.103,.641,.329);
-    const x=mid+.548*s;
-    for(const d of [-1,1]){
-      cyl(.282,.071,trim,x+.417*d,2.241,.34).rotation.z=Math.PI/2;
-      cyl(.197,.128,stainless,x+.482*d,2.241,.34).rotation.z=Math.PI/2;
-      box(.065,.168,.057,b.orange,x+.473*d,2.418,.292);
-    }
-    fabric(b,x,s===1);
+  box(2.466,.509,.056,trim,x,.409,.89);
+  box(2.396,.453,.047,stainless,x,.409,.936);
+  for(let i=0;i<2;i++){
+    const u=x+(i-.5)*1.18;
+    box(1.023,.322,.028,black,u,.409,.97);
+    for(const s of [-1,1])bolt(u+.548*s,.41,.979,.031);
+    b.liveScreen(.959,.252,u,.411,.987,(c,w,h,t)=>{
+      const {distance}=dyeStep(t);
+      c.fillStyle='#08204c';c.fillRect(0,0,w,h);
+      const g=c.createLinearGradient(0,11,0,h);
+      g.addColorStop(0,'#279ae9');g.addColorStop(1,'#05348d');
+      c.fillStyle=g;c.strokeStyle='#8fefff';c.lineWidth=4;
+      c.beginPath();
+      for(let k=0;k<=w;k+=4)c.lineTo(k,20+3*Math.sin(11*k/w-distance*9+i));
+      c.stroke();c.lineTo(w,h);c.lineTo(0,h);c.fill();
+      c.fillStyle='#affaff9c';
+      for(let k=0;k<9;k++)c.fillRect((k*73+distance*97)%w,(k*15+distance*27)%46+29,5,3);
+    });
   }
-  box(2.224,.098,.372,trim,mid,2.627,-.163);
-  box(2.085,.04,.176,b.light,mid,2.565,-.129);
-  // An inspection window exposes the bath without hiding the roller drive.
-  box(1.827,.361,.043,trim,mid,.358,.856);
-  box(1.705,.254,.037,b.cobalt,mid,.36,.882);
-  box(1.684,.032,.025,b.cyan,mid,.454,.91);
-  for(const s of [-1,1])for(const d of [-1,1])bolt(mid+.943*s,.362+d*.145,.883,.027);
+  // Stainless return riser, service valve and pump motor with cooling fins.
+  tube([[.131,.73,-.461],[.131,1.273,-.642],[-.186,1.59,-.639],
+    [-1.827,1.59,-.639],[-2.137,1.322,-.639],[-2.137,.721,-.469]],.068,steel);
+  tube([[.224,.364,.576],[.514,.363,.596],[.734,.399,.53],[.827,.417,.205]],.077,stainless);
+  for(const u of [.399,.602])cyl(.112,.053,trim,u,.362,.586).rotation.z=Math.PI/2;
+  cyl(.046,.22,stainless,.502,.505,.588);
+  box(.382,.055,.117,b.orange,.502,.613,.588);
+  box(1.482,.129,.848,trim,1.382,.068,.315);
+  cyl(.253,.827,b.cobalt,1.446,.399,.328).rotation.z=Math.PI/2;
+  for(let j=0;j<7;j++)cyl(.277,.037,b.blue,1.17+.098*j,.399,.328).rotation.z=Math.PI/2;
+  for(const u of [.948,1.931]){
+    cyl(.264,.193,satin,u,.399,.328).rotation.z=Math.PI/2;
+    box(.176,.219,.382,steel,u,.236,.328);
+  }
+  tube([[1.943,.406,.386],[2.182,.406,.293],[2.177,.41,-.537],[1.982,.41,-.627],
+    [.308,.413,-.627],[.131,.739,-.461]],.071,stainless);
+}
+
+// The overhead repeater shows a user-programmed recipe, separate from
+// the small board and its sealed keypad. The sample changes the next
+// heating setpoint in the idle window before starting a fresh run.
+export function dyeRecipe(c,w,h,t){
+  const {pv,at,stage,target:set}=dyeStep(t);
+  const edit=stage===3;
+  c.save();c.scale(w/520,h/260);
+  const text=(s,x,y,color,size=34)=>{
+    c.fillStyle=color;c.font='bold '+size+'px Arial';c.fillText(s,x,y);
+  };
+  c.fillStyle='#061728';c.fillRect(0,0,520,260);
+  c.fillStyle='#133853';c.fillRect(0,0,520,63);
+  text(edit?'EDIT RECIPE':'USER RECIPE',17,46,edit?gold:'#edf8ff',39);
+  text(edit?'SET '+set+'°':pv.toFixed(1)+' °C',346,46,edit?gold:ice,39);
+  // Temperature profile and elapsed-time marker.
+  c.strokeStyle='#29516c';c.lineWidth=2;
+  for(let i=0;i<4;i++)c.strokeRect(18,87+40*i,143,1);
+  c.lineCap='round';c.lineJoin='round';
+  c.strokeStyle=ice;c.lineWidth=7;c.beginPath();
+  const y=v=>207-(v-48)*2.9;
+  for(let i=0;i<=72;i++){
+    const v=thermalCycle(i*.25-4).pv;
+    c.lineTo(18+i*1.98,y(48+(v-48)*(set-48)/40));
+  }
+  c.stroke();
+  const u=edit?89:18+at*7.92,v=y(edit?set:pv);
+  c.fillStyle='#ffbb4940';c.fillRect(u-3,84,6,131);
+  c.fillStyle=gold;c.beginPath();c.arc(u,v,11,0,Math.PI*2);c.fill();
+  for(const [i,name] of ['Heat','Hold','Cool'].entries()){
+    const py=75+i*60,active=edit?i===0:i===stage;
+    const entry=active?'#f2fcff':'#9fbfd5';
+    c.fillStyle=active?(edit?'#61471d':'#115450'):'#102c42';c.fillRect(184,py,324,52);
+    if(active&&!edit){
+      c.fillStyle=mint;c.fillRect(184,py+47,324*(at-[0,8,10][i])/[8,2,8][i],5);
+    }
+    text(name,196,py+37,entry);
+    text((i===2?48:set)+'°',309,py+37,active?gold:entry,35);
+    text((i===1?2:8)+' min',394,py+37,entry,31);
+  }
+  c.restore();
 }
 
 function controller(b){
   const {box,cyl,trim,black,steel,bolt,satin}=b;
   dyeBath(b);
-  const x=1.245;
-  box(2.063,2.614,.248,satin,x,1.317,-.131);
-  box(1.98,2.516,.129,trim,x,1.317,.049);
-  // PCB copper, raised packages and top-entry pluggable terminals.
-  box(1.904,1.412,.076,b.leaf,x,1.817,.132);
-  b.liveScreen(1.872,1.386,x,1.816,.173,(c,w,h,t)=>{
-    c.fillStyle='#04604c';c.fillRect(0,0,w,h);
-    const progress=t*.47%1;
-    for(let i=-5;i<=5;i++)for(const s of [-1,1]){
-      const pin=w/2+i*10,port=w/2+i*26,y=h/2+42*s;
-      c.strokeStyle='#8dcc8a';c.lineWidth=3;c.beginPath();
-      c.moveTo(pin,y);c.lineTo(port,y+s*34);c.lineTo(port,y+s*55);c.stroke();
-      const v=s===1?1-progress:progress;
-      c.fillStyle=s===1?gold:mint;
-      c.fillRect(pin+(port-pin)*Math.min(1,v*55/34)-4,y+55*s*v-7,8,12);
-    }
-  });
-  b.rounded(.671,.62,.147,black,x,1.824,.261);
-  box(.456,.438,.041,trim,x,1.824,.347);
-  for(let i=-3;i<=3;i++)box(.035,.412,.073,satin,x+.056*i,1.824,.394);
-  for(let i=-5;i<=5;i++){
-    const u=x+.161*i;
-    box(.153,.213,.154,i<0?b.cobalt:b.blue,u,2.369,.265);
-    bolt(u,2.39,.347,.035);
-    box(.099,.042,.024,trim,u,2.315,.347);
-    box(.138,.172,.115,b.enamel,u,1.245,.231);
-    box(.094,.067,.042,black,u,1.245,.301);
-    for(const s of [-1,1]){
-      box(.138,.027,.04,steel,x+s*.389,1.824+i*.055,.217);
-      box(.026,.126,.04,steel,x+i*.054,1.824+s*.359,.217);
-    }
+  const cx=1.306;
+  // Both instruments attach to the existing service uprights. The open
+  // backplane displays the custom controller next to its operator keypad.
+  for(const u of [.426,2.206]){
+    box(.11,2.633,.172,satin,u,1.317,-.082);
+    box(.051,2.548,.034,trim,u,1.317,.008);
+    box(.176,.084,.721,trim,u,.042,-.132);
   }
-  for(const sign of [-1,1]){
-    const u=x+sign*.693;
-    for(let k=0;k<2;k++){
-      const y=1.544+k*.233;
-      box(.248,.155,.106,black,u,y,.228);
-      for(const s of [-1,1])for(let i=-1;i<=1;i++)box(.065,.028,.047,steel,u+s*.151,y+.05*i,.204);
+  b.rounded(2.018,1.073,.191,black,cx,2.071,.067,.05);
+  box(1.947,1.018,.052,satin,cx,2.071,.18);
+  const recipe=b.liveScreen(1.873,.944,cx,2.071,.209,dyeRecipe);
+  recipe.name='Dye recipe profile';
+  b.rounded(1.823,.751,.24,trim,cx,1.125,.109);
+  box(1.771,.711,.073,b.enamel,cx,1.124,.247);
+  const x=.872,y=1.131;
+  box(.799,.634,.064,trim,x,y,.31);
+  box(.748,.572,.045,b.leaf,x,y,.36);
+  b.screen(.725,.552,x,y,.385,(c,w,h)=>{
+    c.fillStyle='#086446';c.fillRect(0,0,w,h);
+    c.strokeStyle='#99d89b';c.lineWidth=3;
+    for(let i=-4;i<=4;i++)for(const s of [-1,1]){
+      c.beginPath();c.moveTo(w/2+10*i,h/2+34*s);
+      c.lineTo(w/2+27*i,h/2+61*s);c.lineTo(w/2+27*i,h/2+79*s);c.stroke();
     }
-    for(const s of [-1,1]){
-      cyl(.081,.188,trim,u+s*.107,2.065,.274).rotation.x=Math.PI/2;
-      cyl(.071,.01,steel,u+s*.107,2.065,.377).rotation.x=Math.PI/2;
-    }
+  },256);
+  box(.251,.209,.048,black,x,y,.424);
+  for(let i=-3;i<=3;i++){
+    box(.015,.157,.037,steel,x+.03*i,y,.459);
+    for(const s of [-1,1])box(.013,.066,.029,satin,x+.031*i,y+.124*s,.415);
   }
-  // A numeric readout and sealed physical keys run the dyeing firmware.
-  b.rounded(1.924,1.038,.39,b.enamel,x,.556,.236,.05);
-  box(1.373,.568,.058,black,x-.197,.715,.461);
-  b.liveScreen(1.289,.51,x-.197,.715,.496,dyeScreen);
+  for(let i=-4;i<=4;i++){
+    const u=x+i*.078;
+    box(.072,.097,.087,b.cobalt,u,y+.219,.423);
+    bolt(u,y+.219,.47,.019);
+    box(.067,.084,.056,satin,u,y-.214,.42);
+    box(.042,.031,.019,black,u,y-.214,.452);
+  }
+  for(const d of [-1,1]){
+    box(.107,.163,.041,black,x+.261*d,y-.039,.427);
+    cyl(.046,.091,satin,x+.262*d,y+.096,.436).rotation.x=Math.PI/2;
+  }
+  const io=b.moving('Output bank',b.glow(x,y+.219,.492,.236,0x55efcc));
+  const head=1.717;
+  b.rounded(.801,.602,.179,trim,head,1.125,.38,.025);
+  b.liveScreen(.707,.278,head,1.249,.474,dyeScreen).name='Dye keypad readout';
   for(let i=0;i<5;i++){
-    const u=x-.76+i*.256;
-    box(.234,.226,.079,trim,u,.255,.479);
-    box(.163,.161,.08,i<3?satin:i===3?b.green:b.red,u,.255,.546);
-    if(i<3)box(.097,.025,.016,b.white,u,.255,.593);
+    const u=head-.278+i*.139;
+    box(.118,.139,.051,black,u,.969,.478);
+    const key=box(.088,.093,.047,i<3?satin:i===3?b.green:b.red,u,.969,.518);
+    if(i===1){
+      const plus=b.rigid('Recipe increment key',key,
+        box(.055,.013,.009,b.white,u,.969,.547),box(.013,.055,.009,b.white,u,.969,.547));
+      b.animate(t=>{
+        const {at}=dyeStep(t);
+        plus.position.z=-.021*Math.max(0,1-Math.min(Math.abs(at-18.5),Math.abs(at-19))/.19);
+      });
+    }else if(i===0)box(.055,.013,.009,b.white,u,.969,.547);
+    else if(i===2){
+      box(.055,.013,.009,b.white,u,.952,.547);
+      box(.012,.041,.009,b.white,u+.022,.97,.547);
+    }
   }
-  for(const [r,d,m] of [[.178,.115,satin],[.157,.191,black],[.119,.263,b.graphite]])
-    cyl(r,d,m,x+.7,.639,.47).rotation.x=Math.PI/2;
-  box(.042,.089,.027,b.white,x+.73,.689,.614).rotation.z=-.476;
   for(let i=0;i<3;i++){
-    const u=x+(i-5)*.161;
-    b.tube([[u,1.245,.316],[u,1.182,.529+i*.059],[.227,.966,.599+i*.062],
-      [.117,.538,.615+i*.069],[.046,.391,.721+i*.053]],.023,[b.orange,trim,b.blue][i]);
+    const u=x-(4-i)*.078;
+    b.tube([[u,y-.214,.466],[u,.812,.562],[.475,.73,.604+i*.061],
+      [.277,.79,.531+i*.063]],.018,[b.orange,trim,b.blue][i]);
   }
-  const io=b.moving('Output bank',b.glow(x,2.371,.394,.641,0x55efcc));
-  b.animate(t=>{io.position.x=(thermalCycle(t).pv-68)*.037;});
+  for(const s of [-1,1])bolt(cx+s*.845,1.127,.295,.023);
+  b.animate(t=>{io.position.x=(dyeStep(t).pv-68)*.0154;});
 }
 
 function dataViewer(b){
@@ -620,16 +753,13 @@ export function thermalCycle(t){
 }
 
 export function dyeScreen(c,w,h,t){
-  const {pv,sv,command}=thermalCycle(t);
-  c.save();c.scale(w/360,h/144);
-  c.fillStyle='#09131b';c.fillRect(0,0,360,144);
-  c.fillStyle='#dce9e7';c.font='bold 23px monospace';
-  c.fillText('DYE  /  '+(command==='ON'?'HEAT':'COOL'),14,28);
-  c.fillStyle=mint;c.fillText('RUN',295,28);
-  c.font='bold 60px monospace';c.fillStyle='#ff9356';c.fillText(pv.toFixed(1)+'°',10,97);
-  c.font='bold 39px monospace';c.fillStyle=mint;c.fillText('SV '+sv,219,92);
-  for(let i=0;i<18;i++){
-    c.fillStyle=i<pv*.18?ice:'#1a3b53';c.fillRect(15+i*18.3,114,14,16);
-  }
+  c.save();c.scale(w/320,h/126);
+  const {pv,stage,sv,target}=dyeStep(t);
+  c.fillStyle='#081520';c.fillRect(0,0,320,126);
+  c.font='bold 36px monospace';c.fillStyle=mint;
+  c.fillText(['HEAT','HOLD','COOL','EDIT'][stage],9,42);
+  c.fillStyle=ice;c.fillText(stage===3?'NEXT':'RUN',207,42);
+  c.fillStyle='#ff9555';c.font='bold 56px monospace';c.fillText(pv.toFixed(1)+'°',6,107);
+  c.fillStyle=mint;c.font='bold 41px monospace';c.fillText('SV'+(stage===3?target:sv),207,104);
   c.restore();
 }

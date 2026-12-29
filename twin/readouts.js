@@ -26,9 +26,9 @@ export function instrumentation(station, id, arm, plc, kit) {
       ['FOCUS',[1.65,1.46,0],t=>Math.round(station.userData.alignment(t).score*100)+'%']
     ],
     process: [
-      ['NOZZLE',[-.27,1.12,.2],'Active'],
+      ['NOZZLE',station.getObjectByName('dispensing-stream'),t=>kit.dispenseCycle(t).flow?'Active':'Return'],
       ['FEEDBACK',[.18,.86,.72],'On'],
-      ['FLOW',[1.53,1.46,.23],t=>(48+Math.sin(t*.5)*3).toFixed(1)]
+      ['FLOW',[1.53,1.46,.23],t=>kit.dispenseCycle(t).flow.toFixed(1)]
     ],
     water: [
       ['INLET',[-1.931,2.05,-.36],t=>Math.round(waterCycle(t).levels[0]*100)+'%'],
@@ -36,8 +36,8 @@ export function instrumentation(station, id, arm, plc, kit) {
       ['REMOTE',[2.316,1.865,.789],t=>waterCycle(t).command]
     ],
     embedded: [
-      ['BOARD',[-.7,1.6,.15],'Custom'],
-      ['FIRMWARE',[-.6,.92,.43],t=>thermalCycle(t).command==='ON'?'Heat':'Cool'],
+      ['BOARD',[-1.37,1.05,.29],'Custom'],
+      ['FIRMWARE',[-.44,.95,.38],t=>['Heat','Hold','Cool','Edit'][kit.dyeStep(t).stage]],
       ['DYE BATH',[1,2.1,.26],t=>thermalCycle(t).pv.toFixed(1)+' °C']
     ],
     viewer: [

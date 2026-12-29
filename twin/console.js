@@ -94,15 +94,20 @@ function dyeBath(g,kit){
     for(const end of [-1,1])roll(x+.308*end,.189,.043,graphite);
     roll(s*.812,.109,.103,steel);
     const map=kit.texture((c,w,h)=>{
-      c.fillStyle=s<0?'#e4ded3':'#2388dc';c.fillRect(0,0,w,h);
-      for(let i=0;i<w;i+=4){
-        c.fillStyle='rgba(9,20,34,'+(.09+.07*Math.cos(i*.17))+')';
-        c.fillRect(i,0,2,h);
+      c.fillStyle=s<0?'#fff4d9':'#228aff';c.fillRect(0,0,w,h);
+      for(let i=0;i<w;i++){
+        c.fillStyle='rgba(9,20,34,'+(.09+.06*Math.cos(i*.138))+')';
+        c.fillRect(i,0,1,h);
       }
-      for(let i=0;i<h;i+=6){c.fillStyle='#101d3918';c.fillRect(0,i,w,2);}
-      for(const edge of [4,w-12]){c.fillStyle='#2034486b';c.fillRect(edge,0,8,h);}
+      c.strokeStyle='#1832512a';c.lineWidth=1;c.beginPath();
+      for(let i=-w;i<h;i+=4){c.moveTo(0,i);c.lineTo(w,i+w);}
+      c.stroke();
       c.fillStyle=s<0?'#987d5f':'#b3ecff';
-      for(let i=0;i<2;i++)c.fillRect(0,16+i*17,w,7);
+      for(const edge of [8,w-11]){
+        c.fillRect(edge,0,3,h);
+        for(let i=0;i<h;i+=12)c.fillRect(edge-4,i,11,3);
+      }
+      c.fillRect(0,16,w,6);c.fillRect(0,29,w,3);
     },192,288);
     map.wrapT=THREE.RepeatWrapping;
     fabric.push([s,map]);
@@ -125,7 +130,7 @@ function dyeBath(g,kit){
     surface.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
     surface.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
     surface.setIndex(indices);surface.computeVertexNormals();
-    const web=kit.mesh(bath,surface,new THREE.MeshStandardMaterial({map,roughness:.86,side:THREE.DoubleSide}));
+    const web=kit.mesh(bath,surface,new THREE.MeshBasicMaterial({map,side:THREE.DoubleSide,toneMapped:false}));
     web.name=s<0?'Fabric infeed':'Dyed fabric';
     const guide=cylinder(bath,.053,.586,steel,x,1.152,.252);
     guide.rotation.z=Math.PI/2;
@@ -133,25 +138,70 @@ function dyeBath(g,kit){
     routed(bath,kit,cobalt,[[.733*s,.32,-.524],[.752*s,1.459,-.441],[.735*s,1.721,-.258],[.745*s,2.083,.036]],.036);
   }
 
-  const panel=assembly(bath,'Dye cycle controller',0,.482,.626,-.072);
-  rounded(panel,1.361,.789,.193,graphite,0,0,0,.048);
-  box(panel,1.285,.715,.042,black,0,0,.107);
-  const update=live(panel,kit,kit.dyeScreen,1.095,.433,.137,360,144,.089);
-  for(let i=0;i<6;i++){
-    const x=-.474+i*.19;
-    box(panel,.158,.116,.053,steel,x,-.234,.139);
-    box(panel,.125,.091,.033,i===5?gold:i===4?led:graphite,x,-.234,.181);
+  // The tank carries a sight glass and a local thermometer. The control
+  // electronics live on the dry side of the machine, clear of this hatch.
+  const glass=assembly(bath,'Dye bath sight glass',.198,.48,.611);
+  rounded(glass,.853,.501,.082,graphite,0,0,0,.026);
+  box(glass,.796,.442,.04,aluminum,0,0,.043);
+  const water=live(glass,kit,(c,w,h,t)=>{
+    c.fillStyle='#09254a';c.fillRect(0,0,w,h);
+    const grad=c.createLinearGradient(0,26,0,h);
+    grad.addColorStop(0,'#248fe1');grad.addColorStop(1,'#052f76');
+    c.fillStyle=grad;c.strokeStyle='#91e7ff';c.lineWidth=4;
+    c.beginPath();
+    for(let i=0;i<=w;i+=4)c.lineTo(i,35+5*Math.sin(i*.038+t*3));
+    c.stroke();c.lineTo(w,h);c.lineTo(0,h);c.fill();
+    c.fillStyle='#9bdcff';
+    for(let i=0;i<12;i++)c.fillRect((i*53+47*t)%w,61+(i*17+12*t)%(h-68),3,3);
+  },.741,.385,.067,256,128);
+  const gauge=assembly(bath,'Bath thermometer',-.471,.491,.606);
+  for(const [r,d,z,mat] of [[.206,.084,.03,graphite],[.182,.04,.075,aluminum],[.158,.018,.096,black]]){
+    cylinder(gauge,r,d,mat,0,0,z).rotation.x=Math.PI/2;
   }
+  const needle=live(gauge,kit,(c,w,h,t)=>{
+    c.clearRect(0,0,w,h);
+    c.fillStyle='#0c1926';c.beginPath();c.arc(w/2,h/2,w/2,0,2*Math.PI);c.fill();
+    c.translate(w/2,h/2);
+    c.save();c.rotate(-2.24);
+    for(let i=0;i<=20;i++){
+      c.fillStyle=i<18?'#ebf2f7':'#ff9c53';
+      c.fillRect(-2,-67,4,i%5===0?17:9);
+      c.rotate(.224);
+    }
+    c.restore();
+    c.fillStyle='#dfebf8';c.font='bold 27px Arial';c.fillText('°C',-17,53);
+    c.rotate(-2.24+kit.thermalCycle(t).pv*.0448);
+    c.fillStyle='#ff7338';c.fillRect(-3,-53,6,62);c.beginPath();c.arc(0,0,9,0,2*Math.PI);c.fill();
+  },.278,.278,.107,144,144);
+  gauge.children.find(p=>p.material?.map).material.alphaTest=.5;
+  for(const x of [-.703,.703])for(const y of [.141,.863])jack(bath,kit,steel,x,y,.649,.026,.017);
   return t=>{
-    update(t);
-    for(const [side,map] of fabric)map.offset.y=(-side*t*.335)%1;
+    water(t);needle(t);
+    const {distance}=kit.dyeStep(t);
+    for(const [side,map] of fabric)map.offset.y=(-side*distance/.916)%1;
   };
 }
 
 export function buildEmbedded(g,kit) {
   const {box,rounded,standard,black,graphite,white,steel,aluminum,cobalt}=kit;
   const green=standard(0x13a374,.18,.44);
-  const board=assembly(g,'Embedded controller',-.863,1.48,-.035,-.282);
+  // Two extrusion uprights support a process repeater over a compact
+  // controller. PCB and physical keypad share one gasketed backplane.
+  for(const x of [-1.687,-.061]){
+    box(g,.308,.067,.824,graphite,x,.214,-.084);
+    box(g,.123,2.269,.143,aluminum,x,1.365,-.173);
+    box(g,.052,2.193,.021,graphite,x,1.365,-.097);
+    for(const y of [1.019,2.081])box(g,.174,.228,.218,steel,x,y,-.063);
+  }
+  const profile=assembly(g,'Dye recipe profile',-.876,2.063,.074,-.118);
+  rounded(profile,1.998,1.104,.196,graphite,0,0,0,.045);
+  box(profile,1.94,1.039,.05,black,0,0,.115);
+  const refresh=live(profile,kit,kit.dyeRecipe,1.864,.939,.144,624,312);
+  for(const s of [-1,1])for(const d of [-1,1])jack(profile,kit,steel,.937*s,.493*d,.144,.019,.019);
+  rounded(g,1.965,1.013,.184,graphite,-.876,.984,.018,.038);
+  box(g,1.914,.954,.071,aluminum,-.876,.984,.132);
+  const board=assembly(g,'Embedded controller',-1.353,.976,.255);
+  board.scale.setScalar(.416);
   // Cutaway enclosure with a top-mounted heat sink.
   rounded(board,2.008,2.097,.424,graphite,0,0,-.239,.065);
   box(board,1.965,2.017,.084,aluminum,0,0,-.035);
@@ -163,8 +213,6 @@ export function buildEmbedded(g,kit) {
       jack(board,kit,steel,x,y,.086,.045,.069);
       jack(board,kit,black,x,y,.123,.019,.007);
     }
-    box(g,.142,.468,.493,graphite,x-.863,.412,.114);
-    box(g,.296,.072,.793,steel,x-.863,.214,.112);
   }
 
   // Microcontroller, gull-wing leads, flash memory and decoupling capacitors.
@@ -197,15 +245,38 @@ export function buildEmbedded(g,kit) {
     box(board,.084,.061,.018,black,x,-.669,.281);
   }
 
-  const update=dyeBath(g,kit);
-  for(let i=0;i<4;i++){
-    const x=-.644+i*.146;
-    routed(g,kit,[gold,cobalt,black,cobalt][i],[
-      [x,.911,.419],[x,.659,.698],[x+.105,.317,1.073+i*.079],
-      [.161+i*.059,.264,1.12+i*.065],[.535+i*.124,.408,.833],[.57+i*.124,.408,.776]
-    ]);
+  const panel=assembly(g,'Dye cycle controller',-.436,1.027,.265);
+  rounded(panel,.901,.716,.206,graphite,0,0,0,.044);
+  box(panel,.864,.641,.036,black,0,0,.112);
+  const keys=live(panel,kit,kit.dyeScreen,.771,.313,.135,320,126,.105);
+  for(let i=0;i<5;i++){
+    const x=-.306+i*.153;
+    box(panel,.132,.157,.048,steel,x,-.174,.151);
+    box(panel,.102,.121,.038,i===4?gold:i===3?led:graphite,x,-.174,.192);
+    if(i<3)box(panel,.064,.013,.011,white,x,-.174,.214);
+    if(i===1)box(panel,.012,.068,.011,white,x,-.174,.214);
+    if(i===2)box(panel,.013,.041,.011,white,x+.024,-.157,.214);
   }
-  return update;
+  box(g,.689,.112,.131,graphite,-.436,.579,.239);
+  // Route each cable directly from a scaled terminal aperture. A pair
+  // returns to the keypad, while two run on to the bath sensors.
+  board.updateMatrix();
+  for(let i=0;i<4;i++){
+    const start=new THREE.Vector3(-.219+i*.146,-.669,.287).applyMatrix4(board.matrix);
+    const x=i<2?-.657+.151*i:.576+.19*(i-2);
+    const y=i<2?.581:.326;
+    const z=i<2?.307:.789;
+    const mat=[cobalt,black,gold,cobalt][i];
+    jack(g,kit,black,x,y,z,.043,.082);
+    jack(g,kit,mat,x,y,z+.05,.03,.061);
+    const path=[start.toArray(),[start.x,.598,.452],[start.x+.13,.37,.491+.051*i]];
+    if(i>=2)path.push([-.26,.272,.703+i*.054],[.152,.249,.782+i*.057]);
+    else path.push([x-.19,.319,.481+.067*i]);
+    path.push([x,y-.039,z+.132],[x,y,z+.059]);
+    routed(g,kit,mat,path,.017);
+  }
+  const runBath=dyeBath(g,kit);
+  return t=>{keys(t);refresh(t);runBath(t);};
 }
 
 // The same setpoint that is written to the PLC is drawn as a step on the

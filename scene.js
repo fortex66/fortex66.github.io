@@ -3,16 +3,16 @@ import * as THREE from './vendor/three.module.min.js';
 import {departureAt,dispatchDuration,frameDeparture,buildSky} from './twin/dispatch.js';
 import {buildExterior} from './twin/exterior.js';
 import {buildRoad,followRoad} from './twin/road.js';
-import {buildWaterBay,waterCycle,vesselFinish} from './twin/water-bay.js';
+import {buildWaterBay,waterCycle,vesselFinish,diagram as waterDiagram,remote as waterRemote} from './twin/water-bay.js';
 import {buildGantry} from './twin/gantries.js';
 import {buildFitter} from './twin/fitters.js';
 import {buildLineArms,buildAuxiliaryArms} from './twin/line-arms.js';
 import {buildLineServices} from './twin/line-services.js';
 import {buildWorks} from './twin/works.js';
 import {buildAisle,buildBench} from './twin/aisle.js';
-import {buildControls,ladder,floorPlan,shiftSample,thermalCycle,dyeScreen} from './twin/control-units.js';
-import {buildProcessUnit,buildLampModule,alignmentSample,drawAlignment} from './twin/process-units.js';
-import {buildStudyUnit,batteryCycle} from './twin/study-units.js';
+import {buildControls,ladder,floorPlan,shiftSample,thermalCycle,dyeScreen,dyeRecipe,dyeStep} from './twin/control-units.js';
+import {buildProcessUnit,buildLampModule,alignmentSample,drawAlignment,sealPath,dispenseCycle,armDrive} from './twin/process-units.js';
+import {buildStudyUnit,batteryCycle,chargeHistory,cellVoltages} from './twin/study-units.js';
 import {buildSupply} from './twin/supply.js';
 import {buildChassis} from './twin/chassis.js';
 import {buildVehicle,vehicleContact} from './twin/bodywork.js';
@@ -94,7 +94,7 @@ function createFactory(){
   kit.orange=standard(0xff941a,.23,.33);
   let road,benchBuilt=false;
   let vesselMaterial;
-  Object.assign(kit,{ladder,thermalCycle,dyeScreen,shiftSample,batteryCycle,waterCycle,
+  Object.assign(kit,{ladder,thermalCycle,dyeScreen,dyeRecipe,dyeStep,shiftSample,batteryCycle,waterCycle,dispenseCycle,waterDiagram,waterRemote,
     vesselFinish:()=>vesselMaterial??=vesselFinish()});
   const builders={buildAisle,buildWorks,buildExterior,buildSky,frameDeparture,buildVehicle,vehicleContact,buildCarrier,buildLineArms,buildAuxiliaryArms,buildGantry,buildFitter,buildLineServices,buildSupply,buildChassis,planting,buildControls,buildProcessUnit,buildStudyUnit};
   function platform(stop,index){
@@ -126,19 +126,13 @@ function createFactory(){
     }
     tube(arm,[[.12,-.1,-.2],[-.53,.75,-.23],[-.42,1.08,-.18],[.26,1.83,-.15],[.9,1.42,-.15],[1.14,1,.05]],.038,black);
     rounded(arm,.26,.18,.23,graphite,1.14,.87,.08);
-    if(options.tool==='dispenser'){
-      cylinder(arm,.065,.34,steel,1.14,.61,.08);cylinder(arm,.025,.16,amber,1.14,.36,.08);
-      const strand=cylinder(arm,.012,.08,glow,1.14,.24,.08);strand.name='dispensing-stream';
-      tube(arm,[[0,.1,-.2],[-.45,1,-.25],[.3,1.9,-.2],[1.1,1.2,-.12],[1.14,.75,.08]],.028,cobalt);
-    }else{
-      box(arm,.035,.23,.11,steel,1.05,.67,.08);box(arm,.035,.23,.11,steel,1.23,.67,.08);
-      if(options.tool==='vision'){
-        const camera=sensor(arm,1.14,.89,.32);camera.rotation.x=Math.PI/2;camera.scale.setScalar(.55);
-        const optic=ring(arm,.13,.018,glow,1.14,.53,.08);optic.rotation.x=Math.PI/2;
-      }
+    box(arm,.035,.23,.11,steel,1.05,.67,.08);box(arm,.035,.23,.11,steel,1.23,.67,.08);
+    if(options.tool==='vision'){
+      const camera=sensor(arm,1.14,.89,.32);camera.rotation.x=Math.PI/2;camera.scale.setScalar(.55);
+      const optic=ring(arm,.13,.018,glow,1.14,.53,.08);optic.rotation.x=Math.PI/2;
     }
-    if(options.tool!=='dispenser')batchStatic(arm);
-    animateStation(parent,t=>{arm.rotation.y=options.sweep?options.sweep(t):Math.sin(t*.45+(options.phase??x))*.13;});return g;
+    batchStatic(arm);
+    animateStation(parent,t=>{arm.rotation.y=Math.sin(t*.45+(options.phase??x))*.13;});return g;
   }
   function sensor(parent,x,y,z){
     const g=new THREE.Group();g.position.set(x,y,z);parent.add(g);rounded(g,.37,.33,.5,graphite);const lens=cylinder(g,.11,.12,steel,0,0,.29);lens.rotation.x=Math.PI/2;const glass=cylinder(g,.082,.015,cobalt,0,0,.36);glass.rotation.x=Math.PI/2;return g;
@@ -411,23 +405,55 @@ function createFactory(){
 
   function dispensingCell(g){
     g.userData.equipment='robot-dispensing-feedback-cell';
-    const sweep=t=>Math.sin(t*.5)*.28;
-    robot(g,-1.25,.1,.9,{name:'dispensing-robot',tool:'dispenser',sweep});
+    const robot=new THREE.Group();robot.name='dispensing-robot';robot.userData.role='dispenser';g.add(robot);
+    cylinder(robot,.36,.142,graphite,-1.35,.303,.1);
+    cylinder(robot,.249,.546,white,-1.35,.603,.1);
+    cylinder(robot,.265,.071,steel,-1.35,.86,.1);
+    batchStatic(robot);
+    const link=(length,r)=>{
+      const limb=new THREE.Group();robot.add(limb);
+      rounded(limb,length,1.24*r,1.31*r,white,length/2,0,0);
+      rounded(limb,length*.57,.53*r,1.43*r,steel,length/2,0,0);
+      cylinder(limb,r,2*r,graphite).rotateX(Math.PI/2);
+      cylinder(limb,.8*r,.038,steel,0,0,r).rotateX(Math.PI/2);
+      ring(limb,.565*r,.015,amber,0,0,r+.024);
+      tube(limb,[[0,0,-r],[.143,.181,-r],[length*.71,.185,-r],[length,.071,-r]],.036,black);
+      kit.batchEnamel(limb,true);
+      return limb;
+    };
+    const drive=armDrive(link(1.125,.173),link(1.047,.144),-1.35,.966,.1,1.125,1.047);
+    const nozzle=new THREE.Group();nozzle.name='dispensing-nozzle';robot.add(nozzle);
+    cylinder(nozzle,.134,.31,graphite,0,0,0).rotateX(Math.PI/2);
+    cylinder(nozzle,.092,.292,steel,0,-.221,0);
+    cylinder(nozzle,.105,.157,cobalt,0,-.277,0);
+    cylinder(nozzle,.058,.12,white,0,-.427,0);
+    cylinder(nozzle,.025,.124,kit.orange,0,-.538,0);
+    kit.batchEnamel(nozzle,true);
     rounded(g,1.45,.55,1.05,white,-.2,.55,.2);
     rounded(g,1.5,.13,1.1,steel,-.2,.91,.2);
     rounded(g,1.12,.04,.74,graphite,-.2,.995,.2);
-    // The deposited bead follows the actual nozzle's horizontal sweep.
-    const beadPoints=[];for(let i=0;i<=40;i++){
-      const a=-.28+i*.56/40;
-      beadPoints.push([-1.25+.9*(Math.cos(a)*1.14+Math.sin(a)*.08),1.023,.1+.9*(-Math.sin(a)*1.14+Math.cos(a)*.08)]);
-    }
-    const bead=tube(g,beadPoints,.025,aqua.clone());bead.name='deposited-bead';
+    const sweep=sealPath((x,d)=>new THREE.Vector3(-.2+.623*x,1.035,.209+1.34*d));
+    for(const s of [-1,1])mesh(g,new THREE.TubeGeometry(sweep.path,48,.012,6),steel,0,-.014,s*.044);
+    const bead=mesh(g,new THREE.TubeGeometry(sweep.path,112,.021,8),aqua.clone());
+    bead.name='deposited-bead';
+    const stream=cylinder(robot,.013,.047,glow);stream.name='dispensing-stream';
+    const dose=t=>{
+      const {tip,lift,flow}=sweep.trace(bead,t);
+      stream.position.copy(tip);stream.position.y+=.018;
+      stream.visible=flow>0;
+      nozzle.position.copy(tip);nozzle.position.y+=.64+.17*lift;
+      drive(nozzle.position.x,nozzle.position.y,nozzle.position.z);
+    };
+    dose(0);animateStation(g,dose);
     tank(g,-1.65,-1.05,.27,1.05);
     tube(g,[[-1.65,1.8,-1.05],[-1.8,2,-.7],[-1.35,1.6,-.15],[-1.25,.9,-.05]],.035,cobalt);
     rounded(g,.82,1.5,.58,white,1.5,.98,-.15);column(g,1.5,.2,-.15,.3);
     const controller=dashboard(g,'dispensing-controller','DISPENSE CONTROL',(c,t)=>{
-      c.fillStyle='#81d9e9';c.font='600 115px Arial';c.fillText((48+Math.sin(t*.5)*3).toFixed(1),56,285);
-      c.font='30px monospace';c.fillText('FLOW / DEMO',60,335);chart(c,56,390,1080,175,t);
+      c.fillStyle='#81d9e9';c.font='600 115px Arial';c.fillText(dispenseCycle(t).flow.toFixed(1),56,285);
+      c.font='30px monospace';c.fillText('FLOW / DEMO',60,335);
+      c.beginPath();
+      for(let i=0;i<=128;i++)c.lineTo(56+i*8.44,563-3.36*dispenseCycle(t-5.8+i*5.8/128).flow);
+      c.strokeStyle='#81d9e9';c.lineWidth=9;c.stroke();
       c.fillStyle='#a3bacc';c.font='34px Arial';c.fillText('SETPOINT  /  MEASURE  /  ADJUST',56,654);
     },{x:1.5,y:1.45,z:.17,w:.72,h:.8});
     controller.userData.control='variable-flow-feedback';
@@ -438,7 +464,6 @@ function createFactory(){
     for(const x of [-.45,0,.45])box(g,.08,.08,.04,green,x,.72,-.66);
     dataLink(g,'controller-equipment-link',[[1.5,.54,-.15],[1.18,.3,-.65],[.65,.3,-1.12],[.6,.75,-1.12]],aqua,true);
     dataLink(g,'nozzle-feedback-link',[[-.2,1.03,.4],[.45,.32,.62],[1.45,.32,.62],[1.5,.74,.18]],green);
-    animateStation(g,t=>{bead.material.emissiveIntensity=.65+Math.sin(t*.5)*.12;});
   }
   function waterCell(g){
     animateStation(g,buildWaterBay(g,kit));
@@ -537,25 +562,18 @@ function createFactory(){
     flow(0);animateStation(g,flow);
     for(const x of [-1.35,1.35])column(g,x,.2,-1.02,1.5);
     dashboard(g,'battery-live-monitor','BMS  /  REMOTE CONTROL',(c,t)=>{
-      const {soc,charging,pwm,temp}=batteryCycle(t);
-      const mode=charging?'#8cf4c8':'#70dcff';
-      c.fillStyle=mode;c.font='bold 93px Arial';c.fillText(Math.round(soc*100)+'%',42,241);
-      c.fillStyle='#e5f4ff';c.font='bold 59px Arial';c.fillText(charging?'+2.4 A':'−2.4 A',347,233);
-      c.fillText(temp.toFixed(1)+'°C',667,233);
-      for(let i=0;i<12;i++){
-        const h=66+92*soc+Math.sin(i*.8+t*.3)*14,x=47+i*61;
-        c.fillStyle='#193651';c.fillRect(x,286,42,170);
-        c.fillStyle=mode;c.fillRect(x,456-h,42,h);
-        c.fillStyle='#acc7dd';c.font='24px monospace';c.fillText(String(i+1).padStart(2,'0'),x+6,489);
+      const {charging,pwm,temp}=batteryCycle(t);
+      for(const [i,draw] of [chargeHistory,cellVoltages].entries()){
+        c.save();c.translate(23+580*i,157);draw(c,564,329,t);c.restore();
       }
-      c.fillStyle='#223f56';c.fillRect(812,269,341,220);
-      c.fillStyle='#a9d2ea';c.font='bold 42px Arial';c.fillText('FAN PWM',853,336);
-      c.fillStyle='#fff';c.font='bold 68px Arial';c.fillText(pwm+'%',851,422);
-      c.fillStyle='#67d9fd';c.fillRect(847,446,2.77*pwm,12);
+      c.fillStyle='#173549';c.fillRect(35,505,1128,57);
+      c.fillStyle='#c0e0ef';c.font='bold 39px Arial';c.fillText(temp.toFixed(1)+'°C',54,548);
+      c.fillText('FAN PWM   '+pwm+'%',284,548);
+      c.fillStyle='#67d9fd';c.fillRect(658,524,4.84*pwm,20);
       for(let j=0;j<2;j++){
-        const on=charging===(j===0),x=46+567*j;
-        c.fillStyle=on?mode:'#1a3448';c.fillRect(x,535,539,127);
-        c.fillStyle=on?'#092138':'#96b0cb';c.font='bold 53px Arial';c.fillText(j?'DISCHARGE':'CHARGE',x+85,617);
+        const on=charging===(j===0),x=35+574*j;
+        c.fillStyle=on?(charging?'#71efb2':'#69c7ff'):'#1a3448';c.fillRect(x,581,554,102);
+        c.fillStyle=on?'#092138':'#96b0cb';c.font='bold 51px Arial';c.fillText(j?'DISCHARGE':'CHARGE',x+104,650);
       }
     },{x:0,y:2.285,z:-.87,w:3.469,h:1.747});
   }

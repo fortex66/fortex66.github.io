@@ -233,7 +233,7 @@ function filterRack(k){
 }
 
 // A common event stream drives the desk display, remote terminal and pump lights.
-function diagram(c,t,state){
+export function diagram(c,t,state){
   const {levels,active,command,requested}=state;
   const water='#46deff',silver='#cee8f6',green='#5ff6ad',amber='#ffbf62';
   const text=(s,x,y,size=24,color=silver,align='left')=>{
@@ -294,7 +294,7 @@ function diagram(c,t,state){
   text('ALARM HISTORY   •   0 ACTIVE',550,501,21,silver);
 }
 
-function remote(c,{active,command}){
+export function remote(c,{active,command}){
   c.fillStyle='#092434';c.fillRect(0,0,320,240);
   c.fillStyle='#98efec';c.font='bold 30px monospace';c.fillText('REMOTE',20,39);
   c.fillStyle='#58e896';c.fillRect(280,18,20,20);
@@ -413,12 +413,17 @@ export function buildWaterBay(g,kit) {
 // Illustrative alternating duty cycle shared by the skid, gauges and SCADA.
 export function waterCycle(t){
   const d=.17*Math.sin(t*Math.PI/9-.27);
-  const phase=t%9,next=Math.floor(t/9)%2;
+  const interval=9,delay=.7,phase=t%interval,next=Math.floor(t/interval)%2;
   // The running pump only changes after the simulated PLC acknowledges.
-  const active=phase<.7?1-next:next;
+  const active=phase<delay?1-next:next;
+  // Integrate only the intervals each impeller was running. The initial
+  // fraction of a cycle belongs to the previously selected second pump.
+  const elapsed=Math.max(0,t-delay),period=2*interval;
+  const first=interval*Math.floor(elapsed/period)+Math.min(elapsed%period,interval);
   return {
     levels:[.489-d,.489+d,.63+.08*Math.sin(t*Math.PI/9-1.64)],
+    runTimes:[first,t-first],
     active, pump:active?'P-02':'P-01', requested:next?'P-02':'P-01',
-    command:phase<.7?'Write':phase<2?'ACK':'Online'
+    command:phase<delay?'Write':phase<2?'ACK':'Online'
   };
 }

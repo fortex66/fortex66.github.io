@@ -94,7 +94,7 @@ window.portfolioProjects = [
     "title": "Variable Control Technology Development",
     "category": "industrial",
     "label": "PROCESS / CLOSED-LOOP CONTROL",
-    "summary": "Robot dispensing with variable control and equipment communication.",
+    "summary": "I developed dispensing controls for a robot that follows the curved edge of a lamp housing.",
     "role": "Control concept design · Industrial communication · Logic development and validation",
     "stack": [
       "PLC",
@@ -107,16 +107,16 @@ window.portfolioProjects = [
       "Variable controller",
       "Equipment feedback"
     ],
-    "details": "Developed control logic and equipment communication for robot dispensing, with feedback and validation workflows around process data and engineering constraints.",
+    "details": "I wrote and tested the control logic that adjusts the dispensing rate and exchanges feedback with the equipment. The model follows a simplified housing contour, then lifts the nozzle for the return stroke.",
     "status": "Industrial project · Public overview",
-    "caption": "Closed-loop dispensing control."
+    "caption": "Variable flow along a curved lamp housing."
   },
   {
     "id": "vision",
     "title": "Vision Robot Active Align",
     "category": "industrial",
     "label": "VISION / ROBOTICS / MES",
-    "summary": "I integrated robotic pick-and-place and optical alignment in one cell.",
+    "summary": "I integrated four robots in a cell that picks up small optical parts and aligns them using camera feedback.",
     "role": "Robot integration · Process improvement · Production data connectivity",
     "stack": [
       "Machine vision",
@@ -132,7 +132,7 @@ window.portfolioProjects = [
     ],
     "details": "The cell uses image feedback to position the lens over the sensor and check focus before locking the alignment. The same principle is used in semiconductor optical packaging. The enlarged target, focus score and micrometre offsets are simulated to show how feedback guides each adjustment.",
     "status": "Industrial project · Public overview",
-    "caption": "Fine optical alignment with live vision feedback."
+    "caption": "Four robots, one lens and live optical feedback."
   },
   {
     "id": "g90",
@@ -175,7 +175,7 @@ window.portfolioProjects = [
       "Control software",
       "Dye bath"
     ],
-    "details": "The controller ran directly on the dyeing equipment. I built both the electronics and the software that read process signals, handled operator settings and controlled the cycle.",
+    "details": "Operators could build a dyeing recipe on the controller and adjust the cycle to suit the fabric. I designed the electronics and wrote the software that read the sensors and ran the process. The demo shows a heating, holding and cooling sequence.",
     "links": [
       {
         "label": "Tech blog",
@@ -183,7 +183,7 @@ window.portfolioProjects = [
       }
     ],
     "demo": "./imgs/fortex_dif.gif",
-    "caption": "Custom control hardware for textile dyeing."
+    "caption": "A dedicated controller for custom dyeing recipes."
   },
   {
     "id": "viewer",
@@ -236,7 +236,7 @@ window.portfolioProjects = [
       "Remote charge or discharge",
       "PWM cooling"
     ],
-    "details": "The board measures voltage, current and temperature. I used the readings to estimate state of charge, display live conditions and control charging and discharging remotely. PWM adjusts the cooling fan speed.",
+    "details": "I measured voltage, current and temperature, estimated state of charge and plotted charging and discharging over time. The software tracks multiple cells in real time, supports remote charge and discharge commands and controls the cooling fan with PWM.",
     "links": [
       {
         "label": "Repository",
@@ -248,7 +248,7 @@ window.portfolioProjects = [
       }
     ],
     "demo": "./imgs/battery.gif",
-    "caption": "A hand-built BMS with remote charge and fan control."
+    "caption": "A hand-built BMS with live cell readings and charge history."
   },
   {
     "id": "journey",

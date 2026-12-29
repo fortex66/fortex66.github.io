@@ -11,8 +11,96 @@ export function buildStudyUnit(id,b){
 // on a camera cut, a paused frame or a return visit to this station.
 export function batteryCycle(t){
   const w=Math.PI/8, phase=w*t, load=Math.sin(phase);
-  return {charging:t%16<8,soc:.68-.06*Math.cos(phase),temp:28+1.8*load,
+  return {charging:Math.floor(t/8)%2===0,soc:.68-.06*Math.cos(phase),temp:28+1.8*load,
     pwm:Math.round(54+24*load),angle:10.8*t+4.8*(1-Math.cos(phase))/w};
+}
+
+// Twelve simulated Samsung ICR18650 channels, zero-based from the back
+// left. Opposite cells have equal and opposite deviations so their mean
+// tracks the SOC and temperature on the two pack-level displays.
+export function batteryCellSample(t,index){
+  const pack=batteryCycle(t);
+  const angle=index*Math.PI/6;
+  const soc=pack.soc+.021*Math.cos(angle*5)+.008*Math.sin(angle+t*.92);
+  const temp=pack.temp+.9*Math.sin(angle*5)+.3*Math.sin(angle+t*.49);
+  return {soc,temp,voltage:3.24+.93*soc+.003*Math.sin(angle+t*2.5)};
+}
+
+const chargeColor='#71efb2',dischargeColor='#69c7ff';
+const scannedCell=t=>Math.floor(t*1.5)%12;
+
+// Reconstruct the last 20 seconds from the same pack sample as the
+// physical instruments. Each half-cycle is one path, with its exact
+// end at the turn from charging to discharging. No render-time history
+// is retained, so a paused frame or a backward scrub is deterministic.
+export function chargeHistory(c,w,h,t){
+  const pack=batteryCycle(t);
+  const mode=pack.charging?chargeColor:dischargeColor;
+  c.save();c.scale(w/320,h/170);
+  c.fillStyle='#081625';c.fillRect(0,0,320,170);
+  c.font='bold 28px Arial';c.fillStyle='#f5fbff';
+  c.fillText(Math.round(pack.soc*100)+'%',9,29);
+  c.fillStyle='#a1bdd6';c.font='bold 16px Arial';c.fillText('SOC',72,28);
+  c.fillStyle=mode;c.font='bold 18px Arial';
+  c.fillText(pack.charging?'CHARGE':'DISCHARGE',124,27);
+  c.textAlign='right';c.fillStyle='#f5fbff';c.font='bold 21px Arial';
+  c.fillText(pack.charging?'+2.4 A':'−2.4 A',309,27);
+  const start=t-20,px=time=>34+(time-start)*13.64,py=soc=>46+(.74-soc)*741;
+  c.font='bold 14px Arial';c.fillStyle='#acc6d7';
+  for(const level of [74,68,62]){
+    const y=py(level/100);
+    c.fillText(level,26,y+5);
+    c.fillStyle='#254158';c.fillRect(34,y,273,1.4);c.fillStyle='#acc6d7';
+  }
+  for(let i=0;i<=4;i++){
+    const x=px(start+i*5);
+    c.fillStyle='#1a3448';c.fillRect(x,44,1,92);
+    if(i%2===1)continue;
+    c.textAlign=i===0?'left':i===4?'right':'center';
+    c.fillStyle='#acc6d7';c.fillText(i===4?'NOW':'−'+(20-i*5)+' s',x,161);
+  }
+  let a=start;
+  while(a<t){
+    const end=Math.min(t,8*(Math.floor(a/8)+1));
+    const color=batteryCycle((a+end)/2).charging?chargeColor:dischargeColor;
+    c.beginPath();c.moveTo(px(a),py(batteryCycle(a).soc));
+    const n=Math.ceil((end-a)*5);
+    for(let j=1;j<=n;j++){
+      const s=a+(end-a)*j/n;
+      c.lineTo(px(s),py(batteryCycle(s).soc));
+    }
+    c.strokeStyle=color;c.lineWidth=4.8;c.stroke();
+    c.lineTo(px(end),139);c.lineTo(px(a),139);c.closePath();
+    const fill=c.createLinearGradient(0,42,0,139);
+    fill.addColorStop(0,color+'70');fill.addColorStop(1,color+'0b');
+    c.fillStyle=fill;c.fill();
+    a=end;
+  }
+  c.fillStyle=mode;c.beginPath();c.arc(px(t),py(pack.soc),7,0,Math.PI*2);c.fill();
+  c.fillStyle='#fff';c.beginPath();c.arc(px(t),py(pack.soc),3.5,0,Math.PI*2);c.fill();
+  c.restore();
+}
+
+export function cellVoltages(c,w,h,t){
+  c.save();c.scale(w/320,h/170);
+  c.fillStyle='#081625';c.fillRect(0,0,320,170);
+  c.fillStyle='#f5fbff';c.font='bold 21px Arial';c.fillText('Cell voltage (V)',8,25);
+  c.fillStyle=chargeColor;c.font='bold 16px Arial';c.fillText('12 LIVE',249,24);
+  c.beginPath();c.arc(237,18,4,0,Math.PI*2);c.fill();
+  const active=scannedCell(t);
+  for(let i=0;i<12;i++){
+    const x=5+78*(i%4),y=35+45*Math.floor(i/4);
+    const {voltage}=batteryCellSample(t,i);
+    const accent=i===active?'#ffca72':dischargeColor;
+    c.fillStyle=i===active?'#59432e':'#163247';c.fillRect(x,y,74,40);
+    c.font='bold 15px Arial';c.fillStyle=accent;
+    c.fillText(String(i+1).padStart(2,'0'),x+4,y+22);
+    c.font='bold 21px Arial';c.fillStyle='#f3fbff';
+    c.fillText(voltage.toFixed(2),x+26,y+24);
+    c.fillStyle='#31536a';c.fillRect(x+4,y+30,66,5);
+    c.fillStyle=accent;c.fillRect(x+4,y+30,66*(voltage-3.76)/.22,5);
+  }
+  c.restore();
 }
 
 function batteryBench(b){
@@ -100,64 +188,51 @@ function batteryBench(b){
   tube([[.121,.531,.847],[.239,.477,.914],[.33,.424,.93],
     [.472,.33,.861],[.478,.311,.15],[.478,.4,-.51],[.074,.576,-.74]],.043,loom);
 
-  // Bezel, cable race and live charger measurements. The opposite
-  // monitoring screen uses this same eight-second bidirectional cycle.
-  for(const x of [-1.85,.074]){
-    box(.113,2.23,.143,satin,x,1.115,-.84);
-    box(.26,.082,.371,trim,x,.041,-.84);
+  // A full-width instrument bridge keeps the two displays in the same
+  // sight line above the pack. The scan lamp identifies the channel
+  // highlighted on the voltage matrix, including the rear cell bank.
+  for(const x of [-1.85,1.811]){
+    box(.113,2.23,.143,satin,x,1.115,-.819);
+    box(.26,.082,.371,trim,x,.041,-.819);
+    box(.131,.288,.532,steel,x,2.08,-.582);
   }
-  rounded(2.908,1.24,.237,graphite,xc,2.164,-.656,.066);
-  box(2.873,1.172,.04,black,xc,2.181,-.521);
-  box(1.711,.619,.026,steel,-1.393,2.241,-.489);
-  box(.085,.239,.03,steel,-.511,2.241,-.489);
-  box(1.59,.516,.024,trim,-1.393,2.241,-.47);
-  const level=box(1,.433,.022,green,0,2.241,-.448);
-  for(let i=1;i<8;i++)box(.034,.464,.016,trim,-2.153+.19*i,2.241,-.423);
-  const edge=b.glow(0,2.241,-.407,.578,0x66ffdd);
+  rounded(4.638,1.24,.221,graphite,0,2.164,-.238,.066);
+  box(4.595,1.207,.04,black,0,2.164,-.118);
+  const chart=b.liveScreen(2.24,1.139,-1.139,2.164,-.093,chargeHistory);
+  const matrix=b.liveScreen(2.24,1.139,1.139,2.164,-.093,cellVoltages);
+  chart.name='BMS charge history';
+  matrix.name='BMS cell voltages';
+  box(.018,1.151,.015,trim,0,2.164,-.094);
+  const probe=b.ring(.143,.029,b.amber,0,1.396,0);
+  probe.rotation.x=Math.PI/2;
+  probe.name='BMS cell scan';
 
-  b.liveScreen(.855,.78,.026,2.217,-.494,(c,w,h,t)=>{
-    c.fillStyle='#091523';c.fillRect(0,0,w,h);
-    const {soc,charging}=batteryCycle(t);
-    c.fillStyle=charging?'#65ffbb':'#73eaff';
-    c.font='bold 136px Arial';c.fillText(Math.round(soc*100)+'%',7,144);
-    c.fillStyle='#ccdfef';c.font='78px monospace';c.fillText(charging?'+2.4 A':'−2.4 A',10,244);
-  });
-  b.liveScreen(2.741,.219,-.899,1.773,-.492,(c,w,h,t)=>{
-    const {pwm,charging}=batteryCycle(t);
-    c.fillStyle='#102238';c.fillRect(0,0,w,h);
-    c.fillStyle=charging?'#76ffbd':'#7edfff';c.font='bold 18px Arial';
-    c.fillText(charging?'REMOTE  •  CHARGE':'REMOTE  •  DISCHARGE',6,20);
-    c.fillStyle='#ecf6ff';c.fillText('PWM '+pwm+'%',221,20);
-  });
-  // Three rack instruments each have their own encoder, pilot and vents.
+  // Bidirectional load below the matrix. The encoder sits next to
+  // temperature and PWM readouts, with a physical SOC strip below.
   const rx=1.548;
-  rounded(1.401,2.538,1.362,enamel,rx,1.299,-.145,.059);
-  box(1.316,2.481,.079,graphite,rx,1.299,.531);
+  rounded(1.401,1.431,1.362,enamel,rx,.746,-.145,.059);
+  box(1.316,1.38,.079,graphite,rx,.737,.531);
   for(const x of [.95,2.145]){
-    box(.065,2.41,.058,satin,x,1.303,.579);
-    for(let i=0;i<8;i++)bolt(x,.262+.294*i,.617,.021);
+    box(.065,1.33,.058,satin,x,.737,.579);
+    for(let i=0;i<5;i++)bolt(x,.16+.289*i,.617,.021);
   }
-  for(const [i,y] of [2.224,1.772,1.32].entries()){
-    box(1.128,.408,.092,satin,rx,y,.609);
-    box(.643,.276,.046,black,1.375,y,.67);
-    b.liveScreen(.589,.228,1.375,y,.697,(c,w,h,t)=>{
-      const {charging,soc,temp,pwm}=batteryCycle(t);
-      const fraction=[soc,temp/42,pwm/100][i];
-      c.fillStyle='#081725';c.fillRect(0,0,w,h);
-      c.fillStyle='#f0f8ff';c.font='bold 51px Arial';
-      c.fillText(['SOC','TEMP','FAN'][i],12,62);
-      c.fillStyle=charging?'#7afacc':'#7edfff';
-      c.fillText([Math.round(100*soc)+'%',temp.toFixed(1)+'°',pwm+'%'][i],174,62);
-      for(let j=0;j<16;j++){
-        if(j/16>fraction)c.fillStyle='#264452';
-        c.fillRect(13+18.6*j,82,15,26);
-      }
-    });
-    cyl(.138,.062,graphite,1.902,y,.677).rotation.x=Math.PI/2;
-    cyl(.094,.108,stainless,1.902,y,.723).rotation.x=Math.PI/2;
-    box(.018,.068,.009,black,1.902,y+.049,.778);
-  }
-  for(let i=0;i<9;i++)box(.916,.026,.033,steel,rx,.167+.04*i,.577);
+  box(1.128,.408,.092,satin,rx,1.223,.609);
+  box(.773,.33,.046,black,1.409,1.223,.67);
+  b.liveScreen(.718,.286,1.409,1.223,.697,(c,w,h,t)=>{
+    const {charging,temp,pwm}=batteryCycle(t);
+    c.fillStyle='#081725';c.fillRect(0,0,w,h);
+    c.fillStyle='#f0f8ff';c.font='bold 47px Arial';
+    c.fillText('TEMP',9,52);c.fillText('PWM',9,112);
+    c.fillStyle=charging?chargeColor:dischargeColor;
+    c.fillText(temp.toFixed(1)+'°C',159,52);c.fillText(pwm+'%',159,112);
+  });
+  cyl(.122,.062,graphite,1.955,1.223,.677).rotation.x=Math.PI/2;
+  cyl(.082,.108,stainless,1.955,1.223,.723).rotation.x=Math.PI/2;
+  box(.018,.061,.009,black,1.955,1.264,.778);
+  for(let i=0;i<4;i++)box(.916,.026,.033,steel,rx,.167+.04*i,.577);
+  box(.991,.143,.059,black,rx,.457,.611);
+  const level=box(1,.08,.022,green,0,.457,.651);
+  for(let i=1;i<10;i++)box(.018,.089,.019,black,1.09+.092*i,.457,.679);
   // Locking HV connectors, orange supply and return leads, and crimp lugs.
   for(const [x,z] of [[1.287,.532],[1.794,-.305]]){
     cyl(.18,.153,black,x,.833,.643).rotation.x=Math.PI/2;
@@ -169,22 +244,21 @@ function batteryBench(b){
   }
   const lead=tube([[1.287,.833,.836],[1.234,.807,.942],[.74,.768,.881],[.588,1.399,.688],
     [.404,1.472,.562],[.24,1.42,.532]],.061,orange);
-  const returnLead=tube([[1.794,.833,.836],[1.711,.557,.931],[.712,.465,.784],[.595,.725,-.191],
+  const returnLead=tube([[1.794,.833,.836],[1.74,.294,.931],[.712,.259,.784],[.595,.725,-.191],
     [.561,1.444,-.302],[.24,1.42,-.305]],.061,orange);
   const paths=[lead,returnLead].map(mesh=>mesh.geometry.parameters.path);
   const current=Array.from({length:6},()=>b.sphere(.079,b.light,0,0,0));
   const tracer=b.glow(0,0,0,.487,0x62ffdb);
-  b.moving('Charge and discharge instruments',level,...current);
+  b.moving('Charge and discharge instruments',level,probe,...current);
   b.animate(t=>{
     const {charging,angle,soc}=batteryCycle(t);
     fan.rotation.z=-angle;
     level.material=charging?green:b.cyan;
-    level.scale.x=1.52*soc;
-    level.position.x=-2.153+level.scale.x/2;
-    edge.position.x=-2.153+level.scale.x;
-    edge.material.color.copy(level.material.color);
+    level.scale.x=.92*soc;
+    level.position.x=1.09+level.scale.x/2;
+    const active=scannedCell(t);
+    probe.position.set(xc+(active%6-2.5)*.409,1.396,active<6?-.305:.532);
     tracer.material.color.copy(level.material.color);
-    edge.material.opacity=.35+.22*Math.sin(t*4);
     current.forEach((dot,i)=>{
       const output=i<3;
       const u=(t*.46+i/3+.11)%1;

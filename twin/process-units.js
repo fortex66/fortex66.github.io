@@ -117,16 +117,24 @@ function toolingArm(b,x,y,z,upper,fore,r){
     return rigid(distal?'Tool forearm':'Tool shoulder',...parts);
   }
   const first=link(upper,r,false),second=link(fore,.91*r,true);
+  return armDrive(first,second,x,y,z,upper,fore);
+}
+
+// Swivel the shoulder into the vertical plane through the target, then
+// solve the elbow in that plane. A fixed-depth tool has zero swivel.
+export function armDrive(first,second,x,y,z,upper,fore){
+  const bend=-Math.sign(x);
   first.position.set(x,y,z);
-  return (wx,wy)=>{
+  return (wx,wy,wz=z)=>{
     // Intersection of the two link circles, choosing the high elbow.
-    const dx=wx-x,dy=wy-y,d2=dx*dx+dy*dy;
+    const dx=bend*Math.hypot(wx-x,wz-z),dy=wy-y,d2=dx*dx+dy*dy;
+    const yaw=Math.atan2(bend*(z-wz),bend*(wx-x));
     const u=(upper*upper-fore*fore+d2)/(2*d2);
     const v=bend*Math.sqrt(Math.max(0,upper*upper/d2-u*u));
     const ax=u*dx-v*dy,ay=u*dy+v*dx;
-    first.rotation.z=Math.atan2(ay,ax);
-    second.position.set(x+ax,y+ay,z);
-    second.rotation.z=Math.atan2(dy-ay,dx-ax);
+    first.rotation.set(0,yaw,Math.atan2(ay,ax),'YXZ');
+    second.position.set(x+ax*Math.cos(yaw),y+ay,z-ax*Math.sin(yaw));
+    second.rotation.set(0,yaw,Math.atan2(dy-ay,dx-ax),'YXZ');
   };
 }
 
@@ -290,10 +298,62 @@ export function drawAlignment(c,w,h,t,side){
   c.restore();
 }
 
+// Orient the same two-link drive in each cardinal plane. The front and
+// rear shoulders swivel around their fixed bases as the mount translates.
+function alignmentArm(b,direction,x,y,z){
+  const frame=b.moving('Alignment robot '+direction),offset=new THREE.Group();
+  frame.position.set(x,y,z);
+  frame.add(offset);
+  const depth=x===0,side=depth?-1:Math.sign(x);
+  offset.position.x=-side;
+  const local={...b,rigid:(name,...parts)=>{
+    const node=b.rigid(name,...parts);
+    offset.add(node);
+    return node;
+  }};
+  const reach=toolingArm(local,side,0,0,.656,.594,depth?.119:.152);
+  if(!depth)return (wx,wy)=>reach(side+wx-x,wy-y);
+  const ahead=new THREE.Vector3(),out=new THREE.Vector3(),cross=new THREE.Vector3();
+  const pose=new THREE.Matrix4();
+  return (wx,wy,wz)=>{
+    ahead.set(wx-x,wy-y,wz-z);
+    const distance=ahead.length();
+    ahead.normalize();
+    out.set(-Math.sign(z),z<0?.549:.081,0);
+    cross.crossVectors(ahead,out).normalize();
+    out.crossVectors(cross,ahead);
+    frame.quaternion.setFromRotationMatrix(pose.makeBasis(ahead,out,cross));
+    reach(side+distance,0);
+  };
+}
+
+// Track the measured centre separately from the fixed microscope reticle.
+function recognitionView(c,w,h,t){
+  drawAlignment(c,w,h,t,-1);
+  const {dx,dy,locked}=alignmentSample(t);
+  c.save();c.scale(w/320,h/244);
+  c.translate(160+dx*6,122-dy*6);
+  c.strokeStyle=locked?'#63ffad':'#ffb552';
+  c.lineWidth=5;
+  for(let i=0;i<4;i++){
+    c.beginPath();c.moveTo(38,62);c.lineTo(62,62);c.lineTo(62,38);c.stroke();
+    c.rotate(quarter);
+  }
+  c.restore();
+}
+
 function alignmentBridge(b){
-  const {box,rounded,cyl,ring,tube,bolt,white,steel,stainless,satin,enamel,trim,black,cobalt,rubber,yellow,green,cyan,light,moving,rigid,glow,liveScreen,animate}=b;
+  const {box,rounded,cyl,ring,tube,bolt,white,steel,stainless,satin,enamel,trim,black,cobalt,rubber,yellow,green,cyan,light,moving,rigid,liveScreen,animate}=b;
   box(4.531,.16,1.804,trim,0,.08,0);
-  const grippers=[];
+  const grippers=[],datum=.036,pitch=.218;
+  // Blackened barrel, polished spacer, anti-reflective glass and mount.
+  const lens=(x,y)=>[
+    box(.318,.029,.308,trim,x,y+.014,0),
+    cyl(.156,.021,stainless,x,y+.036,0),
+    cyl(.143,.076,black,x,y+.083,0),
+    cyl(.128,.014,yellow,x,y+.123,0),
+    cyl(.106,.014,cobalt,x,y+.135,0)
+  ];
   for(const s of sides){
     const x=s*1.976;
     box(.427,.19,.688,cobalt,x,.249,-.515);
@@ -305,18 +365,22 @@ function alignmentBridge(b){
     tube([[s*2.17,.22,-.653],[s*2.22,1.163,-.684],[s*2.193,2.222,-.69],
       [x,2.511,-.64],[s*.927,2.513,-.666]],.046,rubber);
 
-    // Two short-reach handlers flank the nest. Their vertical pick strokes
-    // land on the outer datum pads, clear of the illuminated optical path.
-    const z=.386;
-    cyl(.313,.106,black,x,.207,z);
-    cyl(.26,.296,enamel,x,.399,z);
-    cyl(.256,.069,trim,x,.557,z);
-    const move=toolingArm(b,x,.684,z,.644,.571,.152);
+    // Twin vacuum cups exchange the finished barrel for a fresh one in
+    // a single half turn at the end of the slide. Both cups rise first.
+    cyl(.272,.106,black,x,.207,datum);
+    cyl(.226,.296,enamel,x,.399,datum);
+    cyl(.219,.069,trim,x,.557,datum);
+    const move=alignmentArm(b,s<0?'West':'East',x,.684,datum);
+    const pads=[];
+    for(const d of sides){
+      pads.push(cyl(.059,.092,stainless,d*pitch,.851,0),
+        cyl(.086,.044,rubber,d*pitch,.786,0));
+    }
     const gripper=rigid('Locating clamp',
-      box(.194,.159,.206,cobalt,0,.994,z),
-      cyl(.057,.207,stainless,0,.878,z),
-      box(.147,.078,.146,trim,0,.765,z),
-      cyl(.061,.081,rubber,0,.683,z));
+      box(.182,.129,.186,cobalt,0,1.028,0),
+      cyl(.083,.097,stainless,0,.945,0),
+      box(.546,.079,.157,trim,0,.9,0),
+      ...pads,...lens(s*pitch,.622));
     grippers.push({s,x:s*1.13,gripper,move});
   }
   box(3.792,.317,.399,white,0,2.462,-.445);
@@ -324,25 +388,27 @@ function alignmentBridge(b){
   box(3.676,.126,.1,trim,0,2.426,-.215);
   box(3.777,.101,.146,black,0,2.393,-.708);
   // A driveside collar and a leadscrew behind the front rail.
-  box(.38,.371,.639,trim,2.048,.371,-.021);
-  cyl(.055,3.802,stainless,0,.296,.373).rotation.z=quarter;
+  box(.308,.307,.259,trim,1.815,.279,-.287);
+  cyl(.055,3.802,stainless,0,.296,datum).rotation.z=quarter;
   box(3.758,.091,.063,satin,0,.251,.85);
   for(let k=-6;k<=6;k++)bolt(.26*k,.25,.89,.023);
   for(const side of sides){
-    const x=side*1.144;
+    const x=side*1.173;
     box(.159,.47,.15,steel,x,2.237,-.397);
-    rounded(1.324,1.044,.128,trim,x,1.753,-.297);
-    liveScreen(1.23,.945,x,1.753,-.225,(c,w,h,t)=>drawAlignment(c,w,h,t,side));
+    rounded(1.348,.979,.128,trim,x,1.805,-.297);
+    const draw=side<0?recognitionView:(c,w,h,t)=>drawAlignment(c,w,h,t,1);
+    const display=liveScreen(1.258,.886,x,1.805,-.225,draw);
+    display.name=side<0?'Vision fiducials':'Alignment residuals';
   }
   // Coaxial ring light and microscope over the central metrology stop.
-  const tilt=.47,dy=Math.cos(tilt),dz=Math.sin(tilt);
+  const tilt=Math.atan2(datum+.416,2.389-.734),dy=Math.cos(tilt),dz=Math.sin(tilt);
   {
     const x=0;
-    const y=t=>2.25-t*dy, z=t=>-.416+t*dz;
+    const y=t=>2.389-t*dy, z=t=>-.416+t*dz;
     box(.78,.25,.46,trim,x,2.47,-.174);
     rounded(.72,.51,.47,cobalt,x,y(.138),z(.138)).rotation.x=-tilt;
-    for(const u of [-.226,-.149,-.072])box(.034,.235,.039,trim,x+u,2.14,-.106).rotation.x=-tilt;
-    box(.102,.077,.049,green,x+.17,2.206,-.046);
+    for(const u of [-.226,-.149,-.072])box(.034,.235,.039,trim,x+u,2.218,-.114).rotation.x=-tilt;
+    box(.102,.077,.049,cyan,x+.17,2.248,-.094);
     box(.63,.098,.054,satin,x,2.362,-.091).rotation.x=-tilt;
     for(const s of sides)bolt(x+s*.222,2.364,-.061,.028);
     for(const t of [.552,.597,.697,.743])cyl(.268,.017,t<.62?trim:satin,x,y(t),z(t)).rotation.x=-tilt;
@@ -357,62 +423,94 @@ function alignmentBridge(b){
     }
     ring(.31,.057,light,x,y(.978),z(.978)).rotation.x=quarter-tilt;
   }
-  box(3.597,.108,1.117,steel,0,.209,.32);
-  for(const z of [.009,.687])box(3.62,.112,.107,trim,0,.299,z);
+  box(3.422,.108,.996,steel,0,.209,datum);
+  for(const z of [-.317,.389])box(3.439,.112,.107,trim,0,.299,z);
   const pads=[];
   for(const s of sides){
-    pads.push(cyl(.086,.077,stainless,s*.475,.559,.386));
-    for(const dz of sides)pads.push(box(.165,.072,.117,satin,s*.485,.559,.363+dz*.406));
-  }
-  for(const s of sides)for(let i=-3;i<=3;i++){
-    pads.push(box(.034,.015,.064,yellow,i*.061,.623,.421+s*.208));
+    for(const d of sides)pads.push(box(.116,.053,.104,satin,s*.435,.535,d*.31));
+    for(let i=-3;i<=3;i++)pads.push(box(.031,.017,.091,yellow,i*.056,.59,s*.232));
   }
   const nest=rigid('Transfer nest',...pads,
-    rounded(1.199,.171,1.04,black,0,.439,.329),
-    box(1.129,.122,.061,cobalt,0,.44,.868),
-    cyl(.437,.072,trim,0,.555,.421),
-    box(.553,.049,.521,black,0,.599,.421),
-    box(.426,.013,.303,stainless,0,.626,.421),
-    box(.394,.014,.265,cobalt,0,.637,.421));
+    rounded(1.052,.157,.822,black,0,.438,0),
+    box(1.012,.088,.044,cobalt,0,.434,.433),
+    cyl(.372,.053,trim,0,.54,0),
+    box(.518,.037,.518,black,0,.571,0),
+    box(.382,.012,.375,stainless,0,.591,0));
+  nest.position.z=datum;
+  const barrel=rigid('Optical module',...lens(0,0));
   const lock=cyan.clone();
-  const target=ring(.363,.018,lock,0,.654,.421);
+  const target=ring(.258,.016,lock,0,0,0);
   target.rotation.x=quarter;
-  const reticle=moving('Alignment reticle',target,
-    box(.551,.01,.013,lock,0,.655,.421),
-    box(.013,.01,.51,lock,0,.655,.421));
+  const reticle=moving('Alignment reticle',target);
 
-  // The cone is tied to the fixed optical axis, never to the moving bed.
-  const beam=new THREE.Mesh(new THREE.CylinderGeometry(.111,.423,.87,24,1,true),
+  // The two depth-axis robots hold opposing edges of the lens mount.
+  // Their elbows open to opposite sides, keeping the camera axis clear.
+  const adjusters=[];
+  for(const s of sides){
+    const z=s*.845,y=s>0?.372:.957;
+    box(.429,.16,.427,trim,0,.08,s*.818);
+    cyl(.19,.066,trim,0,.187,z);
+    cyl(.167,y-.284,enamel,0,(y+.156)*.5,z);
+    cyl(.159,.054,trim,0,y-.083,z);
+    const move=alignmentArm(b,s<0?'North':'South',0,y,z);
+    const extension=s>0?.076:0;
+    const jaw=rigid(s<0?'North alignment fork':'South alignment fork',
+      box(.137,.107,.165,cobalt,0,s*.051,0),
+      box(.185,.078,.165,trim,0,s*.111,0),
+      ...sides.map(d=>box(.041,.035,.278+extension,stainless,.068*d,s*.122,-s*(.177+.5*extension))));
+    adjusters.push({s,move,jaw,extension});
+  }
+  const beam=new THREE.Mesh(new THREE.CylinderGeometry(.09,.289,.734,24,1,true),
     new THREE.MeshBasicMaterial({color:0x53dfff,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false}));
   beam.castShadow=false;
-  beam.position.set(0,1.001,.226);
+  beam.position.set(0,1.081,datum-.095);
   beam.rotation.x=-tilt;
-  const optic=glow(0,1.363,.124,1.16,0x55ddff);
-  const scan=moving('Camera field',beam,optic);
-  const stripe=moving('Line scan',box(.06,.018,.574,light,0,0,0));
-  stripe.position.set(0,.668,.419);
+  const scan=moving('Camera field',beam);
+  const stripe=moving('Line scan',box(.023,.008,.369,light,0,0,0));
+  stripe.position.set(0,.763,datum);
   const stops=[-1.13,0,1.13,0];
   animate(t=>{
     const phase=t/1.65+1.235,i=Math.floor(phase)%4,u=phase%1;
     const start=stops[i],end=stops[(i+1)%4];
-    const power=ease(u,0,.145)*(1-ease(u,.403,.576));
-    const {dx,dy,locked}=alignmentSample(t);
+    const {dx,dy,dz,locked}=alignmentSample(t);
+    const seated=start===0;
+    const align=seated?ease(u,0,.134)*(1-ease(u,.482,.576)):0;
+    const power=seated?ease(u,0,.11)*(1-ease(u,.46,.576)):0;
     nest.position.x=start+(end-start)*ease(u,.576,1);
-    reticle.position.set(nest.position.x+.009*dx,0,.009*dy);
+    // Magnify the illustrative offsets just enough to see convergence.
+    barrel.position.set(nest.position.x+.009*dx*align,.596+.008*dz*align,datum+.009*dy*align);
+    reticle.position.set(nest.position.x,.617,datum);
+    barrel.rotation.y=0;
+    const pick=ease(u,.012,.114)*(1-ease(u,.135,.221));
+    const place=ease(u,.34,.418)*(1-ease(u,.443,.561));
     for(const {s,x,gripper,move} of grippers){
       const dock=x===start?1-ease(u,.596,.977):x===end?ease(u,.582,.971):0;
-      const wx=s*(1.32+.285*dock);
-      const lift=.071+.086*(1-dock)-(x===start?.116*power:0);
-      gripper.position.set(wx,lift,0);
-      move(wx,1.08+lift);
+      const wx=s*(1.405+(1.13+pitch-1.405)*dock);
+      const lift=x===start?.169-.195*(pick+place):.101+.068*dock;
+      // The two identical barrels trade positions at the end of the turn.
+      // Keep one mesh with the stage and one with the returning wrist.
+      const turning=x===start && u>.13 && u<.435;
+      const angle=turning?Math.PI*ease(u,.205,.362):0;
+      gripper.position.set(wx,lift,datum);
+      gripper.rotation.y=angle;
+      move(wx,1.086+lift,datum);
+      if(turning){
+        barrel.rotation.y=angle;
+        barrel.position.set(wx-s*pitch*Math.cos(angle),.622+lift,datum+s*pitch*Math.sin(angle));
+      }
     }
-    scan.visible=reticle.visible=start===0;
-    beam.material.opacity=.239*power;
-    optic.material.opacity=.842*power;
-    stripe.position.x=start-.38+.76*ease(u,.05,.448);
-    stripe.visible=start===0&&power>0;
-    stripe.scale.z=power;
-    lock.color.copy(cyan.color).lerp(green.color,locked?1:0);
+    for(const {s,move,jaw,extension} of adjusters){
+      const x=.009*dx*align;
+      const y=(s<0?.876:.627)-.135*align+.008*dz*align;
+      const z=datum+s*(.64-(.168-extension)*align)+.009*dy*align;
+      move(x,y,z);
+      jaw.position.set(x,y,z);
+    }
+    scan.visible=reticle.visible=seated;
+    beam.material.opacity=.27*power;
+    stripe.position.x=-.209+.418*ease(u,.025,.403);
+    stripe.visible=power>0&&!locked;stripe.scale.z=power;
+    lock.color.copy(locked?green.color:cyan.color);
   });
 }
 
@@ -427,6 +525,36 @@ function gauge({cyl,box,white,black,stainless,orange},x,y,z,r){
     box(.087*r,.182*r,.013,i===4?orange:black,x+.689*r*Math.sin(a),y+.689*r*Math.cos(a),z+.029).rotation.z=-a;
   }
   bezel(.131*r,.042,black,.051);
+}
+
+// Two fixtures hold the same swept lamp seal at different inclinations.
+// Sample by arc length, and trim the indexed tube at the travelling tip.
+export function sealPath(transform){
+  const profile=[[-.79,-.225],[-.637,-.003],[-.362,.135],[.032,.173],[.448,.115],[.69,.007],[.79,-.112]];
+  const path=new THREE.CatmullRomCurve3(profile.map(([x,d])=>transform(x,d)));
+  const tip=new THREE.Vector3();
+  return {
+    path,
+    trace(bead,t){
+      const {fill,travel,lift,flow,fade}=dispenseCycle(t);
+      const geometry=bead.geometry;
+      const {tubularSegments:n,radialSegments:m}=geometry.parameters;
+      geometry.setDrawRange(0,Math.floor(fill*n)*m*6);
+      path.getPointAt(travel,tip);
+      return {tip,lift,flow,fade};
+    }
+  };
+}
+
+export function dispenseCycle(t){
+  const u=THREE.MathUtils.euclideanModulo(t+1.78,5.8);
+  // Short acceleration and braking ramps, steady feed through the bend.
+  const v=Math.min(3.6,u),ramp=.4;
+  const fill=(v<ramp?v*v/(2*ramp):v>3.6-ramp?3.2-(3.6-v)**2/(2*ramp):v-ramp/2)/3.2;
+  const lift=ease(u,3.6,4.04)-ease(u,5.36,5.8);
+  const fade=ease(u,4.04,5.36),travel=fill-fade;
+  const flow=Math.min(1,v/ramp,(3.6-v)/ramp)*(48+3*Math.sin(fill*2*Math.PI));
+  return {fill,travel,lift,flow,fade};
 }
 
 function meteringRig(b){
@@ -486,9 +614,8 @@ function meteringRig(b){
   for(const y of [1.869,2.169])cyl(.321,.039,satin,0,y,-.18);
   cyl(.128,.105,steel,0,2,.118).rotation.x=quarter;
 
-  // The robot drives the mixing head along a linear guide. The workpiece
-  // sits forward of the pressure vessels, clear of the arm's return stroke.
-  const z=.647,span=.791;
+  // A depth slide lets the swivelling wrist follow the swept housing.
+  const z=.647;
   for(const side of sides){
     const x=side*1.105;
     box(.173,1.362,.241,trim,x,.686,.046);
@@ -501,11 +628,10 @@ function meteringRig(b){
   for(const d of sides)cyl(.036,2.18,stainless,0,1.37+d*.113,.195).rotateZ(quarter);
   const carriage=rigid('Dispense slide',
     box(.429,.334,.22,cobalt,0,1.365,.281),
-    box(.288,.239,.369,trim,0,1.369,.46),
-    cyl(.154,.116,black,0,1.329,z),
-    cyl(.132,.237,steel,0,1.24,z));
+    box(.173,.149,.61,trim,0,1.369,.56),
+    ...sides.map(s=>cyl(.029,.592,stainless,s*.114,1.369,.561).rotateX(quarter)));
   const nozzle=rigid('Retractable dispenser',
-    cyl(.098,.233,steel,0,1.312,z),
+    cyl(.098,.332,steel,0,1.327,z),
     cyl(.169,.062,stainless,0,1.181,z),
     cyl(.168,.214,orange,0,1.057,z),
     cyl(.15,.054,stainless,0,.941,z),
@@ -522,24 +648,30 @@ function meteringRig(b){
   rounded(.402,.272,.236,trim,root,1.173,z-.023);
   const drive=toolingArm(b,root,1.289,z,1.111,1.083,.212);
 
-  // Expose the machined channel and its contrasting fresh seal from the
-  // low road camera. The four clamps sit outside the needle's travel.
+  // The machined channel sits on a tilted jig so the bead is visible
+  // at a grazing angle from the aisle. Both lips follow the needle path.
+  const sweep=sealPath((x,d)=>new THREE.Vector3(x,.622-.72*d,z+d));
   box(2.193,.196,1.412,trim,0,.098,.277);
-  box(2.071,.193,1.303,steel,0,.292,.317);
-  box(1.972,.078,1.015,black,0,.426,.423);
-  rounded(1.797,.085,.823,satin,0,.498,.518);
-  rounded(1.726,.034,.611,trim,0,.548,.571);
-  box(1.663,.018,.199,black,0,.571,z);
+  box(2.071,.161,1.303,steel,0,.276,.317);
+  const slope=Math.atan(.72);
+  rounded(1.966,.123,.699,satin,0,.477,.522).rotateX(slope);
+  rounded(1.814,.08,.666,trim,0,.557,.58).rotateX(slope);
+  const groove=new THREE.TubeGeometry(sweep.path,64,.069,8,false);
+  b.piece(groove,black,0,-.05,-.036);
+  for(const t of [.05,.2,.4,.6,.8,.95]){
+    const p=sweep.path.getPointAt(t);
+    box(.069,.029,.14,steel,p.x,p.y+.072,p.z-.143).rotateX(slope);
+  }
   for(const s of sides){
+    b.piece(new THREE.TubeGeometry(sweep.path,64,.021,7,false),stainless,0,-.022-s*.046,-.016+s*.064);
     for(const d of sides){
-      const x=s*.984,v=.446+d*.389;
-      box(.171,.213,.157,cobalt,x,.489,v);
-      box(.244,.051,.118,satin,x-s*.037,.576,v);
-      bolt(x,.619,v,.045,'y');
+      const x=s*.984,v=.522+d*.209,y=.568-.72*(v-.522);
+      box(.154,y-.334,.157,cobalt,x,(y+.334)*.5,v);
+      box(.206,.051,.118,satin,x-s*.037,y,v).rotateX(slope);
+      bolt(x,y+.046,v,.045,'y');
     }
     box(.727,.114,.025,black,s*.462,.292,.979);
     for(let i=0;i<6;i++)box(.047,.083,.017,satin,s*(.162+i*.118),.292,.997);
-    for(let i=0;i<5;i++)box(.059,.024,.193,steel,s*(.139+i*.139),.574,.389);
   }
   // Keep the manifold coupling fixed and bend only the free hose span.
   const hose=tube([[0,2,.136],[0,1.966,.294],[0,1.858,.312],[0,1.654,.277],[0,1.492,.282]],.048,rubber);
@@ -569,203 +701,185 @@ function meteringRig(b){
     position.needsUpdate=normal.needsUpdate=true;
   }
   const deposit=cyan.clone();
-  const bead=moving('Metered bead',cyl(.072,1,deposit,0,.599,z).rotateZ(quarter));
-  const tip=glow(0,.645,z+.102,.654,0x69eaff);
+  const bead=b.piece(new THREE.TubeGeometry(sweep.path,112,.04,8,false),deposit,0,0,0);
+  moving('Metered bead',bead);
+  const point=glow(0,0,0,.49,0x69eaff);
   animate(t=>{
-    const u=(t+1.08)%4.89;
-    const fill=ease(u,0,2.88);
-    const x=span*(2*(fill-ease(u,3.387,4.489))-1);
-    carriage.position.x=nozzle.position.x=tip.position.x=x;
-    nozzle.position.y=.193*(ease(u,2.88,3.365)-ease(u,4.489,4.89));
-    drive(x,1.473+nozzle.position.y);
-    needles.forEach((p,i)=>p.rotation.z=(i?1:-1)*(.184+.506*Math.sin(t*1.7+i)+nozzle.position.y*2));
+    const {tip:{x,y,z:depth},lift,flow,fade}=sweep.trace(bead,t);
+    carriage.position.x=x;
+    nozzle.position.set(x,y-.584+.154*lift,depth-z);
+    drive(x,1.451+nozzle.position.y,depth);
+    needles.forEach((p,i)=>p.rotation.z=(i?1:-1)*(-.68+.024*flow+.12*Math.sin(t*1.7+i)));
     flex(x);
-    bead.scale.x=2*span*fill;
-    bead.position.x=span*(fill-1);
-    bead.visible=fill>0;
-    deposit.color.copy(cyan.color).lerp(black.color,ease(u,3.279,4.452));
-    tip.material.opacity=.957*ease(u,0,.365)*(1-ease(u,2.639,2.945));
+    deposit.color.copy(cyan.color).lerp(black.color,fade);
+    point.position.set(x,y+.044,depth+.032);
+    point.material.opacity=flow/52;
   });
 }
 
-// This panel sits between the two sight glasses. Its readback follows the
-// same PLC acknowledgement as the full SCADA view across the line.
+// A small local operator station repeats the plant diagram and the
+// independent remote terminal shown on the other side of the aisle.
 function pumpPanel(b){
-  const {box,rounded,bolt,cyl,satin,trim,black,steel,liveScreen}=b;
-  box(.265,1.082,.792,steel,0,1.616,.237);
-  rounded(2.032,1.204,.177,satin,0,1.727,.737,.06);
-  rounded(1.983,1.146,.09,black,0,1.727,.83,.047);
+  const {box,rounded,bolt,cyl,satin,trim,black,steel,enamel,green,orange,liveScreen}=b;
+  const x=1.102,y=1.872;
+  box(.29,2.24,.27,steel,x,1.13,-.225);
+  box(.749,.128,.676,trim,x,.077,-.198);
+  box(.176,.321,.749,black,x,1.8,.111);
+  rounded(2.36,1.422,.173,satin,x,y,.487,.065);
+  rounded(2.327,1.395,.092,black,x,y,.571,.054);
   for(const s of sides){
-    for(const d of sides)bolt(.959*s,1.727+.523*d,.879,.021);
-    box(.068,.421,.12,trim,s,1.74,.913);
-    cyl(.037,.502,satin,s,1.74,.986);
+    for(const d of sides)bolt(x+1.132*s,y+.656*d,.619,.017);
+    box(.05,.237,.045,steel,x+s*1.157,y,.642);
   }
-  liveScreen(1.862,1.039,0,1.727,.878,(c,w,h,t)=>{
-    const {command,active,levels}=b.waterCycle(t);
-    const aqua='#70e6ff',mint='#77ffc3',white='#eaf6ff';
-    const rect=(color,x,y,w,h)=>{c.fillStyle=color;c.fillRect(x,y,w,h);};
-    const text=(s,x,y,color=white,size=18)=>{
-      c.fillStyle=color;c.font='bold '+size+'px monospace';c.fillText(s,x,y);
-    };
-    rect('#071829',0,0,w,h);rect('#14405a',0,0,w,34);
-    text('REMOTE',10,24,aqua,22);
-    text('PLC / '+command.toUpperCase(),152,24,command==='Write'?'#ffb347':mint);
-    rect('#597890',46,79,216,4);
-    for(let i=0;i<2;i++){
-      const x=11+i*228,level=levels[i];
-      rect('#9dbacb',x,43,70,76);rect('#122e4a',x+3,46,64,70);
-      rect('#137eb7',x+5,114-66*level,60,66*level);
-      rect(aqua,x+5,114-66*level,60,3);
-      text(Math.round(100*level)+'%',x+12,91,white,25);
-      const running=active===i,px=9+154*i;
-      rect(running?'#15615a':'#183449',px,130,148,41);
-      text('P0'+(i+1)+(running?'  RUN':'  IDLE'),px+14,158,running?mint:'#a3c1d7',22);
-    }
-    const x=89+((t*.6)%1)*131;
-    rect(aqua,x,77,11,8);
-    for(let i=0;i<2;i++){
-      c.beginPath();
-      for(let n=0;n<=38;n++){
-        const y=110*(.489-b.waterCycle(t+(n-38)*.42).levels[i]);
-        c.lineTo(97+n*3.3,81+y);
-      }
-      c.strokeStyle=i?mint:aqua;c.lineWidth=3.5;c.stroke();
-    }
+  const plant=liveScreen(2.233,1.256,x,y,.621,(c,w,h,t)=>{
+    c.save();c.scale(w/960,h/540);
+    b.waterDiagram(c,t,b.waterCycle(t));
+    c.restore();
   });
+  plant.name='Treatment overview';
+  // Sloped keypad and a separate remote readback on the cabinet door.
+  rounded(1.129,1.053,.83,enamel,1.672,.573,.167,.063);
+  rounded(1.01,.859,.059,satin,1.669,.575,.61,.037);
+  rounded(.912,.688,.112,trim,1.666,.674,.682);
+  const remote=liveScreen(.795,.596,1.666,.674,.743,(c,w,h,t)=>b.waterRemote(c,b.waterCycle(t)));
+  remote.name='Remote pump feedback';
+  for(let i=0;i<5;i++)box(.107,.066,.07,i===4?orange:i===3?green:trim,1.355+i*.157,.255,.69);
+  for(let j=0;j<2;j++)for(let i=0;i<6;i++)box(.178,.02,.077,trim,1.3+.146*j,.376+.066*i,-.253);
+  box(1.156,.059,.304,trim,.471,1.053,.627);
+  for(let i=0;i<10;i++)for(let j=0;j<3;j++)box(.091,.028,.061,satin,.008+i*.103,1.091,.529+j*.089);
+  cyl(.066,.026,green,2.094,1.111,.415);
+}
+
+function treatmentPump(b,x){
+  const {box,cyl,bolt,ring,rigid,trim,satin,steel,cobalt,blue,orange,white,black,green}=b;
+  box(.639,.101,1.084,trim,x,.105,.384);
+  for(const dx of sides)box(.091,.103,.726,steel,x+dx*.158,.204,.344);
+  cyl(.224,.837,cobalt,x,.443,.344).rotateX(quarter);
+  for(const z of [.041,.574,.755])cyl(.251,.061,satin,x,.443,z).rotateX(quarter);
+  for(let i=0;i<12;i++){
+    const a=i*Math.PI/6,px=x+.229*Math.sin(a),y=.443+.229*Math.cos(a);
+    box(.028,.069,.402,blue,px,y,.311).rotation.z=-a;
+    if(i%2===0)bolt(px,y,.797,.02);
+  }
+  cyl(.196,.064,black,x,.443,.795).rotateX(quarter);
+  const blades=[];
+  for(let i=0;i<6;i++){
+    const a=i*Math.PI/3;
+    blades.push(box(.049,.114,.032,white,-.109*Math.sin(a),.109*Math.cos(a),0).rotateZ(a+.384));
+  }
+  const rotor=rigid('Recirculation pump',...blades);
+  rotor.position.set(x,.443,.849);
+  ring(.181,.019,steel,x,.443,.858);
+  cyl(.068,.066,orange,x,.443,.856).rotateX(quarter);
+  box(.259,.106,.303,trim,x,.718,.343);
+  const indicator=box(.185,.04,.027,green.clone(),x,.723,.507);
+  b.moving('Pump run light',indicator);
+  return {rotor,indicator};
 }
 
 function treatmentSkid(b){
-  const {box,rounded,cyl,tube,ring,piece,bolt,stainless,satin,steel,enamel,white,
-    black,cobalt,blue,trim,cyan,orange,moving,rigid,animate}=b;
-  const levels=[];
-  // Pressure vessels with rolled shoulders, pipe flanges and a service
-  // frame supporting both the front draw-off and rear return manifolds.
-  const section=[[.651,.296],[.661,.34],[.661,1.621],[.656,1.693],
-    [.624,1.774],[.561,1.863],[.433,1.934],[.287,1.976],[.147,1.992]];
-  const drum=new THREE.LatheGeometry(section.map(row=>new THREE.Vector2(...row)),28);
-  box(4.26,.131,.149,satin,0,2.141,-.828);
-  for(const s of sides){
-    const x=1.43*s;
-    const frame=s*2.072;
-    box(.246,.096,.274,steel,frame,.053,-.825);
-    box(.125,2.178,.144,satin,frame,1.166,-.825);
-    box(.177,.206,.172,cobalt,frame,2.133,-.825);
-    cyl(.743,.103,trim,x,.052,-.152);
-    cyl(.626,.245,satin,x,.198,-.152);
-    piece(drum,b.vesselSteel,x,0,-.152);
-    for(const y of [.316,1.619]){
-      cyl(.697,.104,stainless,x,y,-.152);
-      cyl(.672,.037,trim,x,y-.072,-.152);
+  const {box,cyl,tube,ring,piece,bolt,vesselSteel:chrome,stainless,satin,steel,enamel,white,
+    black,cobalt,blue,trim,cyan,orange,yellow,green,moving,animate}=b;
+  const levels=[],needles=[];
+  const xs=[-1.863,-1.116,-.369],z=-.396;
+  const section=[[0,.449],[.243,.48],[.304,.537],[.321,.617],[.321,1.811],[.31,1.894],
+    [.282,1.947],[.212,2.003],[.139,2.034],[0,2.051]];
+  const drum=new THREE.LatheGeometry(section.map(row=>new THREE.Vector2(...row)),32);
+  box(2.403,.086,1.358,satin,-1.136,.393,-.208);
+  for(const x of [-2.231,-1.306,-.152]){
+    for(const d of [-.761,.34]){
+      box(.078,.38,.084,steel,x,.191,d);
+      box(.148,.049,.153,trim,x,.028,d);
     }
-    cyl(.503,.083,cobalt,x,1.937,-.152);
-    cyl(.391,.096,satin,x,2.012,-.152);
-    cyl(.156,.198,steel,x,2.15,-.152);
-    for(let i=0;i<10;i++){
-      const a=i*Math.PI/5;
-      bolt(x+.442*Math.cos(a),1.993,-.152+.442*Math.sin(a),.04,'y');
+    box(.074,1.994,.079,steel,x,1.431,-.772);
+  }
+  box(2.327,.089,.089,steel,-1.139,2.392,-.769);
+  for(const [i,x] of xs.entries()){
+    cyl(.341,.083,trim,x,.477,z);
+    piece(drum,chrome,x,0,z);
+    for(const y of [.606,1.841]){
+      cyl(.328,.034,trim,x,y,z);
+      cyl(.336,.038,chrome,x,y+.031,z);
     }
-    cyl(.214,.062,cobalt,x,2.187,-.152);
-    cyl(.219,.054,stainless,x,2.246,-.152);
-    // Separate bypass lines carry the two fluids behind the main header.
-    const outer=x+s*.74;
-    tube([[x+s*.274,2.023,-.287],[x+s*.321,2.228,-.369],[outer-s*.102,2.245,-.406],
-      [outer,2.103,-.389],[outer,1.508,-.389],[outer,.341,-.389],
-      [outer-s*.135,.238,-.389],[x+s*.433,.241,-.389]],.062,cobalt);
-    for(const y of [.481,1.594,1.817])cyl(.098,.068,steel,outer,y,-.389);
-    cyl(.118,.248,satin,outer,1.706,-.389);
-    cyl(.076,.203,trim,outer,1.706,-.261).rotation.x=quarter;
-    box(.155,.121,.126,orange,outer,1.706,-.148);
-    // Recessed sight glass with a fixed scale and independent level.
-    rounded(.406,.961,.144,satin,x,1.034,.51);
-    box(.292,.867,.044,trim,x,1.029,.597);
-    const fill=box(.186,1,.021,cyan,x,1,.627);
+    cyl(.201,.077,cobalt,x,2.038,z);
+    cyl(.113,.308,chrome,x,2.197,z);
+    for(const y of [2.116,2.273])cyl(.147,.047,blue,x,y,z);
+    for(let j=0;j<6;j++){
+      const a=j*Math.PI/3;
+      bolt(x+.17*Math.cos(a),2.086,z+.17*Math.sin(a),.022,'y');
+    }
+    // Level transmitter, calibrated sight tube and analogue pressure gauge.
+    box(.244,.834,.086,trim,x,1.128,-.069);
+    box(.201,.781,.038,black,x,1.128,-.012);
+    const fill=box(.124,1,.022,cyan,x,1,.019);
     levels.push(fill);
-    moving('Vessel sight glass',fill);
-    for(let i=0;i<8;i++)box(i%2?.091:.058,.018,.029,white,x+.114,.67+.104*i,.637);
-    for(const y of [.614,1.452]){
-      box(.464,.077,.112,black,x,y,.597);
-      for(const d of sides)bolt(x+d*.178,y,.664,.026);
-    }
-    for(const dx of sides){
-      cyl(.024,.822,stainless,x+dx*.181,1.036,.608);
-    }
-    tube([[x,.465,.391],[x,.492,.696],[x-.182*s,.533,.795],
-      [s*.892,.533,.805],[s*.265,.533,.805]],.087,blue);
-    cyl(.152,.05,satin,x,.49,.558).rotation.x=quarter;
-    for(const u of [.667,.984,1.052]){
-      cyl(.147,.057,steel,s*u,.533,.805).rotation.z=quarter;
-    }
-    cyl(.151,.24,cobalt,s*.814,.533,.805).rotation.z=quarter;
-    cyl(.052,.244,stainless,s*.814,.744,.805);
-    cyl(.102,.043,trim,s*.814,.757,.805);
-    cyl(.108,.159,trim,s*.814,.916,.829).rotation.x=quarter;
-    ring(.177,.027,orange,s*.814,.916,.936);
-    for(const a of [0,quarter,Math.PI,quarter*3])
-      box(.159,.032,.039,orange,s*.814+.088*Math.cos(a),.916+.088*Math.sin(a),.936).rotation.z=a;
-    bolt(s*.814,.916,.959,.049);
-    for(const x of [.549,1.297]){
-      box(.074,.396,.078,satin,x*s,.207,.806);
-      box(.19,.05,.228,satin,x*s,.034,.806);
-      box(.151,.056,.153,trim,x*s,.412,.806);
-    }
-  }
-  const header=tube([[-1.43,2.188,-.152],[-1.43,2.407,-.152],[-1.263,2.556,-.152],[-.87,2.566,-.152],
-    [.87,2.566,-.152],[1.263,2.556,-.152],[1.43,2.407,-.152],[1.43,2.188,-.152]],.109,blue);
-  for(const s of sides){
-    for(const x of [.226,.947,1.049])cyl(.155,.066,stainless,x*s,2.566,-.152).rotation.z=quarter;
-    box(.094,.449,.087,satin,s*.947,2.346,-.771);
-    box(.101,.092,.712,satin,s*.947,2.451,-.457);
-    box(.212,.107,.156,trim,s*.287,.187,.256);
-  }
-  box(1.13,.17,1.407,trim,0,.085,.171);
-  cyl(.332,1.132,cobalt,0,.528,.253).rotation.x=quarter;
-  for(const z of [-.216,.431,.739])cyl(.36,.093,steel,0,.528,z).rotation.x=quarter;
-  for(let i=0;i<16;i++){
-    const a=i*Math.PI/8;
-    box(.037,.076,.501,trim,.349*Math.sin(a),.528+.349*Math.cos(a),.094).rotation.z=-a;
-    if(i%2===0)bolt(.307*Math.cos(a),.528+.307*Math.sin(a),.801,.028);
-  }
-  ring(.247,.032,black,0,.528,.804);
-  cyl(.209,.065,blue,0,.528,.827).rotation.x=quarter;
-  cyl(.091,1.791,blue,0,1.694,-.152);
-  for(const y of [1.05,1.129,2.19,2.265])cyl(.153,.059,stainless,0,y,-.152);
-  // Pressure transmitters rise above the sight glasses on the tank shoulders.
-  const needles=[];
-  for(const x of [-1.43,1.43]){
-    cyl(.136,.255,trim,x,1.83,.448).rotation.x=quarter;
-    gauge(b,x,1.83,.663,.2);
-    const needle=moving('Pressure dial',box(.023,.122,.018,trim,0,.061,0));
-    needle.position.set(x,1.83,.713);
+    const glass=moving('Vessel sight glass',fill);
+    glass.scale.y=.77;
+    glass.position.y=.748;
+    for(let k=0;k<8;k++)box(k%2?.054:.032,.012,.022,white,x+.074,.775+.098*k,.028);
+    for(const y of [.733,1.524])box(.277,.056,.116,steel,x,y,-.004);
+    for(const d of sides)cyl(.016,.831,chrome,x+d*.115,1.128,.037);
+    cyl(.081,.179,trim,x,1.742,-.013).rotateX(quarter);
+    gauge(b,x,1.743,.133,.121);
+    const needle=moving('Pressure dial',box(.015,.078,.016,trim,0,.035,0));
+    needle.position.set(x,1.743,.178);
     needles.push(needle);
+    const valve=x-.185;
+    tube([[valve,.862,-.204],[valve,.862,.105],[valve,.794,.194],[valve,.606,.195]],.036,chrome);
+    cyl(.059,.122,blue,valve,.67,.195);
+    ring(.088,.015,orange,valve,.68,.274);
+    cyl(.031,.08,steel,valve,.68,.238).rotateX(quarter);
+    for(const angle of [0,quarter])box(.168,.019,.025,orange,valve,.68,.273).rotateZ(angle);
+    if(i===1)cyl(.078,.236,blue,x,2.438,z);
   }
+  // Main header, bypass and a row of replaceable filter cartridges.
+  const header=tube([[-1.863,2.238,z],[-1.863,2.427,z],[-1.759,2.542,z],[-1.562,2.554,z],
+    [-.663,2.554,z],[-.462,2.542,z],[-.369,2.427,z],[-.369,2.238,z]],.076,blue);
+  for(const x of [-1.579,-1.501,-.721,-.643])cyl(.107,.042,chrome,x,2.554,z).rotateZ(quarter);
+  tube([[-2.046,1.966,z],[-2.082,2.203,z],[-2.241,2.211,z],[-2.283,2.052,z],
+    [-2.283,.798,z],[-2.26,.656,-.311],[-2.221,.622,.194],[-2.089,.616,.195]],.043,chrome);
+  for(const y of [.741,1.269,1.934])cyl(.066,.063,blue,-2.283,y,z);
+  cyl(.054,1.906,blue,-1.196,.615,.195).rotateZ(quarter);
+  for(let i=0;i<6;i++){
+    const x=-1.996+i*.213;
+    cyl(.042,.589,chrome,x,.378,.686);
+    cyl(.086,.421,enamel,x,.377,.686);
+    for(const y of [.159,.588])cyl(.094,.049,cobalt,x,y,.686);
+  }
+  for(const y of [.095,.659]){
+    cyl(.044,1.398,chrome,-1.501,y,.686).rotateZ(quarter);
+    for(const x of [-2.128,-.902])cyl(.068,.058,blue,x,y,.686).rotateZ(quarter);
+  }
+  for(const x of [-2.137,-1.568,-.841]){
+    box(.032,.75,.032,yellow,x,.818,.446);
+    box(.07,.082,.065,trim,x,.475,.446);
+  }
+  for(const y of [.913,1.173])box(1.331,.031,.036,yellow,-1.493,y,.446);
+  tube([[-2.195,.095,.686],[-2.232,.095,.576],[-2.232,.103,.272],
+    [-2.232,.217,.193],[-2.221,.511,.195],[-2.149,.617,.195]],.044,blue);
+  tube([[-.821,.659,.686],[-.688,.664,.584],[-.648,.71,.173],[-.643,.794,-.181],
+    [-.51,.837,-.243],[.62,.837,-.243],[.729,.759,-.243],[.729,.428,-.243],[.729,.428,.011]],.054,chrome);
+  const pumps=[-.041,.729].map(x=>treatmentPump(b,x));
+  tube([[-.041,.428,.013],[-.041,.428,-.174],[-.041,.507,-.244],[-.041,.837,-.244]],.054,blue);
   pumpPanel(b);
-
-  const blades=[];
-  for(let k=0;k<4;k++){
-    const a=quarter*k;
-    const blade=box(.055,.159,.035,white,-.134*Math.sin(a),.134*Math.cos(a),0);
-    blade.rotation.z=a+.397;
-    blades.push(blade);
-  }
-  const rotor=rigid('Recirculation pump',...blades);
-  rotor.position.set(0,.528,.902);
-  cyl(.079,.077,orange,0,.528,.902).rotation.x=quarter;
   const path=header.geometry.parameters.path;
-  const tracers=sides.map(()=>cyl(.132,.207,cyan,0,0,0));
-  moving('Header flow',...tracers);
+  const marker=cyl(.085,.116,cyan,0,0,0);
+  moving('Header flow',marker);
   const tangent=new THREE.Vector3(),vertical=new THREE.Vector3(0,1,0);
   animate(t=>{
-    const {levels:values}=b.waterCycle(t);
-    for(let i=0;i<2;i++){
-      const fill=levels[i],marker=tracers[i];
+    const {levels:values,active,runTimes}=b.waterCycle(t);
+    for(const [i,fill] of levels.entries()){
       fill.scale.y=values[i];
-      fill.position.y=.611+fill.scale.y*.5;
-      const u=(.167+.328*t+.5*i)%1;
-      path.getPointAt(u,marker.position);
-      marker.quaternion.setFromUnitVectors(vertical,path.getTangentAt(u,tangent));
-      marker.scale.y=.207*ease(u,0,.038)*(1-ease(u,.962,1));
+      fill.position.y=values[i]*.5;
+      needles[i].rotation.z=(values[i]-.489)*4.1-.3;
     }
-    rotor.rotation.z=-t*2.932;
-    needles.forEach((needle,i)=>needle.rotation.z=(values[i]-.489)*4.1-.3);
+    const u=(.142+.417*t)%1;
+    path.getPointAt(u,marker.position);
+    marker.quaternion.setFromUnitVectors(vertical,path.getTangentAt(u,tangent));
+    marker.scale.y=.116*ease(u,0,.06)*(1-ease(u,.94,1));
+    pumps.forEach(({rotor,indicator},i)=>{
+      rotor.rotation.z=-5.1*runTimes[i];
+      indicator.material.color.copy(i===active?green.color:black.color);
+    });
   });
 }

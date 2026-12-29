@@ -173,7 +173,7 @@ export function buildSupply(parent,kit,{planting,buildControls,buildProcessUnit,
     }
     const b={...palette,waterCycle:kit.waterCycle,piece,box,rounded,cyl,bolt,strut,sphere,ring,tube,guard,screen,liveScreen,moving,rigid,glow,animate};
     paint.name=buildChassis(stop.id,b);
-    if(stop.id==='water')b.vesselSteel=kit.vesselFinish();
+    if(stop.id==='water')Object.assign(b,{vesselSteel:kit.vesselFinish(),waterDiagram:kit.waterDiagram,waterRemote:kit.waterRemote});
     if(stop.id==='smartfarm')b.plant=planting(signals,kit);
     if(['battery','journey','smartfarm'].includes(stop.id))buildStudyUnit(stop.id,b);
     else if(['g90','vision','process','water'].includes(stop.id))buildProcessUnit(stop.id,b);

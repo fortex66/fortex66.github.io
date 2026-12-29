@@ -24,7 +24,15 @@ The address bar stores the view. [Water Treatment SCADA](https://fortex66.github
 
 All models are illustrative. The browser simulates each signal locally and has no connection to factory networks. The gripper uses inverse kinematics to lift and release a workpiece. The part sensor, grip state and projected labels follow the same cycle. The water plant shows simulated measurements on its SCADA screen. The battery bench tracks charge, discharge and current direction.
 
-Each project occupies both sides of the aisle. The equipment under the hanging sign shares a clock with the opposite cell. Follow a grower’s produce to the marketplace, watch the BMS alternate between charging and discharging, or trace a pump command from the remote terminal to the treatment skid. At Vision Robot Active Align, watch the magnified target sharpen as the optical stage corrects its position. The offsets, plant layouts and routes are illustrative. In the last bay, follow the PLC inputs and ladder diagram as the robot picks up a part.
+Each project occupies both sides of the aisle. Click the equipment under a hanging sign to see it up close. Both sides share a simulation clock.
+
+| Station | What to look for |
+| --- | --- |
+| EV Battery | The highlighted cell matches the voltage matrix. The graph shows the last 20 seconds of charging and discharging. |
+| Embedded Control | A compact controller runs a programmable dyeing recipe. The rolls stop while the operator changes the next cycle. |
+| Water SCADA | The three sight glasses match the plant diagram. The pumps change over when the PLC acknowledges the remote command. |
+| Variable Control | The nozzle follows a curved seal path, stops dispensing and lifts for the return stroke. |
+| Vision Active Align | Two arms exchange lenses while two make fine corrections under the camera. Watch the magnified target and the alignment offsets. |
 
 The assembly stages are a visual guide to the tour. The project notes describe my actual work at each stop. In ROAD, a travelling optical gauge scans the bare body. Robots fit seats and lamps, overhead vacuum grippers lower the glass, and side fixtures position the doors. The car receives its mirrors and liftgate before the front and rear wheels meet the five-spindle tightening tools. At the light booth, the tools retract, the lamps come on and the camera moves closer to the finished car.
 
