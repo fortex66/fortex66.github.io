@@ -345,7 +345,9 @@ export function buildLineArms(parent,kit,stage){
 // Opposing stereo pairs share a trigger. Keep the target and the viewpoint
 // separate so the optical axis stays on the part throughout each move.
 // Coordinates are metres in the station frame, mirrored for each side.
-const scanZones=['Lower flange','Lamp pocket','Pillar','Roof rail'];
+export const scanZones=['Lower flange','Lamp pocket','Pillar','Roof rail'];
+const secondsPerZone=2.4;
+export const scanDuration=secondsPerZone*scanZones.length;
 const tailScan=[
   [.74,.85,2.27, 1.71,1.04,3.18],
   [.859,1.407,2.216, 1.51,1.62,3.21],
@@ -364,13 +366,19 @@ const finalScan=[
   [.851,1.716,.721, 1.668,1.91,1.186],
   [.731,2.039,.288, 1.594,2.183,.808]
 ];
-export function inspectionSample(time){
-  const step=THREE.MathUtils.euclideanModulo(time,9.6)/2.4;
-  const index=Math.floor(step),t=step-index;
-  const capture=t>=.71;
+export function inspectionSample(time,final=false){
+  // The body-in-white station loops. At delivery, stay on the last pose
+  // and keep all four readings until the shutter sequence starts.
+  const elapsed=final?clamp(time,0,scanDuration):THREE.MathUtils.euclideanModulo(time,scanDuration);
+  const step=elapsed/secondsPerZone;
+  const index=Math.min(Math.floor(step),scanZones.length-1),t=step-index;
+  const complete=final&&elapsed>=scanDuration;
+  const capture=!complete&&t>=.71;
+  // Simulated results are released after the exposure, not on approach.
+  const passed=index+Number(t>=.90);
   return {
-    phase:capture?'Capture':t>=.565?'Settle':'Move',
-    zone:scanZones[index],index,capture,progress:step*.25,
+    phase:complete?'Complete':capture?'Capture':t>=.565?'Settle':'Move',
+    zone:scanZones[index],index,capture,progress:step/scanZones.length,passed,complete,
     move:smootherstep(t,0,.565),
     intensity:smootherstep(t,.505,.77)*(1-smootherstep(t,.862,1))
   };
@@ -423,11 +431,11 @@ export function buildAuxiliaryArms(parent,kit,index){
   // wrist. Its transform stays in station coordinates until render time.
   const view={eye:new THREE.Vector3(),target:new THREE.Vector3()};
   if(index===0||index===10)parent.userData.view=view;
-  return function tick(offset,time,lowering=0){
+  return function tick(offset,time,lowering=0,inspection=null){
     const active=smootherstep(offset,-2.4,-.03)*(1-smootherstep(offset,.03,2.6));
     // Fold below the sightline as the camera passes the previous bay.
     const stow=smootherstep(-offset,2.45,6.75);
-    const sample=illumination&&inspectionSample(time);
+    const sample=illumination&&(inspection??inspectionSample(time));
     const final=index===10;
     const lock=active*(1-smootherstep(lowering,0,.85));
     if(illumination)illumination.color.lerpColors(standby,exposure,lock*sample.intensity);

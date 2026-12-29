@@ -41,13 +41,28 @@ with sync_playwright() as p:
     expect(button).to_be_hidden()
     assert page.evaluate("qa.road.tools[0].auxiliary.children.length===4")
     monitor = page.locator('#inspection')
+    phase = monitor.locator('.reading b')
+    region = monitor.locator('.reading span')
+    passed = monitor.locator('.inspection-results li[data-state=pass]')
     expect(monitor).to_be_visible()
     assert page.evaluate("qa.inspect(.35)") != page.evaluate("qa.inspect(1.53)")
     frozen = page.evaluate("qa.inspect(1.53)")
-    expect(monitor.locator('b')).to_have_text('Settle')
+    expect(phase).to_have_text('Settle')
     assert page.evaluate("qa.inspect(2.1)") == frozen
-    expect(monitor.locator('b')).to_have_text('Capture')
-    expect(monitor.locator('.reading span')).to_have_text('Lower flange')
+    expect(phase).to_have_text('Capture')
+    expect(region).to_have_text('Lower flange')
+
+    def check_inspection(delta, completed):
+        # Advance the final inspection independently of the looping scene clock.
+        # The car, lift and shutter must stay put even during the results hold.
+        assert page.evaluate("""delta => {
+            qa.advanceDeparture(delta);
+            qa.draw();
+            const p=qa.road.vehicle.car.position;
+            return qa.t===null && p.y>.65 && p.z===0 && qa.shutter()[0].position.y<.3;
+        }""", delta)
+        expect(monitor).to_be_visible()
+        expect(passed).to_have_count(completed)
 
     # Keep the OS preference set to reduce. A visitor who presses Play
     # should see the car and camera travel together, even on a wheel reversal.
@@ -74,6 +89,9 @@ with sync_playwright() as p:
     page.evaluate('qa.draw()')
     expect(button).to_have_text('Play drive-out')
     expect(monitor).to_be_visible()
+    expect(region).to_have_text('Lower flange')
+    expect(phase).to_have_text('Move')
+    expect(passed).to_have_count(0)
     page.keyboard.press('PageDown')
     assert page.evaluate("""() => {
         qa.advanceDeparture(30);
@@ -81,8 +99,24 @@ with sync_playwright() as p:
           qa.shutter()[0].position.y<.3 && qa.wheels().length===4;
     }""")
 
-    # Explicit play overrides reduced motion just for this sequence.
+    # Explicit play overrides reduced motion for the inspection and drive-out.
+    # Repeated advance gestures cannot skip a region or restart the scan.
     button.click()
+    check_inspection(2.0, 0)
+    expect(button).to_be_hidden()
+    expect(phase).to_have_text('Capture')
+    for n, zone in enumerate(['Lower flange', 'Lamp pocket', 'Pillar', 'Roof rail'], 1):
+        check_inspection(.3 if n==1 else 2.4, n)
+        expect(region).to_have_text(zone)
+        if n==2:
+            page.keyboard.press('PageDown')
+            check_inspection(0, 2)
+            motion.click()
+            check_inspection(30, 2)
+            motion.click()
+    check_inspection(1.5, 4)
+    expect(phase).to_have_text('Complete')
+    assert page.evaluate("qa.advanceDeparture(.11).t===0")
     page.evaluate('qa.draw()')
     expect(button).to_have_text('Skip to overview')
     expect(monitor).to_be_hidden()
@@ -116,10 +150,13 @@ with sync_playwright() as p:
         return qa.road.carrier.visible && qa.road.vehicle.car.position.z===0 &&
           qa.wheels().every(w=>!w.rotation.x) && !qa.advanceDeparture(30);
     }""")
+    expect(passed).to_have_count(0)
 
     # Check normal arrival, pausing, reverse navigation, and the compact UI.
     page.emulate_media(reduced_motion='no-preference')
     expect(motion).to_have_attribute('aria-pressed', 'false')
+    check_inspection(12, 4)
+    expect(button).to_be_visible()
     # Inspecting the last bench must hold the vehicle even with motion on.
     zoom = page.locator('#equipment-zoom')
     zoom.click()
@@ -130,19 +167,29 @@ with sync_playwright() as p:
     assert page.evaluate("!qa.advanceDeparture(60)")
     page.keyboard.press('ArrowLeft')
     page.keyboard.press('ArrowRight')
-    assert page.evaluate("!qa.advanceDeparture(1) && qa.advanceDeparture(1.5).t===0")
+    check_inspection(0, 0)
+    expect(region).to_have_text('Lower flange')
+    check_inspection(2.5, 1)
+    check_inspection(7.2, 4)
+    expect(phase).to_have_text('Complete')
+    assert page.evaluate("qa.advanceDeparture(1.41).t===0")
     page.keyboard.press('ArrowLeft')
     expect(button).to_be_hidden()
     expect(page.locator('#station-card')).to_be_visible()
     assert page.evaluate("qa.t===null && !document.querySelector('[data-driving]')")
     page.set_viewport_size({'width': 390, 'height': 844})
     page.keyboard.press('End')
-    button.click()
-    page.evaluate('qa.advanceDeparture(.01)')
+    check_inspection(0, 0)
+    check_inspection(9.7, 4)
+    assert monitor.evaluate("""el => {
+        const box=el.getBoundingClientRect();
+        return box.left>=0 && box.top>=0 && box.right<=innerWidth && box.bottom<=innerHeight;
+    }""")
+    assert page.evaluate("qa.advanceDeparture(1.41).t===0")
     expect(button).to_have_text('Skip to overview')
     button.click()
     expect(page).to_have_url(url + '/#overview')
     expect(page.locator('#bay-map [aria-current]')).to_be_focused()
     assert not errors, errors
-    print('PASS reduced motion override for wheel travel, automatic and explicit drive-out, shutter, wheels, overview, replay, pause, reverse and skip')
+    print('PASS reduced motion override for wheel travel, four inspection results before automatic and explicit drive-out, shutter, wheels, overview, replay, pause, reverse and skip')
     browser.close()
