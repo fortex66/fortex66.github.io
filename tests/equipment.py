@@ -25,10 +25,10 @@ with sync_playwright() as p:
     def instrument(route):
         response = route.fetch()
         source = response.text().replace(
-            'import {buildRoad,followRoad}', 'import {buildRoad,followRoad,frameRoad}').replace(
+            'import {buildRoad,followRoad}', 'import {buildRoad,followRoad,frameRoad,frameBench}').replace(
             "window.dispatchEvent(new CustomEvent('factory-ready'",
             "const indexOf=id=>stops.findIndex(stop=>stop.id===id);"
-            "window.equipmentQA={THREE,frameRoad,stations,camera,vehicleContact,get road(){return road},"
+            "window.equipmentQA={THREE,frameRoad,frameBench,stations,camera,vehicleContact,get road(){return road},"
             "station:id=>stations[indexOf(id)],tool:id=>road.tools[indexOf(id)],"
             "values:()=>[...document.querySelectorAll('#signals .readout b')].map(e=>e.textContent),"
             "at(t){time=t;draw();}};"
@@ -116,6 +116,21 @@ with sync_playwright() as p:
         return shell.visible && shell.parent===car && vehicle.car===car;
     }""")
     vehicle_id = page.evaluate('equipmentQA.road.vehicle.car.uuid')
+
+    # A close look at a ROAD bench uses the same equipment and carrier.
+    zoom = page.locator('#equipment-zoom')
+    expect(zoom).to_have_accessible_name('Zoom in on SmartFarm equipment')
+    fixture = page.evaluate("equipmentQA.tool('smartfarm').bench.uuid")
+    zoom.click()
+    expect(zoom).to_have_attribute('aria-pressed', 'true')
+    assert camera_position() != road_eye
+    assert page.evaluate("equipmentQA.tool('smartfarm').bench.uuid") == fixture
+    assert page.evaluate('equipmentQA.road.vehicle.car.uuid') == vehicle_id
+    assert page.evaluate('factoryState.active') == 0
+    page.keyboard.press('Escape')
+    expect(zoom).to_have_attribute('aria-pressed', 'false')
+    assert camera_position() == road_eye
+    expect(page.locator('#station-open')).to_be_visible()
 
     visit('smartfarm')
     project_eye = camera_position()
@@ -259,6 +274,11 @@ with sync_playwright() as p:
                 const machine=bounds.getCenter(new THREE.Vector3()).project(camera);
                 if(!(title.y>machine.y && title.y<.88 && machine.y>-.6 &&
                      title.x>-.92 && title.x<-.2 && machine.x>-.92 && machine.x<-.2))return false;
+                equipmentQA.frameBench(camera,bench,w,h,1);
+                const focused=bench.localToWorld(new THREE.Vector3(0,1.3,0)).project(camera);
+                const board=sign.getWorldPosition(new THREE.Vector3()).project(camera);
+                if(Math.abs(focused.x)>.05 || Math.abs(focused.y)>.3 || board.y<=focused.y ||
+                   Math.abs(board.x)>.25 || board.y>.81)throw Error('Equipment framing '+stop.id);
             }
             if(!group.visible || !onScreen(group))return false;
             const find=name=>group.getObjectByName(name);

@@ -64,12 +64,12 @@ export function buildSupply(parent,kit,{planting,buildControls,buildProcessUnit,
     // The last rack faces back along the aisle beside the delivery gate,
     // remaining visible when the car turns into a three-quarter view.
     const end=stop.isExit;
-    bench.position.set(end?-5.38:-7.59,.76,z-(end?3.12:0));
-    bench.rotation.y=end?0:.64;
+    bench.position.set(end?-5.58:-7.16,.76,z+(end?-2.92:1.12));
+    bench.rotation.y=end?0:.63;
     bench.add(paint,signals);
     parent.add(bench);
     function piece(shape,material,x,y,z){
-      return mesh(material.isMeshBasicMaterial?signals:paint,shape,material,x,y,z);
+      return mesh(material.isMeshBasicMaterial||material===b.vesselSteel?signals:paint,shape,material,x,y,z);
     }
     function box(w,h,d,m,x,y,z){
       const shape=!m.isMeshBasicMaterial&&Math.min(w,h,d)>.085&&Math.max(w,h,d)>.56?
@@ -150,8 +150,14 @@ export function buildSupply(parent,kit,{planting,buildControls,buildProcessUnit,
     const motions=[];
     const animate=fn=>motions.push(fn);
     function liveScreen(w,h,x,y,z,draw){
-      const p=screen(w,h,x,y,z,(c,w,h)=>draw(c,w,h,0),320);
-      const map=p.material.map,{width,height}=map.image;
+      // Resolve ladder contacts and labels at the inspection distance.
+      const width=320,height=Math.round(width*h/w);
+      const scale=w>1.58?2:1;
+      const p=screen(w,h,x,y,z,c=>{
+        c.scale(scale,scale);
+        draw(c,width,height,0);
+      },width*scale);
+      const map=p.material.map;
       const c=map.image.getContext('2d');
       let sample=0;
       animate(time=>{
@@ -167,6 +173,7 @@ export function buildSupply(parent,kit,{planting,buildControls,buildProcessUnit,
     }
     const b={...palette,waterCycle:kit.waterCycle,piece,box,rounded,cyl,bolt,strut,sphere,ring,tube,guard,screen,liveScreen,moving,rigid,glow,animate};
     paint.name=buildChassis(stop.id,b);
+    if(stop.id==='water')b.vesselSteel=kit.vesselFinish();
     if(stop.id==='smartfarm')b.plant=planting(signals,kit);
     if(['battery','journey','smartfarm'].includes(stop.id))buildStudyUnit(stop.id,b);
     else if(['g90','vision','process','water'].includes(stop.id))buildProcessUnit(stop.id,b);

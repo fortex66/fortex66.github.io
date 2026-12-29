@@ -268,7 +268,7 @@ window.addEventListener('touchstart',e=>{
   if(swipeStart)releaseSwipe();
   if(!canBrowse()||e.touches.length!==1)return;
   // A tap opens a station, a drag across its footprint moves the car.
-  if(e.target.closest('button,a,dialog')&&!bayMap.contains(e.target))return;
+  if(e.target.closest('button,a,dialog')&&!bayMap.contains(e.target)&&!e.target.closest('#equipment-zoom'))return;
   const {clientX:x,clientY:y}=e.touches[0];
   swipeStart={x,y,active};
 },{passive:true});
@@ -334,7 +334,8 @@ document.querySelector('.skip-link').addEventListener('click',e=>{
 window.addEventListener('keydown',e=>{
   if(dialog.open||e.ctrlKey||e.altKey||e.metaKey)return;
   if(e.key==='Escape'){
-    if(mode==='project')back.click();
+    if(portfolio.hasAttribute('data-inspecting'))document.querySelector('#equipment-zoom').click();
+    else if(mode==='project')back.click();
     else if(mode!=='factory')leaveFactoryDetail();
   }
   if((mode==='road'||mode==='factory')&&['Home','End'].includes(e.key)){

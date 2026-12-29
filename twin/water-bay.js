@@ -2,7 +2,7 @@ import * as THREE from '../vendor/three.module.min.js';
 
 // Reflect long windows and ceiling strips in the brushed vessels and elbows.
 // A small local matcap avoids a cube map pass for the polished surfaces.
-function stainless(){
+export function vesselFinish(){
   const n=160, pixels=new Uint8ClampedArray(n*n*4);
   const strip=(p,w)=>Math.exp(-((p/w)**2));
   for(let i=0;i<n*n;i++){
@@ -27,7 +27,7 @@ function stainless(){
 
 function fittings(parent,kit){
   const {geom,mesh,standard}=kit;
-  const chrome=stainless(), blue=standard(0x075abe,.44,.26);
+  const chrome=kit.vesselFinish(), blue=standard(0x075abe,.44,.26);
   const yellow=standard(0xffb910,.12,.32),red=standard(0xbe1924,.18,.33);
   const cyan=new THREE.MeshBasicMaterial({color:0x35d8ff,toneMapped:false});
   const green=new THREE.MeshBasicMaterial({color:0x65ff89,toneMapped:false});

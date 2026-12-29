@@ -54,7 +54,7 @@ export function followRoad(start,last){
 }
 
 // Travel behind the carrier for the whole route. A small turn at each
-// stop favours the project on the right without losing the opposite line.
+// stop gives the project under the hanging sign more room in the frame.
 export function frameRoad(camera,dolly,w,h,portrait){
   const {position:progress,travel:passing,finish=0}=dolly;
   const narrow=1-smoothstep(w/h,.55,1.5);
@@ -62,7 +62,7 @@ export function frameRoad(camera,dolly,w,h,portrait){
   const x=lerp(-1.54+.3*passing,-4.3,finish);
   const height=lerp(4.7+1.37*narrow+.16*passing,3.7+narrow,finish);
   const behind=lerp(9.8-.27*narrow,7.85,finish);
-  const yaw=lerp(.093-.028*passing,.357+.03*narrow,finish);
+  const yaw=lerp(.079-.023*narrow-.011*passing,.357+.03*narrow,finish);
   const tilt=lerp(.236+.06*narrow+.008*passing,.221+.11*narrow,finish);
   const focal=Math.min(w*lerp(.561+.033*narrow,.625,finish),h*1.106)*(1-.02*passing);
   camera.clearViewOffset();
@@ -75,6 +75,23 @@ export function frameRoad(camera,dolly,w,h,portrait){
   camera.updateProjectionMatrix();
   camera.updateMatrixWorld();
   return z;
+}
+
+// Move through the same hall rather than swapping in a second model. The
+// shallow angle exposes the front instruments and the depth of the fixture.
+export function frameBench(camera,bench,w,h,amount){
+  const u=smoothstep(amount,0,1);
+  const yaw=bench.rotation.y-.26, distance=6.2;
+  const pos=bench.position;
+  camera.position.x=lerp(camera.position.x,pos.x+distance*Math.sin(yaw),u);
+  camera.position.z=lerp(camera.position.z,pos.z+distance*Math.cos(yaw),u);
+  camera.position.y=lerp(camera.position.y,4.16,u);
+  camera.rotation.x=lerp(camera.rotation.x,-.224,u);
+  camera.rotation.y=lerp(camera.rotation.y,yaw,u);
+  const focal=Math.min(w*.935,h*.853);
+  camera.fov=lerp(camera.fov,THREE.MathUtils.radToDeg(2*Math.atan(.5*h/focal)),u);
+  camera.updateProjectionMatrix();
+  camera.updateMatrixWorld();
 }
 
 function fitOut(hall,kit,stops){
@@ -285,7 +302,7 @@ export function buildRoad(renderer,kit,builders,stops){
   }
   const planCamera=new THREE.OrthographicCamera(-1,1,1,-1,.5,260);
   let floor,lastMirror=-1;
-  function draw(camera,w,h,portrait,dolly,time,optics,quality,moving,{overview:plan,shot,mapRect,delivered}){
+  function draw(camera,w,h,portrait,dolly,time,optics,quality,moving,{overview:plan,shot,mapRect,delivered,focus,zoom}){
     const progress=dolly.position;
     building.visible=!plan;
     // Once the shutter has shut, the entire production line is occluded.
@@ -331,6 +348,7 @@ export function buildRoad(renderer,kit,builders,stops){
     }
     if(floor)floor.visible=false;
     const z=frameRoad(camera,dolly,w,h,portrait);
+    if(zoom)frameBench(camera,tools[focus].bench,w,h,zoom);
     if(shot){
       if(mapRect)framePlan(planCamera,mapRect,w,h,portrait,count);
       builders.frameDeparture(camera,shot,w,h,portrait,z,planCamera);
@@ -342,7 +360,8 @@ export function buildRoad(renderer,kit,builders,stops){
       reflect(camera);lastMirror=progress+(shot?.t||0);
     }
     const wide=shot?smoothstep(shot.t,3.3,7.4):0;
-    optics(hall,-2-key,14-5*dolly.finish+wide*200,.98*(1-wide),quality);
+    const inspection=smoothstep(zoom||0,0,1);
+    optics(hall,-2-key,lerp(14-5*dolly.finish+wide*200,6.2,inspection),.98*(1-wide),quality,inspection);
   }
   return {place,draw,carrier,vehicle,bays,tools,planCamera};
 }

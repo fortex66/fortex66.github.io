@@ -1,3 +1,5 @@
+import * as THREE from '../vendor/three.module.min.js';
+
 // Control-room benches share the production clock. Their displays sample it
 // at instrument speed, while the physical indicators move between samples.
 export function buildControls(id,b){
@@ -7,62 +9,26 @@ export function buildControls(id,b){
   if(id==='viewer')dataViewer(b);
 }
 
-// Industrial panel PCs share the same mounting depth. The operator panels
-// attach to a hollow column. The paired historian screens hang from a rail.
-function display(b,x,y,w,h,paint,rail=false){
+// Each industrial panel PC mounts to a hollow column with a paired handle.
+function display(b,x,y,w,h,paint){
   const {box,rounded,black,trim,cyan,satin,bolt}=b;
   const bottom=y-h/2-.10;
-  rounded(w+.19,h+.21,.236,rail?trim:satin,x,y,.08,.062);
+  rounded(w+.19,h+.21,.236,satin,x,y,.08,.062);
   box(w+.146,h+.159,.076,black,x,y,.218);
   box(w+.05,h+.05,.041,trim,x,y,.26);
   b.liveScreen(w,h,x,y,.284,paint);
   box(.095,.018,.012,cyan,x+w*.4,bottom+.054,.261);
   for(const s of [-1,1]){
     for(const t of [-1,1])bolt(x+s*(w/2+.036),y+t*(h/2+.041),.259,.018);
-    if(!rail){
-      box(.075,h*.69,.09,trim,x+s*(w*.5+.079),y,.277);
-      for(const d of [-1,1])box(.086,.085,.178,b.aluminum,x+s*(w*.5+.079),y+d*h*.33,.316);
-      box(.054,h*.67,.062,b.black,x+s*(w*.5+.079),y,.414);
-    }
+    box(.075,h*.69,.09,trim,x+s*(w*.5+.079),y,.277);
+    for(const d of [-1,1])box(.086,.085,.178,b.aluminum,x+s*(w*.5+.079),y+d*h*.33,.316);
+    box(.054,h*.67,.062,black,x+s*(w*.5+.079),y,.414);
   }
-  if(rail)return;
   box(.34,y,.285,satin,x,y/2,-.228);
   box(.21,bottom,.035,trim,x,bottom/2,-.079);
   box(.71,.527,.155,trim,x,y,-.085);
   box(.604,.12,.52,trim,x,.06,-.222);
   b.tube([[x+.26,bottom+.18,.014],[x+.27,bottom-.12,-.006],[x+.232,.236,-.193],[x+.135,.14,-.185]],.044,b.loom);
-}
-
-// IP-rated control pendant with mounting shoes, retaining collars, a keyed
-// mode switch and a protruding mushroom stop on a yellow safety bezel.
-function controls(b,x,y,z){
-  const {box,cyl,trim,steel,bolt}=b;
-  b.rounded(1.595,.468,.31,trim,x,y,z);
-  box(1.55,.418,.068,b.enamel,x,y,z+.161);
-  for(const s of [-1,1]){
-    box(.173,y,.182,steel,x+s*.604,y/2,z);
-    box(.27,.056,.32,trim,x+s*.604,.032,z);
-    for(const d of [-1,1])bolt(x+s*.723,y+.148*d,z+.2,.022);
-  }
-  for(const [j,m] of [b.green,b.black,b.amber,b.red].entries()){
-    const u=x-.537+j*.35;
-    const face=(r,d,a,f)=>cyl(r,d,a,u,y,z+f).rotation.x=Math.PI/2;
-    face(j===3?.165:.119,.035,j===3?b.yellow:trim,.211);
-    face(j===3?.136:.094,.039,j===3?trim:steel,.242);
-    face(j===3?.114:.075,j===3?.08:.037,m,j===3?.296:.266);
-    if(j===1)box(.046,.159,.056,b.white,u,y,z+.305).rotation.z=-.43;
-  }
-}
-
-// A two-colour signal tower with a shielded connector and an unlit stop lens.
-function beacon(b,x,y,z){
-  b.cyl(.107,.055,b.trim,x,y+.027,z);
-  b.cyl(.048,.119,b.stainless,x,y+.107,z);
-  for(const [i,m] of [b.green,b.orange].entries()){
-    b.cyl(.079,.119,m,x,y+.232+i*.139,z);
-    b.cyl(.083,.022,b.trim,x,y+.162+i*.139,z);
-  }
-  b.cyl(.084,.044,b.trim,x,y+.45,z);
 }
 
 const mint='#57ffb3',ice='#5ee8ff',gold='#ffbf4c';
@@ -73,103 +39,150 @@ function rung(time){
   return t<1.75?0:t<2.12?1:t<5.38?2:3;
 }
 
+// The ladder occupies the clear half of the last station. Its live I/O
+// correspond to the short-stroke pick slide immediately below the display.
 function plcCabinet(b){
   const {box,trim,black,steel,cobalt,enamel,satin,bolt,tube}=b;
-  // Keep the logic panel on the aisle-facing side, clear of the last robot.
-  const cx=1.023,screenX=-1.34;
-  // Recessed galvanized backplate inside a folded, gasketed cabinet.
-  box(2.49,2.72,.142,enamel,cx,1.36,-.722);
-  box(2.347,2.613,.069,satin,cx,1.36,-.627);
+  const x=1.287;
+  box(2.097,2.716,.165,enamel,x,1.36,-.689);
+  box(1.993,2.613,.072,satin,x,1.36,-.581);
   for(const s of [-1,1]){
-    const x=cx+1.195*s;
-    box(.103,2.72,1.149,enamel,x,1.36,-.169);
-    box(.039,2.597,.056,trim,x-s*.034,1.36,.406);
-    box(2.392,.096,1.15,enamel,cx,1.36+1.312*s,-.169);
-    box(2.305,.036,.076,trim,cx,1.36+1.252*s,.392);
+    const u=x+s*.998;
+    box(.103,2.716,1.151,enamel,u,1.36,-.169);
+    box(.039,2.597,.056,trim,u-s*.035,1.36,.406);
+    box(2.028,.096,1.15,enamel,x,1.36+1.312*s,-.169);
+    box(1.917,.036,.076,trim,x,1.36+1.252*s,.392);
     for(const y of [.39,1.346,2.319]){
-      box(.071,.166,.05,steel,x+s*.039,y,.426);
-      bolt(x+s*.039,y,.46);
+      box(.071,.166,.05,steel,u+s*.039,y,.426);
+      bolt(u+s*.039,y,.46);
     }
-    box(.116,2.404,.534,b.graphite,cx+1.067*s,1.36,-.306);
-    for(let k=0;k<21;k++)box(.098,.047,.028,satin,cx+1.067*s,.247+.112*k,-.032);
+    box(.103,2.404,.534,b.graphite,x+.879*s,1.36,-.306);
+    for(let k=0;k<21;k++)box(.087,.047,.028,satin,x+.879*s,.247+.112*k,-.032);
   }
-  box(2.17,.053,.225,trim,cx,2.586,.25);
-  box(2.02,.022,.157,b.light,cx,2.548,.249);
-  // Top DIN rail with an isolator, auxiliary breakers, contactors and
-  // a ribbed power supply. Route the conductors into comb-sided ducts.
+  box(1.886,.053,.225,trim,x,2.586,.25);
+  box(1.782,.026,.157,b.light,x,2.548,.249);
   for(const y of [.469,1.415,2.235]){
-    box(2.16,.241,.33,trim,cx,y,-.432);
-    for(const d of [-1,1])box(2.141,.04,.055,steel,cx,y+.109*d,-.252);
+    box(1.758,.241,.33,trim,x,y,-.432);
+    for(const d of [-1,1])box(1.747,.04,.055,steel,x,y+.109*d,-.252);
   }
-  function duct(y){
-    box(2.021,.129,.616,satin,cx,y,-.264);
-    box(2.021,.088,.055,trim,cx,y,.051);
-    for(let k=0;k<25;k++)box(.044,.085,.034,steel,cx-.965+.08*k,y,.084);
+  for(const y of [.83,1.925]){
+    box(1.644,.129,.616,satin,x,y,-.264);
+    box(1.644,.088,.055,trim,x,y,.051);
+    for(let k=-10;k<=10;k++)box(.044,.085,.034,steel,x+.078*k,y,.084);
   }
-  duct(.83);duct(1.925);
-  box(.381,.395,.506,trim,cx-.81,2.247,.008);
-  box(.309,.297,.038,b.yellow,cx-.81,2.247,.265);
-  b.cyl(.108,.065,b.rubber,cx-.81,2.247,.302).rotation.x=Math.PI/2;
-  box(.076,.208,.056,b.orange,cx-.81,2.247,.351).rotation.z=-.53;
+  // Isolation, breakers and power supply above the CPU and field I/O.
+  box(.381,.395,.506,trim,x-.627,2.247,.008);
+  box(.309,.297,.038,b.yellow,x-.627,2.247,.265);
+  b.cyl(.108,.065,b.rubber,x-.627,2.247,.302).rotation.x=Math.PI/2;
+  box(.076,.208,.056,b.orange,x-.627,2.247,.351).rotation.z=-.53;
+  for(let i=0;i<4;i++){
+    const v=x-.33+.149*i;
+    box(.136,.375,.467,i<2?b.white:b.graphite,v,2.257,-.024);
+    box(.096,.122,.098,i<2?trim:cobalt,v,2.231,.237);
+    box(.101,.036,.026,i<2?cobalt:b.white,v,2.346,.212);
+    tube([[v,2.089,.087],[v,2.045,.11],[v-.021,1.958,-.015]],.018,i<2?b.loom:b.blue);
+  }
+  box(.575,.435,.521,b.aluminum,x+.532,2.257,.003);
+  for(let i=0;i<7;i++)box(.043,.252,.061,trim,x+.322+.059*i,2.27,.249);
+  box(.058,.041,.023,b.green,x+.74,2.176,.267);
+  box(.52,.746,.613,cobalt,x-.54,1.42,-.012);
+  box(.47,.068,.036,b.white,x-.54,1.727,.305);
   for(let i=0;i<6;i++){
-    const x=cx-.517+.149*i;
-    box(.136,.375,.467,i<3?b.white:b.graphite,x,2.257,-.024);
-    box(.096,.122,.098,i<3?trim:cobalt,x,2.231,.237);
-    box(.101,.036,.026,i<3?cobalt:b.white,x,2.346,.212);
-    tube([[x,2.089,.087],[x,2.045,.11],[x-.021,1.958,-.015]],.018,i<3?b.loom:b.blue);
-  }
-  box(.625,.435,.521,b.aluminum,cx+.635,2.257,.003);
-  for(let i=0;i<7;i++)box(.043,.252,.061,trim,cx+.403+.059*i,2.27,.249);
-  box(.058,.041,.023,b.green,cx+.867,2.176,.267);
-
-  // The wide CPU and narrower field I/O cards have individual plug-in
-  // terminals. Wire numbers and diagnostics share one animated strip.
-  const pitch=.25,first=cx-pitch*3.5;
-  box(.483,.746,.613,cobalt,cx-.75,1.42,-.012);
-  box(.434,.068,.036,b.white,cx-.75,1.727,.305);
-  for(let i=0;i<8;i++){
-    const x=first+pitch*i;
+    const v=x+.27*(i-2.5);
     if(i>1){
-      box(.233,.735,.564,trim,x,1.421,.014);
-      box(.198,.068,.036,i<6?satin:b.cobalt,x,1.727,.305);
+      box(.25,.735,.564,trim,v,1.421,.014);
+      box(.21,.068,.036,i<5?satin:cobalt,v,1.727,.305);
     }
-    box(.193,.132,.058,b.graphite,x,1.154,.302);
-    box(.105,.085,.093,black,x,1.155,.361);
-    box(.219,.329,.463,i<2?steel:enamel,x,.464,-.032);
-    box(.191,.112,.091,trim,x,.514,.228);
-    box(.112,.097,.076,i%3?cobalt:b.orange,x,.407,.212);
-    bolt(x,.407,.255,.026);
-    const u=x+(i<4?.052:-.052);
-    const color=[b.blue,b.orange,b.loom,steel][i%4];
-    tube([[x,1.153,.392],[x,1.081,.487],[u,.886,.48],[u,.638,.392],[x,.514,.262]],.023,color);
-    box(.071,.099,.064,color,x,1.094,.471);
-    box(.084,.083,.06,b.black,x,.516,.282);
-    box(.086,.03,.122,satin,x,1.14,.43);
+    box(.205,.132,.058,b.graphite,v,1.154,.302);
+    box(.124,.085,.093,black,v,1.155,.361);
+    box(.235,.329,.463,i<2?steel:enamel,v,.464,-.032);
+    box(.201,.112,.091,trim,v,.514,.228);
+    box(.112,.097,.076,i%3?cobalt:b.orange,v,.407,.212);
+    bolt(v,.407,.255,.026);
+    const u=v+(i<3?.052:-.052),color=[b.blue,b.orange,b.loom,steel][i%4];
+    tube([[v,1.153,.392],[v,1.081,.487],[u,.886,.48],[u,.638,.392],[v,.514,.262]],.026,color);
+    box(.071,.099,.064,color,v,1.094,.471);
+    box(.084,.083,.06,black,v,.516,.282);
   }
-  b.liveScreen(2,.416,cx,1.453,.299,(c,w,h,t)=>{
+  b.liveScreen(1.62,.416,x,1.453,.299,(c,w,h,t)=>{
     const active=rung(t);
     c.fillStyle='#172939';c.fillRect(0,0,w,h);
-    c.fillStyle='#1f6289';c.fillRect(3,0,74,h);
-    c.fillStyle='#deedf3';c.font='bold 20px Arial';c.fillText('CPU',18,25);
+    c.fillStyle='#1f6289';c.fillRect(0,0,w/3,h);
+    c.fillStyle='#deedf3';c.font='bold 30px Arial';c.fillText('CPU',17,38);
     for(let i=0;i<3;i++){
-      c.fillStyle=i===2?gold:mint;c.fillRect(12+20*i,39,13,10);
+      c.fillStyle=i===2?gold:mint;c.fillRect(17+26*i,53,19,13);
     }
-    for(let i=2;i<8;i++){
-      const x=i*w/8;
-      c.fillStyle='#596873';c.fillRect(x,0,2,h);
+    for(let i=2;i<6;i++){
+      const u=i*w/6;
+      c.fillStyle='#596873';c.fillRect(u,0,2,h);
       for(let j=0;j<4;j++){
         c.fillStyle=j===active?mint:(i+j)%3?'#1b535c':'#bf822d';
-        c.fillRect(x+6,j*h/4+3,11,h/4-6);
-        c.fillStyle=j===active?mint:'#8594a7';c.fillRect(x+21,j*h/4+5,12,h/4-10);
+        c.fillRect(u+6,j*h/4+3,15,h/4-6);
+        c.fillStyle=j===active?mint:'#8594a7';c.fillRect(u+26,j*h/4+5,21,h/4-10);
       }
     }
   });
-  const bank=b.moving('I/O feedback',b.glow(cx,1.609,.349,.649,0x44ffd3));
+  const bank=b.moving('I/O feedback',b.glow(x,1.609,.349,.62,0x44ffd3));
   b.animate(t=>{bank.position.y=-.104*rung(t);});
-  display(b,screenX,1.589,1.785,1.34,ladder);
-  beacon(b,screenX-.743,2.364,.05);
-  tube([[-.183,.32,-.262],[-.473,.208,-.242],[-.841,.177,-.209],[-1.167,.29,-.207]],.065,b.loom);
-  controls(b,screenX,.432,.573);
+  display(b,-1.071,1.91,2.342,1.535,ladder);
+  tube([[.253,.33,-.332],[.134,.19,-.24],[-.625,.18,-.209],[-1.087,.29,-.207]],.065,b.loom);
+  transferSlide(b);
+}
+
+function transferSlide(b){
+  const {box,cyl,bolt,black,satin,trim,stainless,orange,rigid}=b;
+  const center=-1.07,start=-1.668,stroke=1.196;
+  box(2.364,.122,.943,trim,center,.061,.47);
+  box(2.37,.095,.411,satin,center,1.006,.445);
+  box(2.273,.063,.051,black,center,1.007,.656);
+  box(2.21,.025,.038,stainless,center,1.009,.684);
+  box(2.356,.052,.052,b.light,center,.958,.34);
+  for(let i=0;i<13;i++){
+    const x=center+.154*(i-6);
+    cyl(.066,.646,stainless,x,.177,.542).rotation.x=Math.PI/2;
+    bolt(x,.153,.921,.029);
+  }
+  box(2.32,.12,.064,trim,center,.155,.881);
+  for(const d of [-1,1]){
+    const x=center+d*1.103;
+    box(.14,.828,.261,satin,x,.534,.403);
+    box(.045,.781,.032,black,x,.534,.538);
+    box(.199,.183,.478,b.cobalt,x,.985,.445);
+    bolt(x,.987,.694,.037);
+    box(.101,.047,.044,b.cyan,x,.139,.927);
+    box(.146,.14,.232,black,x,.285,.672);
+    cyl(.046,.046,b.amber,x,.303,.803).rotation.x=Math.PI/2;
+  }
+  const carriage=rigid('Pick carriage',
+    box(.488,.166,.43,orange,start,1.004,.522),
+    box(.454,.099,.302,trim,start,.885,.545),
+    box(.237,.081,.039,black,start,1.009,.755),
+    box(.156,.03,.016,b.white,start,1.01,.78));
+  const head=rigid('Pick lift',
+    cyl(.052,.29,stainless,start,.778,.543),
+    box(.577,.124,.298,trim,start,.579,.543),
+    box(.329,.089,.035,b.cobalt,start,.579,.704));
+  const fingers=[-1,1].map(s=>rigid('Pick jaw',
+    box(.074,.183,.245,b.enamel,start+s*.249,.454,.538),
+    box(.053,.104,.217,black,start+s*.21,.421,.538)));
+  const part=rigid('Transfer blank',
+    b.rounded(.359,.224,.356,orange,start,.356,.542),
+    box(.37,.052,.361,b.steel,start,.296,.542),
+    box(.158,.058,.141,satin,start,.456,.542));
+  const ease=v=>{const a=Math.min(1,Math.max(0,v));return a*a*(3-2*a);};
+  // Sample the same grip, lift and release windows as the opposite robot.
+  // Once released, the rollers return the workpiece to the input sensor.
+  b.animate(t=>{
+    const u=t%7.4;
+    const close=ease((u-1.75)/.32)-ease((u-5.38)/.32);
+    const up=1-ease((u-.65)/1.1)+ease((u-5.7)/1.1);
+    const lift=ease((u-2.12)/.82)-ease((u-4.51)/.82);
+    const across=stroke*(ease((u-2.94)/1.57)-ease((u-5.92)/1.425));
+    carriage.position.x=across;
+    part.position.set(across,.215*lift,0);
+    head.position.set(across,.215*(lift+up),0);
+    fingers.forEach((jaw,i)=>jaw.position.set(across+(2*i-1)*.072*(1-close),head.position.y,0));
+  });
 }
 
 // PLC scan sample. The seal-in contact parallels the start pulse and the
@@ -292,241 +305,308 @@ export function floorPlan(c,w,h,t){
   c.restore();
 }
 
-// Activity travels through the inference servers, then the validation rack.
-// One full traversal matches the request path on the LabVIEW monitor.
 function inferenceRack(b){
   const {box,black,trim,steel,satin,bolt,tube}=b;
-  // The deep compute rack and shallower instrumentation rack terminate in
-  // the same top patch bay. Upright ears support the hot-swap trays.
-  for(const [n,x] of [-1.668,-.362].entries()){
-    const z=n?.29:.465;
-    const depth=z+.878;
-    box(1.212,2.664,depth,trim,x,1.344,z-depth/2);
-    box(1.129,2.503,.042,black,x,1.337,z);
-    for(const s of [-1,1]){
-      box(.072,2.616,.159,satin,x+s*.59,1.332,z+.042);
-      box(.068,2.426,.061,steel,x+s*.539,1.33,z+.144);
-      box(.069,2.61,.112,b.graphite,x+s*.59,1.334,-.845);
-      for(let j=0;j<7;j++)bolt(x+.536*s,.32+j*.331,z+.178,.021);
-    }
-    box(1.24,.118,depth+.118,satin,x,2.684,z-.5*depth+.06);
-    box(1.24,.111,depth+.12,black,x,.056,z-.5*depth+.06);
-    box(.992,.091,.115,b.graphite,x,2.53,z+.082);
-    for(let j=-4;j<=4;j++)box(.076,.058,.036,black,x+.105*j,2.524,z+.157);
-    for(let i=0;i<7;i++){
-      const y=.32+i*.331;
-      const network=i===6;
-      box(.986,.294,.112,network?satin:n?b.enamel:b.graphite,x,y,z+.074);
-      box(.071,.191,.04,black,x+.411,y,z+.144);
-      box(.039,.082,.022,n?b.green:b.cyan,x+.411,y+.021,z+.172);
-      if(network){
-        for(let j=0;j<8;j++){
-          const v=x-.406+j*.105;
-          box(.081,.074,.018,black,v,y+.048,z+.133);
-          box(.081,.074,.018,black,v,y-.058,z+.133);
-          if(j%2===0){
-            const m=n?b.orange:b.blue;
-            box(.063,.053,.073,m,v,y+.05,z+.173);
-            tube([[v,y+.05,z+.191],[v,y+.069,z+.3],[v+.04,y+.214,z+.267],
-              [v+.092,y+.222,z+.168]],.019,m);
-          }
-        }
-      }else if(!n){
-        // Recessed perforated intake, latch handles and drive caddies.
-        box(.843,.239,.031,black,x-.068,y,z+.134);
-        for(let j=0;j<3;j++){
-          const v=x-.403+.152*j;
-          box(.122,.194,.041,satin,v,y,z+.158);
-          box(.071,.128,.037,trim,v,y,z+.184);
-          box(.049,.021,.014,(i+j)%4?satin:b.green,v,y+.067,z+.21);
-        }
-        for(let j=0;j<6;j++)box(.36,.013,.031,satin,x+.141,y-.087+.035*j,z+.163);
-      }else{
-        // Rack instruments have turned sockets instead of drive bays.
-        box(.421,.171,.027,black,x-.202,y,z+.136);
-        for(let k=0;k<5;k++)box(.044,.022+.019*((i+k)%5),.022,k%4?b.cobalt:b.cyan,
-          x-.343+.067*k,y,z+.159);
-        for(const d of [.103,.261]){
-          b.cyl(.067,.086,steel,x+d,y,z+.162).rotation.x=Math.PI/2;
-          b.cyl(.042,.05,black,x+d,y,z+.201).rotation.x=Math.PI/2;
-        }
-        if(i%2){
-          const cable=i===5?b.orange:b.cobalt;
-          b.cyl(.044,.122,cable,x+.103,y,z+.265).rotation.x=Math.PI/2;
-          b.cyl(.044,.122,cable,x+.261,y-.331,z+.265).rotation.x=Math.PI/2;
-          tube([[x+.103,y,z+.316],[x+.103,y-.05,z+.491],
-            [x+.189,y-.363,z+.505],[x+.261,y-.331,z+.316]],.025,cable);
-        }
-      }
-    }
-    const lamp=b.glow(x+.411,.341,z+.202,.528,n?0x66ffae:0x77dfff);
-    const highlight=b.moving('Inference activity',lamp);
-    b.animate(t=>{
-      const pulse=(t*.18+(n?.5:0))%1;
-      highlight.position.y=.331*Math.floor(pulse*7);
-      lamp.material.opacity=.27+.65*Math.sin(7*Math.PI*pulse)**2;
-    });
+  display(b,-.63,1.655,3.15,1.919,floorPlan);
+  // Combine the server and the instrument bridge in a single half-width
+  // cabinet so the map and the validated LLM response share one wide panel.
+  const x=1.701;
+  box(1.202,2.667,1.308,trim,x,1.334,-.191);
+  box(1.132,2.503,.042,black,x,1.337,.464);
+  for(const s of [-1,1]){
+    box(.072,2.616,.159,satin,x+s*.59,1.332,.507);
+    box(.068,2.426,.061,steel,x+s*.539,1.33,.609);
+    for(let j=0;j<7;j++)bolt(x+.536*s,.32+j*.331,.645,.021);
   }
-  // Retractable keyboard tray on a pair of mounting cheeks.
-  const x=1.333;
-  for(const s of [-1,1])box(.101,.411,.724,satin,x+s*.635,.213,.29);
-  box(1.694,.094,1.03,trim,x,.394,.389);
-  box(1.4,.048,.488,black,x,.467,.529);
-  for(let j=0;j<4;j++)for(let i=0;i<14;i++)
-    box(.079,.034,.084,(j+i)%5?satin:steel,x+(i-6.5)*.096,.505,.36+j*.11);
-  display(b,x,1.59,1.756,1.751,floorPlan);
+  box(1.24,.118,1.459,satin,x,2.684,-.135);
+  box(1.24,.111,1.459,black,x,.056,-.135);
+  for(let j=0;j<8;j++){
+    const v=x-.406+j*.112;
+    box(.086,.078,.025,trim,v,2.481,.61);
+    box(.086,.075,.029,black,v,2.32,.615);
+    if(j%2===0){
+      const cable=j<4?b.blue:b.orange;
+      box(.073,.088,.102,cable,v,2.32,.679);
+      tube([[v,2.32,.703],[v,2.35,.861],[v+.049,2.53,.835],[v+.112,2.482,.61]],.022,cable);
+    }
+  }
+  box(.985,.344,.131,b.enamel,x,2.4,.537);
+  for(let i=0;i<6;i++){
+    const y=.317+i*.34;
+    box(.986,.3,.147,i<3?b.graphite:b.enamel,x,y,.539);
+    box(.071,.191,.04,black,x+.411,y,.632);
+    box(.039,.082,.022,i<3?b.green:b.cyan,x+.411,y+.021,.666);
+    box(.843,.239,.031,black,x-.068,y,.623);
+    for(let j=0;j<3;j++){
+      const v=x-.403+.152*j;
+      box(.122,.194,.041,satin,v,y,.665);
+      box(.071,.128,.037,trim,v,y,.694);
+      box(.049,.025,.014,(i+j)%4?satin:b.green,v,y+.067,.722);
+    }
+    for(let j=0;j<5;j++)box(.36,.022,.028,satin,x+.141,y-.081+.041*j,.651);
+  }
+  const lamp=b.glow(x+.411,.338,.692,.43,0x67e4ff);
+  const highlight=b.moving('Inference activity',lamp);
+  // The tabletop model follows exactly the same route as the screen,
+  // including the position of the operator in the aisles between the cells.
+  const tx=u=>-.63+(u-318)*.00454,tz=v=>.484+(v-197)*.00247;
+  for(const x of [-1.906,.672])box(.171,.063,.856,black,x,.033,.469);
+  box(3.007,.129,1.059,b.trim,-.63,.105,.469);
+  box(2.953,.045,1.03,b.cobalt,-.63,.185,.469);
+  for(const y of [31,190,362])box(2.47,.012,.035,b.cyan,-.63,.213,tz(y));
+  for(const u of [47,319,590])box(.028,.012,.822,b.cyan,tx(u),.213,.483);
+  for(const u of [180,456])for(const v of [114,278]){
+    box(.877,.041,.297,satin,tx(u),.228,tz(v));
+    for(const d of [-1,0,1]){
+      const px=tx(u)+d*.258;
+      box(.217,d?.122:.181,.21,b.enamel,px,d?.311:.34,tz(v));
+      box(.142,.041,.021,d?b.cobalt:b.green,px,.312,tz(v)+.115);
+    }
+  }
+  const cursor=b.moving('Operator position',b.cyl(.059,.141,b.amber,0,.297,0),
+    b.sphere(.079,b.amber,0,.431,0),b.glow(0,.4,0,.45,0xffb645));
+  b.animate(t=>{
+    const pulse=t*.38%1,marker=shiftSample(t);
+    highlight.position.y=.34*Math.floor(pulse*6);
+    lamp.material.opacity=.27+.65*Math.sin(6*Math.PI*pulse)**2;
+    cursor.position.set(tx(marker.x),0,tz(marker.y));
+  });
+}
+
+// Bend a woven strip over the roller. Only the texture offset changes at
+// runtime, so the fabric can share the cabinet's static geometry batches.
+function fabric(b,x,dyed){
+  const r=.26,y=2.241,z=.34,bottom=.561;
+  const length=2*(y-bottom)+Math.PI*r, width=.773;
+  const web=b.screen(width,length,x,0,0,(c,w,h)=>{
+    const g=c.createLinearGradient(0,0,w,0);
+    for(const [u,v] of [[0,.65],[.04,.93],[.17,.81],[.46,1],[.77,.83],[.91,1],[1,.6]]){
+      g.addColorStop(u,'rgb('+ (dyed?[28,125,244]:[255,246,223]).map(a=>Math.round(a*v)).join(',') +')');
+    }
+    c.fillStyle=g;c.fillRect(0,0,w,h);
+    c.fillStyle='#041e3120';
+    for(let i=1;i<w;i+=3)c.fillRect(i,0,1,h);
+    for(let j=2;j<h;j+=5)c.fillRect(0,j,w,1);
+    for(let j=0;j<4;j++){
+      const v=(j+.53)*h/4;
+      c.fillStyle=dyed?'#9fddff':'#887653';c.fillRect(0,v,w,6);
+      c.fillRect(0,v+10,w,2);
+    }
+    for(const u of [6,w-9])c.fillRect(u,0,3,h);
+  },160);
+  const g=new THREE.PlaneGeometry(width,length,1,18),{position,uv}=g.attributes;
+  for(let j=0;j<=18;j++){
+    const angle=Math.PI*Math.max(0,Math.min(16,j-1))/16;
+    const v=j===0?0:j===18?1:(y-bottom+r*angle)/length;
+    for(let k=0;k<2;k++){
+      const i=j*2+k;
+      position.setXYZ(i,(k-.5)*width,j===0||j===18?bottom:y+r*Math.sin(angle),z-r*Math.cos(angle));
+      uv.setXY(i,k,1-v);
+    }
+  }
+  web.geometry=g;web.scale.setScalar(1);
+  const map=web.material.map;
+  map.wrapT=THREE.RepeatWrapping;
+  b.animate(t=>{map.offset.y=(dyed?-1:1)*t*.093%1;});
+}
+
+function dyeBath(b){
+  const {box,cyl,steel,trim,satin,black,stainless,bolt}=b;
+  const mid=-1.121;
+  for(const x of [-2.216,mid,-.026]){
+    box(.103,2.488,.19,satin,x,1.244,-.297);
+    box(.046,2.389,.068,trim,x,1.239,-.188);
+    box(.129,.321,.798,trim,x,2.238,.071);
+    box(.144,.164,.222,steel,x,2.242,.463);
+    bolt(x,2.242,.584,.049);
+  }
+  box(2.318,.133,1.101,trim,mid,.071,.323);
+  box(2.298,.521,1.063,satin,mid,.358,.315);
+  box(2.214,.076,.843,b.cobalt,mid,.63,.329);
+  b.screen(2.105,.84,mid,.669,.329,(c,w,h)=>{
+    c.fillStyle='#075bcd';c.fillRect(0,0,w,h);
+    c.strokeStyle='#4ecaff';c.lineWidth=2;
+    for(const u of [.242,.76])for(let i=0;i<4;i++){
+      c.beginPath();c.ellipse(u*w,h*.55,76+14*i,29+11*i,0,0,2*Math.PI);c.stroke();
+    }
+  }).rotation.x=-Math.PI/2;
+  for(const s of [-1,1]){
+    box(2.333,.102,.098,stainless,mid,.641,.329+s*.495);
+    box(.139,.112,1.079,steel,mid+s*1.103,.641,.329);
+    const x=mid+.548*s;
+    for(const d of [-1,1]){
+      cyl(.282,.071,trim,x+.417*d,2.241,.34).rotation.z=Math.PI/2;
+      cyl(.197,.128,stainless,x+.482*d,2.241,.34).rotation.z=Math.PI/2;
+      box(.065,.168,.057,b.orange,x+.473*d,2.418,.292);
+    }
+    fabric(b,x,s===1);
+  }
+  box(2.224,.098,.372,trim,mid,2.627,-.163);
+  box(2.085,.04,.176,b.light,mid,2.565,-.129);
+  // An inspection window exposes the bath without hiding the roller drive.
+  box(1.827,.361,.043,trim,mid,.358,.856);
+  box(1.705,.254,.037,b.cobalt,mid,.36,.882);
+  box(1.684,.032,.025,b.cyan,mid,.454,.91);
+  for(const s of [-1,1])for(const d of [-1,1])bolt(mid+.943*s,.362+d*.145,.883,.027);
 }
 
 function controller(b){
-  const {box,trim,black,steel,bolt,satin}=b;
-  // The board bolts to a pair of upright aluminium profile rails. The
-  // angled stays and rear cross members support it above the wiring tray.
-  for(const s of [-1,1]){
-    const x=-1+1.183*s;
-    box(.179,.117,1.323,trim,x,.06,-.314);
-    box(.156,2.712,.231,steel,x,1.357,-.047);
-    box(.051,2.594,.036,trim,x,1.375,.066);
-    box(.156,.062,.225,black,x,2.738,-.047);
-    b.strut([[x,.096,-.868],[x,1.771,-.137]],.058,satin);
-    for(const d of [-1,1]){
-      const y=1.35+1.218*d;
-      box(.253,.174,.151,trim,x,y,.095);
-      bolt(x,y,.173,.046);
-    }
-  }
-  for(const y of [.132,2.57])box(2.26,.146,.218,satin,-1,y,-.055);
-  box(2.193,2.278,.115,trim,-1,1.329,-.062);
-  box(2.24,2.32,.133,b.leaf,-1,1.29,.065);
-  // The PCB carries printed copper traces under the raised IC and headers.
-  b.liveScreen(2.225,2.304,-1,1.29,.135,(c,w,h,t)=>{
-    const cycle=t*.47%1;
-    c.fillStyle='#075348';c.fillRect(0,0,w,h);
-    c.fillStyle='#1f7365';
-    for(let j=0;j<9;j++){
-      c.fillRect(24,75+j*22,76,4);
-      c.fillRect(w-100,75+j*22,76,4);
-    }
-    for(let i=-5;i<=5;i++){
-      const pin=w/2+i*11.7,port=w/2+i*26.5;
-      for(let s=-1;s<2;s+=2){
-        const y=h*.48+72*s;
-        c.strokeStyle='#83c987';c.lineWidth=3;c.beginPath();
-        c.moveTo(pin,y);c.lineTo(port,y+s*38);c.lineTo(port,y+s*55);c.stroke();
-        const k=cycle*2;
-        if(s===1?k<1:k>=1){
-          const u=s===1?1-k:k-1;
-          c.fillStyle=s===1?gold:mint;
-          c.fillRect(pin+(port-pin)*Math.min(1,u*55/38)-4,y+55*s*u-7,8,14);
-        }
-      }
+  const {box,cyl,trim,black,steel,bolt,satin}=b;
+  dyeBath(b);
+  const x=1.245;
+  box(2.063,2.614,.248,satin,x,1.317,-.131);
+  box(1.98,2.516,.129,trim,x,1.317,.049);
+  // PCB copper, raised packages and top-entry pluggable terminals.
+  box(1.904,1.412,.076,b.leaf,x,1.817,.132);
+  b.liveScreen(1.872,1.386,x,1.816,.173,(c,w,h,t)=>{
+    c.fillStyle='#04604c';c.fillRect(0,0,w,h);
+    const progress=t*.47%1;
+    for(let i=-5;i<=5;i++)for(const s of [-1,1]){
+      const pin=w/2+i*10,port=w/2+i*26,y=h/2+42*s;
+      c.strokeStyle='#8dcc8a';c.lineWidth=3;c.beginPath();
+      c.moveTo(pin,y);c.lineTo(port,y+s*34);c.lineTo(port,y+s*55);c.stroke();
+      const v=s===1?1-progress:progress;
+      c.fillStyle=s===1?gold:mint;
+      c.fillRect(pin+(port-pin)*Math.min(1,v*55/34)-4,y+55*s*v-7,8,12);
     }
   });
-  b.rounded(.95,.9,.148,black,-1,1.34,.236);
-  box(.621,.569,.031,trim,-1,1.34,.321);
-  for(let i=-4;i<=4;i++)box(.036,.538,.116,satin,-1+.068*i,1.34,.391);
-  b.cyl(.044,.021,steel,-1.35,1.67,.309).rotation.x=Math.PI/2;
-  box(2.104,.277,.067,b.cobalt,-1,2.222,.175);
-  box(2.104,.237,.068,trim,-1,.409,.175);
-  for(let i=0;i<11;i++){
-    const d=(i-5)*.082;
+  b.rounded(.671,.62,.147,black,x,1.824,.261);
+  box(.456,.438,.041,trim,x,1.824,.347);
+  for(let i=-3;i<=3;i++)box(.035,.412,.073,satin,x+.056*i,1.824,.394);
+  for(let i=-5;i<=5;i++){
+    const u=x+.161*i;
+    box(.153,.213,.154,i<0?b.cobalt:b.blue,u,2.369,.265);
+    bolt(u,2.39,.347,.035);
+    box(.099,.042,.024,trim,u,2.315,.347);
+    box(.138,.172,.115,b.enamel,u,1.245,.231);
+    box(.094,.067,.042,black,u,1.245,.301);
     for(const s of [-1,1]){
-      box(.178,.038,.065,steel,-1+s*.551,1.34+d,.183);
-      box(.038,.168,.065,steel,-1+d,1.34+s*.52,.183);
-    }
-    const x=-1+2.27*d;
-    box(.16,.216,.231,i<5?b.cobalt:b.blue,x,2.224,.26);
-    bolt(x,2.252,.383,.041);
-    box(.108,.04,.033,trim,x,2.175,.369);
-    box(.14,.19,.153,b.enamel,x,.409,.23);
-    box(.103,.085,.039,black,x,.409,.317);
-  }
-  for(const x of [-1.873,-.127]){
-    for(let k=0;k<3;k++){
-      const y=.894+k*.294;
-      box(.278,.226,.124,black,x,y,.201);
-      for(let i=0;i<3;i++){
-        for(const s of [-1,1])box(.077,.035,.055,steel,x+s*.17,y+.081*(i-1),.163);
-      }
-    }
-    for(const s of [-1,1]){
-      b.cyl(.095,.212,trim,x+s*.12,1.819,.234).rotation.x=Math.PI/2;
-      b.cyl(.078,.024,b.aluminum,x+s*.12,1.819,.347).rotation.x=Math.PI/2;
-      box(.101,.014,.011,trim,x+s*.12,1.819,.362);
-      bolt(x+s*.121,.647,.15,.041);
+      box(.138,.027,.04,steel,x+s*.389,1.824+i*.055,.217);
+      box(.026,.126,.04,steel,x+i*.054,1.824+s*.359,.217);
     }
   }
-  const x=1.261;
-  box(.59,.148,.168,b.graphite,x,.671,.081);
+  for(const sign of [-1,1]){
+    const u=x+sign*.693;
+    for(let k=0;k<2;k++){
+      const y=1.544+k*.233;
+      box(.248,.155,.106,black,u,y,.228);
+      for(const s of [-1,1])for(let i=-1;i<=1;i++)box(.065,.028,.047,steel,u+s*.151,y+.05*i,.204);
+    }
+    for(const s of [-1,1]){
+      cyl(.081,.188,trim,u+s*.107,2.065,.274).rotation.x=Math.PI/2;
+      cyl(.071,.01,steel,u+s*.107,2.065,.377).rotation.x=Math.PI/2;
+    }
+  }
+  // A numeric readout and sealed physical keys run the dyeing firmware.
+  b.rounded(1.924,1.038,.39,b.enamel,x,.556,.236,.05);
+  box(1.373,.568,.058,black,x-.197,.715,.461);
+  b.liveScreen(1.289,.51,x-.197,.715,.496,dyeScreen);
+  for(let i=0;i<5;i++){
+    const u=x-.76+i*.256;
+    box(.234,.226,.079,trim,u,.255,.479);
+    box(.163,.161,.08,i<3?satin:i===3?b.green:b.red,u,.255,.546);
+    if(i<3)box(.097,.025,.016,b.white,u,.255,.593);
+  }
+  for(const [r,d,m] of [[.178,.115,satin],[.157,.191,black],[.119,.263,b.graphite]])
+    cyl(r,d,m,x+.7,.639,.47).rotation.x=Math.PI/2;
+  box(.042,.089,.027,b.white,x+.73,.689,.614).rotation.z=-.476;
   for(let i=0;i<3;i++){
-    const pin=-1+(i+3)*.082*2.27;
-    const end=x+(i-1)*.18;
-    box(.095,.081,.116,trim,pin,.409,.372);
-    box(.118,.107,.076,black,end,.671,.176);
-    b.tube([[pin,.41,.42],[pin,.193,.587+i*.089],[.361,.167,.608+i*.09],
-      [.726,.585,.437],[end,.606,.286],[end,.671,.208]],.029,[b.orange,trim,b.blue][i]);
+    const u=x+(i-5)*.161;
+    b.tube([[u,1.245,.316],[u,1.182,.529+i*.059],[.227,.966,.599+i*.062],
+      [.117,.538,.615+i*.069],[.046,.391,.721+i*.053]],.023,[b.orange,trim,b.blue][i]);
   }
-  // Firmware runs the dye cycle on the custom board. A numeric readout,
-  // physical keys and a rotary selector replace the previous touch panel.
-  b.rounded(1.724,1.938,.259,trim,x,1.576,.107,.068);
-  box(1.617,1.837,.071,b.enamel,x,1.576,.255);
-  box(1.521,.663,.053,black,x,2.081,.309);
-  b.liveScreen(1.408,.559,x,2.081,.34,dyeScreen);
-  for(let row=0;row<3;row++)for(let i=0;i<4;i++){
-    const u=x-.607+i*.249,y=1.494-row*.283;
-    box(.209,.219,.087,trim,u,y,.337);
-    box(.163,.166,.077,i===3?(row===0?b.green:row===1?b.orange:b.red):satin,u,y,.399);
-    if(i!==3)box(.063,.021,.011,b.white,u,y,.443);
-  }
-  for(const [r,d,m] of [[.237,.12,satin],[.193,.221,black],[.138,.259,b.graphite]]){
-    b.cyl(r,d,m,x+.486,1.198,.341).rotation.x=Math.PI/2;
-  }
-  box(.042,.109,.029,b.white,x+.526,1.273,.477).rotation.z=-.476;
-  const io=b.moving('Output bank',b.glow(-1,2.224,.416,.674,0x55efcc));
-  b.animate(t=>{io.position.x=(thermalCycle(t).pv-68)*.039;});
-  controls(b,x,.357,.615);
+  const io=b.moving('Output bank',b.glow(x,2.371,.394,.641,0x55efcc));
+  b.animate(t=>{io.position.x=(thermalCycle(t).pv-68)*.037;});
 }
 
 function dataViewer(b){
-  const {box,satin,bolt,trim,black}=b;
-  // One suspended dual-screen arm with a central post, VESA plates and
-  // short signal looms descending into the acquisition enclosure.
-  box(.773,.093,.671,trim,0,.047,-.422);
-  b.cyl(.137,2.247,satin,0,1.217,-.414);
-  for(const h of [1.34,1.975,2.33])b.cyl(.165,.091,black,0,h,-.414);
-  for(const y of [1.482,1.854])box(3.18,.115,.136,satin,0,y,-.298);
-  for(const x of [-.978,1.345]){
-    box(.581,.663,.243,trim,x,1.677,-.133);
-    b.tube([[x,1.49,-.097],[x,.746,-.149],[x*.796,.423,-.278],[x*.654,.226,-.084]],.049,b.loom);
+  const {box,satin,bolt,trim,black,cyl,tube}=b;
+  display(b,-.731,1.699,2.967,1.87,remoteTrend);
+  // A desktop client faces the physical PID controller and the PLC below.
+  // The two measurements and the setpoint follow the same acquisition clock.
+  box(2.757,.111,1.013,trim,-.74,.247,.478);
+  for(const x of [-1.929,.417]){
+    box(.114,.223,.747,satin,x,.119,.396);
+    bolt(x,.209,.776,.03);
   }
-  display(b,-.994,1.731,2.468,1.7,trend,true);
-  display(b,1.347,1.731,1.686,1.7,remotePanel,true);
-  b.rounded(3.917,.582,.813,b.enamel,0,.342,.229);
-  box(3.763,.487,.06,satin,0,.343,.647);
-  for(const s of [-1,1]){
-    box(.157,.096,.759,black,s*1.732,.052,.237);
-    box(.234,.547,.083,trim,s*1.923,.336,.647);
-    for(const d of [-1,1]){
-      box(.104,.068,.189,satin,s*1.923,.343+d*.194,.749);
-      bolt(s*1.78,.343+d*.162,.681,.032);
+  box(2.016,.092,.735,black,-.988,.351,.501);
+  for(let j=0;j<5;j++)for(let i=0;i<14;i++){
+    if(j===4&&i>=3&&i<=9)continue;
+    box(.113,.053,.102,i===13?b.blue:j===0?b.steel:satin,-1.879+.137*i,.423,.241+j*.129);
+  }
+  box(.931,.053,.102,satin,-1.059,.423,.757);
+  b.rounded(.329,.119,.521,b.graphite,.347,.364,.506);
+  box(.049,.025,.139,b.cyan,.347,.424,.375);
+  tube([[.347,.367,.279],[.367,.35,.073],[.19,.293,-.172],[-.719,.292,-.266]],.018,b.loom);
+  const x=1.613;
+  box(1.404,2.622,.881,b.enamel,x,1.315,-.185);
+  box(1.311,2.509,.056,satin,x,1.318,.273);
+  b.rounded(1.198,1.222,.283,black,x,1.868,.439);
+  box(1.082,.826,.052,trim,x,1.997,.591);
+  b.liveScreen(1.011,.762,x,1.998,.623,(c,w,h,t)=>{
+    const {pv,sv,command}=thermalCycle(t);
+    c.fillStyle='#090f16';c.fillRect(0,0,w,h);
+    c.fillStyle='#defaff';c.font='bold 33px Arial';c.fillText('E5CC',14,38);
+    c.fillStyle=command==='ON'?mint:'#8696a8';c.fillText('OUT',235,38);
+    for(let k=0;k<2;k++){
+      const y=129+96*k;
+      c.fillStyle=k?'#ff8839':'#fffbec';
+      c.font='bold 32px Arial';c.fillText(k?'SV':'PV',15,y-18);
+      c.font='bold 88px monospace';c.fillText((k?sv:pv).toFixed(1),82,y);
     }
-    box(.082,.444,.065,black,s*1.923,.343,.853);
+  });
+  for(let i=0;i<4;i++){
+    const v=x+(i-1.5)*.257;
+    box(.205,.148,.062,trim,v,1.416,.602);
+    box(.176,.109,.051,i?b.steel:b.blue,v,1.416,.655);
+    box(.082,.024,.01,b.white,v,1.416,.684).rotation.z=i>=2?(i===2?-.72:.72):0;
   }
-  // Three groups of patch leads along the acquisition rail.
-  for(let i=0;i<12;i++){
-    const x=i*.292-1.605;
-    box(.238,.343,.067,trim,x,.334,.701);
-    box(.118,.049,.019,i%4?b.green:b.amber,x,.448,.741);
-    box(.163,.134,.048,b.steel,x,.291,.742);
-    box(.114,.084,.025,black,x,.291,.767);
-    if(i%4===0){
-      const m=[b.blue,b.orange,b.leaf][i/4];
-      for(const p of [x,x+.584])box(.111,.091,.127,m,p,.291,.828);
-      b.tube([[x,.291,.873],[x+.093,.17,1.018],[x+.32,.103,1.016],
-        [x+.513,.164,.998],[x+.584,.291,.873]],.026,m);
+  // PLC and physical patch leads. The sample indicator follows a write,
+  // acknowledgement and cyclic polling across the input channels.
+  box(1.225,.725,.157,black,x,.748,.38);
+  for(let i=0;i<5;i++){
+    const v=x+(i-2)*.231;
+    box(.217,.653,.19,i?trim:b.cobalt,v,.745,.528);
+    box(.184,.091,.035,satin,v,.979,.639);
+    box(.104,.042,.026,i===0?b.cyan:b.green,v,.876,.638);
+    box(.14,.137,.045,black,v,.606,.649);
+    const wire=[b.orange,b.loom,b.blue,b.orange,b.loom][i];
+    box(.107,.101,.061,wire,v,.607,.696);
+    tube([[v,.606,.711],[v,.409,.845],[v+.068,.176,.708],[v,.148,.375]],.028,wire);
+    bolt(v,.981,.663,.023);
+  }
+  tube([[.943,.162,.247],[.784,.166,.06],[.65,.297,-.211],[-.665,.32,-.217]],.048,b.cobalt);
+  const sample=b.moving('Sample input',b.glow(x-.462,.876,.671,.503,0x60ffdf));
+  b.animate(t=>{sample.position.x=.231*Math.floor(5*((t*.56)%1));});
+}
+
+function remoteTrend(c,w,h,t){
+  const {sv,pv,phase,command}=thermalCycle(t);
+  c.save();c.scale(w/480,h/300);
+  const tag=(str,x,y,color,sz=22)=>{
+    c.fillStyle=color;c.font='bold '+sz+'px Arial';c.fillText(str,x,y);
+  };
+  c.fillStyle='#06192d';c.fillRect(0,0,480,300);
+  c.fillStyle='#19405d';c.fillRect(0,0,480,46);
+  tag('REMOTE',13,32,'#ffffff',26);tag('PLC  /  Modbus TCP',243,31,mint,22);
+  tag('PV  '+pv.toFixed(1)+' °C',15,83,ice,29);tag('SET  '+sv+' °C',245,83,gold,29);
+  c.fillStyle='#1c425e';
+  for(let x=16;x<=464;x+=37)c.fillRect(x,100,2,133);
+  for(let y=102;y<236;y+=33)c.fillRect(16,y,444,2);
+  c.lineWidth=6;c.lineJoin='round';c.lineCap='round';
+  for(const id of ['sv','pv']){
+    c.beginPath();c.strokeStyle=id==='pv'?ice:gold;
+    for(let x=16;x<=460;x+=2){
+      const value=thermalCycle(t+(x-460)/16)[id];
+      c.lineTo(x,223-(value-48)*2.8);
     }
+    c.stroke();c.fillStyle=c.strokeStyle;
+    c.beginPath();c.arc(460,223-(thermalCycle(t)[id]-48)*2.8,7,0,2*Math.PI);c.fill();
   }
-  const sample=b.moving('Sample input',b.glow(-1.605,.448,.789,.587,0x60ffdf));
-  b.animate(t=>{sample.position.x=.292*Math.floor(12*((t*.287)%1));});
+  c.fillStyle=command==='ON'?'#146953':'#38485b';c.fillRect(14,249,159,40);
+  tag('HEAT  '+command,27,278,'#edffff',24);
+  tag(phase,200,278,mint,23);tag('10 s log',369,278,'#bdddf8',22);
+  c.restore();
 }
 
 // Compressed, illustrative heat / hold / cool cycle. The historical graph,
@@ -552,43 +632,4 @@ export function dyeScreen(c,w,h,t){
     c.fillStyle=i<pv*.18?ice:'#1a3b53';c.fillRect(15+i*18.3,114,14,16);
   }
   c.restore();
-}
-
-function remotePanel(c,w,h,t){
-  const {pv,sv,phase,command}=thermalCycle(t);
-  c.save();c.scale(w/320,h/320);
-  c.fillStyle='#071a2b';c.fillRect(0,0,320,320);
-  c.fillStyle='#154464';c.fillRect(0,0,320,52);
-  c.fillStyle='#edfaff';c.font='bold 28px Arial';c.fillText('REMOTE',21,36);
-  c.fillStyle=mint;c.fillText('PLC',234,36);
-  c.font='bold 26px monospace';
-  c.fillStyle=ice;c.fillText('PV',20,109);c.fillStyle=gold;c.fillText('SV',20,173);
-  c.font='bold 50px monospace';c.fillStyle=ice;c.fillText(pv.toFixed(1)+'°C',85,117);
-  c.fillStyle=gold;c.fillText(sv.toFixed(1)+'°C',85,180);
-  c.fillStyle=command==='ON'?'#146953':'#38485b';c.fillRect(19,203,282,54);
-  c.fillStyle='#eeffff';c.font='bold 29px Arial';c.fillText('HEAT   /   '+command,53,241);
-  c.fillStyle=mint;c.font='bold 25px Arial';c.fillText('Modbus TCP',20,298);
-  c.fillStyle='#e5eef7';c.fillText(phase,230,298);
-  c.restore();
-}
-
-function trend(c,w,h,t){
-  c.fillStyle='#06192d';c.fillRect(0,0,w,h);
-  c.fillStyle='#19405d';c.fillRect(0,0,w,44);
-  c.font='bold 24px Arial';c.fillStyle=ice;c.fillText('PV °C',14,31);
-  c.fillStyle=gold;c.fillText('SET',119,31);
-  c.fillStyle=mint;c.fillText('LIVE',242,31);
-  c.fillStyle='#1a405d';
-  for(let x=0;x<w;x+=32)c.fillRect(x,44,2,h);
-  for(let y=56;y<h;y+=30)c.fillRect(0,y,w,2);
-  c.lineWidth=5;c.lineJoin='round';c.lineCap='round';
-  for(const id of ['sv','pv']){
-    c.beginPath();c.strokeStyle=id==='pv'?ice:gold;
-    for(let x=0;x<=312;x+=2){
-      const value=thermalCycle(t+(x-312)/12)[id];
-      c.lineTo(x,h-25-(value-48)*3);
-    }
-    c.stroke();c.fillStyle=c.strokeStyle;
-    c.beginPath();c.arc(312,h-25-(thermalCycle(t)[id]-48)*3,6,0,2*Math.PI);c.fill();
-  }
 }

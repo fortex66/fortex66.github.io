@@ -3,7 +3,7 @@ import * as THREE from './vendor/three.module.min.js';
 import {departureAt,dispatchDuration,frameDeparture,buildSky} from './twin/dispatch.js';
 import {buildExterior} from './twin/exterior.js';
 import {buildRoad,followRoad} from './twin/road.js';
-import {buildWaterBay,waterCycle} from './twin/water-bay.js';
+import {buildWaterBay,waterCycle,vesselFinish} from './twin/water-bay.js';
 import {buildGantry} from './twin/gantries.js';
 import {buildFitter} from './twin/fitters.js';
 import {buildLineArms,buildAuxiliaryArms} from './twin/line-arms.js';
@@ -93,7 +93,9 @@ function createFactory(){
   kit.light=new THREE.MeshBasicMaterial({color:0xf6fcff,toneMapped:false,fog:false});
   kit.orange=standard(0xff941a,.23,.33);
   let road,benchBuilt=false;
-  Object.assign(kit,{ladder,thermalCycle,dyeScreen,shiftSample,batteryCycle,waterCycle});
+  let vesselMaterial;
+  Object.assign(kit,{ladder,thermalCycle,dyeScreen,shiftSample,batteryCycle,waterCycle,
+    vesselFinish:()=>vesselMaterial??=vesselFinish()});
   const builders={buildAisle,buildWorks,buildExterior,buildSky,frameDeparture,buildVehicle,vehicleContact,buildCarrier,buildLineArms,buildAuxiliaryArms,buildGantry,buildFitter,buildLineServices,buildSupply,buildChassis,planting,buildControls,buildProcessUnit,buildStudyUnit};
   function platform(stop,index){
     const group=new THREE.Group();
@@ -618,13 +620,43 @@ function createFactory(){
   const dolly=followRoad(state.active,stops.length-1);
   const portfolio=stage.parentElement;
   const dispatch=document.querySelector('#dispatch');
+  const inspect=document.querySelector('#equipment-zoom');
+  let focus=0,zoom=0,inspecting=false,hitKey='';
+  function setInspection(on){
+    inspecting=on;
+    inspect.setAttribute('aria-pressed',String(on));
+    portfolio.toggleAttribute('data-inspecting',on);
+  }
+  inspect.addEventListener('click',()=>{
+    if(state.mode!=='road'||driveTime!==null)return;
+    focus=state.active;
+    setInspection(!inspecting);
+    // An explicit visit at the gate must not start the drive-out timer.
+    dwell=Infinity;
+    wake();
+  });
+  const corner=new THREE.Vector3();
+  function locateEquipment(w,h){
+    const key=state.active+'/'+w+'/'+h;
+    if(hitKey===key)return;
+    const bench=road.tools[state.active].bench;
+    let left=1,top=1,right=0,bottom=0;
+    for(const x of [-2.37,2.37])for(const y of [-.48,4.36]){
+      corner.set(x,y,.86).applyMatrix4(bench.matrixWorld).project(camera);
+      left=Math.min(left,(1+corner.x)/2);right=Math.max(right,(1+corner.x)/2);
+      top=Math.min(top,(1-corner.y)/2);bottom=Math.max(bottom,(1-corner.y)/2);
+    }
+    const bounds={x:left,y:top,w:right-left,h:bottom-top};
+    for(const [k,v] of Object.entries(bounds))inspect.style.setProperty('--'+k,v*100+'%');
+    hitKey=key;
+  }
   const finalBay=()=>state.mode==='road'&&state.active===stops.length-1;
   let moving=false,previousMode;
   // A visit from the map or from the project notes is for inspection.
   // Only play automatically on arrival along the line.
   let dwell=Infinity,driveTime=null,restorePause=false;
   function playDeparture(){
-    if(!finalBay()||disposed||driveTime!==null||dwell===0)return;
+    if(!finalBay()||disposed||driveTime!==null||dwell===0||inspecting)return;
     dwell=0;
     restorePause=paused;
     motion(false);
@@ -659,6 +691,10 @@ function createFactory(){
   }
   function select(){
     const entering=previousMode!==state.mode;
+    setInspection(false);
+    if(entering)zoom=0;
+    inspect.hidden=true;
+    inspect.setAttribute('aria-label','Zoom in on '+stops[state.active].title+' equipment');
     stage.querySelector('.roof-transition')?.remove();
     if(restorePause){paused=true;restorePause=false;}
     driveTime=null;
@@ -722,6 +758,9 @@ function createFactory(){
       const overview=state.mode==='factory';
       const drag=driveTime===null?state.drag||0:0;
       moving=dolly.advance(state.active+(reduced.matches?0:drag),Math.min(delta,.075),reduced.matches,!!drag);
+      zoom=toward(zoom,inspecting?1:0,speed);
+      const travelling=moving;
+      moving=moving||(zoom>0&&zoom<1);
       const p=dolly.position;
       // Keep the title tied to the approaching bay, even during long jumps.
       if(moving||caption.style.opacity){
@@ -743,7 +782,9 @@ function createFactory(){
       const shot=advanceDeparture(delta);
       const mapRect=overview||shot?.match?lineMap.getBoundingClientRect():null;
       road.draw(camera,w,h,state.portrait,dolly,time,renderOptics,quality,moving,
-        {overview,shot,mapRect,delivered:state.delivered});
+        {overview,shot,mapRect,delivered:state.delivered,focus,zoom});
+      inspect.hidden=overview||!!shot||travelling;
+      if(!inspect.hidden&&!zoom)locateEquipment(w,h);
       if(driveTime===dispatchDuration)revealPlan();
       return;
     }
@@ -807,7 +848,10 @@ function createFactory(){
   window.addEventListener('resize',resize);
   document.addEventListener('visibilitychange',wake);
   window.addEventListener('factory-resume',wake);
-  canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();disposed=true;cancelAnimationFrame(raf);fail('WebGL context lost');});
+  canvas.addEventListener('webglcontextlost',e=>{
+    e.preventDefault();disposed=true;setInspection(false);inspect.hidden=true;
+    cancelAnimationFrame(raf);fail('WebGL context lost');
+  });
   setResolution();select();if(visible3D())draw();labelMotion();
   if(paused){cancelAnimationFrame(raf);raf=0;}
   stage.classList.add('webgl-ready');
