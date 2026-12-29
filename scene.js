@@ -32,7 +32,6 @@ import {instrumentation, createReadouts} from './twin/readouts.js';
 const stage=document.querySelector('#scene-viewport');
 const canvas=document.querySelector('#identity-canvas');
 const motionButton=document.querySelector('#motion-toggle');
-const reduced=matchMedia('(prefers-reduced-motion: reduce)');
 let renderer;
 try {
   renderer=new THREE.WebGLRenderer({canvas,alpha:true,antialias:true,powerPreference:'high-performance'});
@@ -60,7 +59,7 @@ function createFactory(){
   let arm,signals;
   const animations=[],stations=[],stops=window.factoryStops;
   const state=window.factoryState;
-  let paused=reduced.matches,raf=0,last=0,time=0,disposed=false;
+  let raf=0,last=0,time=0,disposed=false;
   function geom(key,build){if(!geometryCache.has(key))geometryCache.set(key,build());return geometryCache.get(key);}
   function mesh(parent,geometry,material,x=0,y=0,z=0){const m=new THREE.Mesh(geometry,material);m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;parent.add(m);return m;}
   function box(parent,w,h,d,material,x=0,y=0,z=0){return mesh(parent,geom(`box:${w}:${h}:${d}`,()=>new THREE.BoxGeometry(w,h,d)),material,x,y,z);}
@@ -676,8 +675,9 @@ function createFactory(){
   function playDeparture(){
     if(!finalBay()||disposed||driveTime!==null||dwell===0||inspecting)return;
     dwell=0;
-    restorePause=paused;
-    motion(false);
+    restorePause=state.paused;
+    state.paused=false;
+    refreshMotion();
   }
   function revealPlan(){
     // Preserve the last WebGL frame just for the roof-to-floor dissolve.
@@ -696,7 +696,7 @@ function createFactory(){
   }
   function advanceDeparture(delta){
     if(driveTime===null){
-      if(moving||state.drag||paused||!finalBay())return null;
+      if(moving||state.drag||state.paused||!finalBay())return null;
       dwell-=delta;
       if(dwell>0)return null;
       driveTime=0;
@@ -704,7 +704,7 @@ function createFactory(){
       lineMap.hidden=false;
       dispatch.textContent='Skip to overview';
       labelMotion();
-    }else if(!paused)driveTime=Math.min(dispatchDuration,driveTime+Math.min(delta,.12));
+    }else if(!state.paused)driveTime=Math.min(dispatchDuration,driveTime+Math.min(delta,.12));
     return departureAt(driveTime);
   }
   function select(){
@@ -714,9 +714,9 @@ function createFactory(){
     inspect.hidden=true;
     inspect.setAttribute('aria-label','Zoom in on '+stops[state.active].title+' equipment');
     stage.querySelector('.roof-transition')?.remove();
-    if(restorePause){paused=true;restorePause=false;}
+    if(restorePause){state.paused=true;restorePause=false;}
     driveTime=null;
-    dwell=finalBay()&&!entering&&!paused&&!reduced.matches?2.4:Infinity;
+    dwell=finalBay()&&!entering&&!state.paused?2.4:Infinity;
     delete portfolio.dataset.driving;
     dispatch.hidden=!finalBay()||disposed;
     dispatch.textContent='Play drive-out';
@@ -769,13 +769,13 @@ function createFactory(){
     return distance;
   }
   function draw(delta=0){
-    const speed=reduced.matches||paused?1:1-Math.exp(-delta*8.6);
+    const speed=state.paused?1:1-Math.exp(-delta*8.6);
     const w=stage.clientWidth,h=stage.clientHeight;
     moving=false;
     if(state.mode==='road'||state.mode==='factory'){
       const overview=state.mode==='factory';
       const drag=driveTime===null?state.drag||0:0;
-      moving=dolly.advance(state.active+(reduced.matches?0:drag),Math.min(delta,.075),reduced.matches,!!drag);
+      moving=dolly.advance(state.active+drag,Math.min(delta,.075),state.paused,!!drag);
       zoom=toward(zoom,inspecting?1:0,speed);
       const travelling=moving;
       moving=moving||(zoom>0&&zoom<1);
@@ -827,9 +827,9 @@ function createFactory(){
     else if(steady>180&&quality<.99){quality+=.16;steady=0;setResolution();}
     const delta=Math.min(elapsed,.24);
     last=now;
-    if(!paused)time+=delta;
+    if(!state.paused)time+=delta;
     draw(delta);
-    if(!raf&&(!paused||moving))raf=requestAnimationFrame(frame);
+    if(!raf&&(!state.paused||moving))raf=requestAnimationFrame(frame);
   }
   function wake(){
     if(!disposed&&!raf){last=0;raf=requestAnimationFrame(frame);}
@@ -848,20 +848,21 @@ function createFactory(){
     wake();
   }
   function labelMotion(){
+    const {paused}=state;
     motionButton.setAttribute('aria-pressed',String(paused));
     motionButton.setAttribute('aria-label',driveTime===null?
-      (paused?'Enable ambient motion':'Pause ambient motion'):(paused?'Resume drive-out':'Pause drive-out'));
+      (paused?'Play animations':'Pause animations'):(paused?'Resume drive-out':'Pause drive-out'));
   }
-  function motion(value){
-    paused=value;labelMotion();wake();
+  function refreshMotion(){
+    labelMotion();
+    wake();
   }
   dispatch.addEventListener('click',()=>{
     if(driveTime===null)playDeparture();
     else window.dispatchEvent(new Event('factory-departed'));
   });
-  window.addEventListener('factory-dispatch',()=>{if(!paused)playDeparture();});
-  motionButton.addEventListener('click',()=>motion(!paused));
-  reduced.addEventListener('change',()=>motion(reduced.matches));
+  window.addEventListener('factory-dispatch',()=>{if(!state.paused)playDeparture();});
+  window.addEventListener('factory-motion',refreshMotion);
   window.addEventListener('factory-mode',select);
   window.addEventListener('resize',resize);
   document.addEventListener('visibilitychange',wake);
@@ -871,7 +872,7 @@ function createFactory(){
     cancelAnimationFrame(raf);fail('WebGL context lost');
   });
   setResolution();select();if(visible3D())draw();labelMotion();
-  if(paused){cancelAnimationFrame(raf);raf=0;}
+  if(state.paused){cancelAnimationFrame(raf);raf=0;}
   stage.classList.add('webgl-ready');
   window.dispatchEvent(new CustomEvent('factory-ready'));
 }

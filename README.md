@@ -46,7 +46,9 @@ The first frame is a compressed render of the same Three.js scene. The project n
 
 ## Accessibility
 
-Each period and project has a keyboard-accessible button. The motion control pauses ambient movement and the drive-out. Reduced motion disables camera easing and automatic departure. The drive-out remains available on request. The text views load directly without downloading the 3D engine. With WebGL unavailable, the poster, progress marks, date buttons and project notes remain available.
+Each period and project has a keyboard-accessible button. If the device requests reduced motion, the tour starts paused and moves directly between stations. Press Play to animate the equipment, vehicle and camera together and enable automatic departure on arrival at the last station. Pause restores instant navigation. A separate drive-out button can play just the departure while the tour is paused. Reloading the page restores the device preference.
+
+The text views load directly without downloading the 3D engine. With WebGL unavailable, the poster, progress marks, date buttons and project notes remain available.
 
 ## Development
 
