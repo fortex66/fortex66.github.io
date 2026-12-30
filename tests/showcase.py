@@ -288,7 +288,16 @@ with sync_playwright() as p:
         if button.get_attribute('data-project')=='viewer':
             assert '2021 · Industrial Automation Company' in page.locator('#dialog-content').inner_text()
         assert page.locator('#dialog-title').inner_text()==title
-        assert page.locator('.system-flow').is_visible()
+        notes=page.locator('#dialog-content')
+        assert notes.locator('.dialog-summary').inner_text().strip()
+        assert notes.locator('.project-description').inner_text().strip()
+        expect(notes.locator('.system-flow small')).to_have_text(['01','02','03','04'])
+        assert notes.locator('dt').all_text_contents()[:2]==['My role','Tools']
+        assert all(s.strip() for s in notes.locator('dd').all_text_contents())
+        assert notes.evaluate('el=>el.scrollWidth<=el.clientWidth+1')
+        if button.get_attribute('data-project')=='local-llm':
+            description=notes.inner_text()
+            assert all(word in description for word in ['routes','Korean','location','status','assignment'])
         assert page.locator('#dialog-content img').count()==0
         assert not re.search(r'[가-힣]',page.locator('#project-dialog').inner_text())
         page.keyboard.press('Escape')
