@@ -361,10 +361,11 @@ const noseScan=[
   [.682,2.031,.389, 1.389,2.53,2.805]
 ];
 const finalScan=[
-  [.995,.833,1.013, 1.72,1.088,.856],
-  [.862,1.248,2.086, 1.822,1.502,1.478],
-  [.851,1.716,.721, 1.668,1.91,1.186],
-  [.731,2.039,.288, 1.594,2.183,.808]
+  [1.0075,.752,.81, 1.72,1.088,.856],
+  // Reach past the front corner so the fender can't mask the lamp cores.
+  [.756,1.213,2.235, 1.54,1.472,2.947],
+  [.808,1.838,.614, 1.668,1.995,1.186],
+  [.744,2.034,.07, 1.594,2.34,.658]
 ];
 export function inspectionSample(time,final=false){
   // The body-in-white station loops. At delivery, stay on the last pose
@@ -376,10 +377,12 @@ export function inspectionSample(time,final=false){
   const capture=!complete&&t>=.71;
   // Simulated results are released after the exposure, not on approach.
   const passed=index+Number(t>=.90);
+  const move=smootherstep(t,0,.565);
   return {
     phase:complete?'Complete':capture?'Capture':t>=.565?'Settle':'Move',
     zone:scanZones[index],index,capture,progress:step/scanZones.length,passed,complete,
-    move:smootherstep(t,0,.565),
+    move,locked:move>=.85,
+    exposure:smootherstep(t,.565,.90),
     intensity:smootherstep(t,.505,.77)*(1-smootherstep(t,.862,1))
   };
 }

@@ -7,6 +7,7 @@ import {buildWaterBay,waterCycle,vesselFinish,diagram as waterDiagram,remote as 
 import {buildGantry} from './twin/gantries.js';
 import {buildFitter} from './twin/fitters.js';
 import {buildLineArms,buildAuxiliaryArms,inspectionSample,scanDuration,scanZones} from './twin/line-arms.js';
+import {buildOverlay} from './twin/inspection.js';
 import {buildLineServices} from './twin/line-services.js';
 import {buildWorks} from './twin/works.js';
 import {buildAisle,buildBench} from './twin/aisle.js';
@@ -695,43 +696,56 @@ function createFactory(){
   const inspect=document.querySelector('#equipment-zoom');
   const inspection=document.querySelector('#inspection');
   const finder=inspection.querySelector('.viewfinder');
+  const trace=buildOverlay(finder);
   const channel=finder.querySelector('.camera-id');
   const region=inspection.querySelector('.reading span');
   const status=inspection.querySelector('.reading b');
+  const measurement=inspection.querySelector('.reading output');
+  const millimetres=gauge=>gauge.mm.toFixed(1)+' mm';
   const results=inspection.querySelector('.inspection-results');
   const readings=scanZones.map(zone=>{
     const row=document.createElement('li');
     const value=document.createElement('span');
-    row.append(zone,value);
+    const label=document.createElement('div');
+    label.textContent=zone;
+    row.append(label,document.createElement('output'),value);
     results.append(row);
     return row;
   });
-  const probe=new THREE.PerspectiveCamera(49,2,.03,7);
+  const probe=new THREE.PerspectiveCamera(40,2,.03,7);
   const focusPoint=new THREE.Vector3(),clearColor=new THREE.Color();
   // A second, scissored view of just the car. No canvas readback, second
   // WebGL context, or duplicate factory render. The optical wrist supplies
-  // both the eye and the centre of the reticle in station coordinates.
+  // both the eye and the optical axis in station coordinates.
   function showInspection(on,w,h){
     const station=road.tools[state.active]?.auxiliary;
     const view=station?.userData.view;
     inspection.hidden=!on||!view;
     if(inspection.hidden)return;
     const final=finalBay();
-    const {phase,zone,index,capture,passed,complete}=final?finalInspection:inspectionSample(time);
-    const key=[final,index,phase,passed].join('/');
+    const sample=final?finalInspection:inspectionSample(time);
+    const {phase,index,passed,complete}=sample;
+    const gauges=final?road.vehicle.gauges.finished:road.vehicle.gauges.shell;
+    // The looping first station has no results table. Keep the last reading
+    // legible during the return stroke, until the next feature comes into view.
+    const hold=!final&&time>=scanDuration/scanZones.length&&!sample.locked;
+    const display=hold?(index+scanZones.length-1)%scanZones.length:index;
+    const pass=hold||passed>index;
+    const key=[final,display,phase,passed].join('/');
     if(inspection.dataset.sample!==key){
       inspection.dataset.sample=key;
       results.hidden=!final;
-      status.textContent=!final&&passed>index?'PASS':phase;
-      region.textContent=complete?passed+' of '+scanZones.length+' passed':zone;
-      channel.textContent='VISION  0'+(index+1)+'/0'+scanZones.length;
-      inspection.toggleAttribute('data-capture',capture);
-      inspection.toggleAttribute('data-complete',complete);
+      status.textContent=pass&&!complete?'PASS':phase;
+      measurement.textContent=!final&&pass?millimetres(gauges[display]):'';
+      region.textContent=complete?passed+' of '+scanZones.length+' passed':scanZones[display];
+      channel.textContent='VISION  0'+(display+1)+'/0'+scanZones.length;
+      inspection.toggleAttribute('data-pass',pass);
       if(final)readings.forEach((row,i)=>{
         const done=i<passed;
         const state=done?'pass':i===index?'active':'pending';
         if(row.dataset.state===state)return;
         row.dataset.state=state;
+        row.querySelector('output').textContent=done?millimetres(gauges[i]):'';
         row.lastElementChild.textContent=done?'PASS':i===index?'•••':'—';
       });
     }
@@ -739,6 +753,7 @@ function createFactory(){
     const y=h-rect.bottom;
     probe.position.copy(view.eye).add(station.position);
     probe.lookAt(focusPoint.copy(view.target).add(station.position));
+    probe.fov=final?40:34;
     probe.aspect=rect.width/rect.height;
     probe.updateProjectionMatrix();
     const alpha=renderer.getClearAlpha();
@@ -748,6 +763,7 @@ function createFactory(){
     renderer.setScissor(rect.left,y,rect.width,rect.height);
     renderer.setViewport(rect.left,y,rect.width,rect.height);
     renderer.render(road.vehicle.car,probe);
+    trace(probe,road.vehicle.car,gauges[index],sample);
     renderer.setScissorTest(false);
     renderer.setViewport(0,0,w,h);
     renderer.setClearColor(clearColor,alpha);

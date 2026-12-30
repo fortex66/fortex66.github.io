@@ -23,7 +23,7 @@
     <link rel="icon" href="./assets/factory.svg" type="image/svg+xml" />
     <link rel="preload" as="image" href="./assets/factory-road.webp" media="(orientation: landscape) and (min-width:651px), (orientation: landscape) and (max-height:500px)" fetchpriority="high" />
     <link rel="preload" as="image" href="./assets/factory-road-mobile.webp" media="(max-aspect-ratio: 1/1), (max-width:650px) and (min-height:501px)" fetchpriority="high" />
-    <link rel="stylesheet" href="./main-75c79b99e711.css" />
+    <link rel="stylesheet" href="./main-100922452cfb.css" />
     <script defer src="./data-ef800bf7888a.js"></script>
     <script defer src="./main-26998338c9ac.js"></script>
 
@@ -41,7 +41,7 @@
     </header>
     <main id="portfolio" data-mode="road">
       <h1 class="sr-only">Eonsang Son — Software, automation, and applied AI</h1>
-      <div id="scene-viewport" data-src="./scene-b4d123bd5a80.js">
+      <div id="scene-viewport" data-src="./scene-7c5e17d1efa4.js">
         <picture>
           <source media="(max-aspect-ratio: 1/1), (max-width:650px) and (min-height:501px)" srcset="./assets/factory-road-mobile.webp" />
           <img id="first-frame" src="./assets/factory-road.webp" alt="" fetchpriority="high" />
@@ -56,8 +56,16 @@
       <span id="road-cue" hidden></span>
       <span id="build-stage" hidden></span>
       <aside id="inspection" hidden aria-label="Simulated exterior inspection">
-        <div class="viewfinder" aria-hidden="true"><span class="camera-id"></span><small>SIM</small></div>
-        <div class="reading"><span></span><b></b></div>
+        <div class="viewfinder" aria-hidden="true">
+          <svg viewBox="0 0 200 100" preserveAspectRatio="none">
+            <defs><clipPath id="inspection-mask"><use href="#inspection-outline"/></clipPath></defs>
+            <polygon id="inspection-outline"/>
+            <g clip-path="url(#inspection-mask)"><line y2="100"/></g>
+            <path/>
+          </svg>
+          <span class="camera-id"></span><small>SIM</small>
+        </div>
+        <div class="reading"><span></span><output></output><b></b></div>
         <ol class="inspection-results" aria-label="Inspection results" aria-live="polite" hidden></ol>
       </aside>
       <div id="line-map" hidden>
