@@ -1,5 +1,30 @@
 import * as THREE from '../vendor/three.module.min.js';
 
+// Illustrative drawings in mm, independent of the measured geometry.
+// Both fixtures follow scanZones order, but inspect different features.
+export const limits={
+  shell:[
+    {nominal:123,tolerance:.5},
+    {nominal:236,tolerance:.8},
+    {nominal:88.5,tolerance:.4},
+    {nominal:139,tolerance:.6}
+  ],
+  finished:[
+    {nominal:116,tolerance:.5},
+    {nominal:197,tolerance:.3},
+    {nominal:91.5,tolerance:.4},
+    {nominal:60,tolerance:.5}
+  ]
+};
+
+export function checkDimension(mm,{nominal,tolerance}){
+  // Compare the model distance before formatting the display. Include
+  // both limits, allowing only floating-point noise from the 3D transform.
+  const slack=Number.EPSILON*Math.max(1,nominal)*8;
+  const pass=Number.isFinite(mm)&&Math.abs(mm-nominal)<=tolerance+slack;
+  return {mm,pass};
+}
+
 // Project the measured part through the same wrist camera as the scissored
 // render. Screen coordinates are only for drawing, never for measuring.
 export function buildOverlay(finder){
@@ -12,7 +37,7 @@ export function buildOverlay(finder){
   };
   const xy=([x,y])=>x.toFixed(2)+','+y.toFixed(2);
   return function trace(camera,car,gauge,sample){
-    const {locked,exposure,passed,index}=sample;
+    const {locked,exposure,captured,index}=sample;
     // Acquire only on the last part of the approach, when the feature
     // is inside the camera's field of view.
     finder.toggleAttribute('data-locked',locked);
@@ -27,7 +52,7 @@ export function buildOverlay(finder){
       const tick=([x,y])=>'M'+xy([x-normal.x,y-normal.y])+'L'+xy([x+normal.x,y+normal.y]);
       ruler.setAttribute('d','M'+xy(a)+'L'+xy(b)+tick(a)+tick(b));
     }
-    if(passed<=index){
+    if(captured<=index){
       const xs=points.map(p=>p[0]);
       const x=THREE.MathUtils.lerp(Math.min(...xs),Math.max(...xs),exposure);
       sweep.setAttribute('transform','translate('+x.toFixed(2)+' 0)');

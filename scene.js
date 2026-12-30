@@ -7,7 +7,7 @@ import {buildWaterBay,waterCycle,vesselFinish,diagram as waterDiagram,remote as 
 import {buildGantry} from './twin/gantries.js';
 import {buildFitter} from './twin/fitters.js';
 import {buildLineArms,buildAuxiliaryArms,inspectionSample,scanDuration,scanZones} from './twin/line-arms.js';
-import {buildOverlay} from './twin/inspection.js';
+import {buildOverlay,checkDimension,limits} from './twin/inspection.js';
 import {buildLineServices} from './twin/line-services.js';
 import {buildWorks} from './twin/works.js';
 import {buildAisle,buildBench} from './twin/aisle.js';
@@ -701,16 +701,25 @@ function createFactory(){
   const region=inspection.querySelector('.reading span');
   const status=inspection.querySelector('.reading b');
   const measurement=inspection.querySelector('.reading output');
-  const millimetres=gauge=>gauge.mm.toFixed(1)+' mm';
+  const live=inspection.querySelector('.live-dimensions');
+  const spec=live.querySelector('.spec');
+  const table=inspection.querySelector('.inspection-table');
+  const formatSpec=({nominal,tolerance})=>nominal.toFixed(1)+' ±'+tolerance.toFixed(1);
+  const millimetres=result=>Number.isFinite(result.mm)?result.mm.toFixed(1)+' mm':'N/A';
   const results=inspection.querySelector('.inspection-results');
-  const readings=scanZones.map(zone=>{
+  const readings=scanZones.map((zone,i)=>{
     const row=document.createElement('li');
-    const value=document.createElement('span');
     const label=document.createElement('div');
     label.textContent=zone;
-    row.append(label,document.createElement('output'),value);
+    const dimension=document.createElement('output');
+    const reference=document.createElement('strong');
+    reference.className='spec';
+    reference.textContent=formatSpec(limits.finished[i]);
+    reference.setAttribute('aria-label','Nominal and tolerance in mm '+reference.textContent);
+    const verdict=document.createElement('span');
+    row.append(label,dimension,reference,verdict);
     results.append(row);
-    return row;
+    return {row,dimension,verdict};
   });
   const probe=new THREE.PerspectiveCamera(40,2,.03,7);
   const focusPoint=new THREE.Vector3(),clearColor=new THREE.Color();
@@ -724,29 +733,39 @@ function createFactory(){
     if(inspection.hidden)return;
     const final=finalBay();
     const sample=final?finalInspection:inspectionSample(time);
-    const {phase,index,passed,complete}=sample;
+    const {phase,index,captured,complete}=sample;
     const gauges=final?road.vehicle.gauges.finished:road.vehicle.gauges.shell;
     // The looping first station has no results table. Keep the last reading
     // legible during the return stroke, until the next feature comes into view.
     const hold=!final&&time>=scanDuration/scanZones.length&&!sample.locked;
     const display=hold?(index+scanZones.length-1)%scanZones.length:index;
-    const pass=hold||passed>index;
-    const key=[final,display,phase,passed].join('/');
+    const key=[final,display,phase,captured].join('/');
     if(inspection.dataset.sample!==key){
       inspection.dataset.sample=key;
-      results.hidden=!final;
-      status.textContent=pass&&!complete?'PASS':phase;
-      measurement.textContent=!final&&pass?millimetres(gauges[display]):'';
+      table.hidden=!final;
+      live.hidden=final;
+      let current=finalReadings[display];
+      if(!final){
+        const limit=limits.shell[display];
+        current=hold||captured>index?checkDimension(gauges[display].mm,limit):null;
+        spec.textContent=formatSpec(limit);
+        measurement.textContent=current?millimetres(current):'';
+      }
+      const passed=finalReadings.filter(r=>r.pass).length;
+      const blocked=complete&&inspectionHeld();
+      const verdict=current?(current.pass?'PASS':'FAIL'):'';
+      status.textContent=complete?(blocked?'HOLD':'Complete'):(verdict||phase);
       region.textContent=complete?passed+' of '+scanZones.length+' passed':scanZones[display];
       channel.textContent='VISION  0'+(display+1)+'/0'+scanZones.length;
-      inspection.toggleAttribute('data-pass',pass);
-      if(final)readings.forEach((row,i)=>{
-        const done=i<passed;
-        const state=done?'pass':i===index?'active':'pending';
-        if(row.dataset.state===state)return;
+      inspection.dataset.verdict=verdict;
+      inspection.toggleAttribute('data-hold',blocked);
+      if(final)readings.forEach(({row,dimension,verdict},i)=>{
+        const result=finalReadings[i];
+        const state=result?(result.pass?'pass':'fail'):(i===index?'active':'pending');
+        if(row.dataset.state===state&&(!result||dimension.textContent===millimetres(result)))return;
         row.dataset.state=state;
-        row.querySelector('output').textContent=done?millimetres(gauges[i]):'';
-        row.lastElementChild.textContent=done?'PASS':i===index?'•••':'—';
+        dimension.textContent=result?millimetres(result):'';
+        verdict.textContent=result?state.toUpperCase():i===index?'•••':'—';
       });
     }
     const rect=finder.getBoundingClientRect();
@@ -803,10 +822,18 @@ function createFactory(){
   // A visit from the map or from the project notes is for inspection.
   // Only play automatically on arrival along the line.
   const resultHold=1.5;
+  const finalReadings=[];
   let finalElapsed=0,finalInspection=inspectionSample(0,true);
   let departureRequested=false,driveTime=null,restorePause=false;
+  const inspectionHeld=()=>finalInspection.complete&&finalReadings.some(r=>!r.pass);
+  function resetInspection(){
+    finalElapsed=0;
+    finalInspection=inspectionSample(0,true);
+    finalReadings.length=0;
+    delete inspection.dataset.sample;
+  }
   function playDeparture(){
-    if(!finalBay()||disposed||driveTime!==null||inspecting)return;
+    if(!finalBay()||disposed||driveTime!==null||inspecting||inspectionHeld())return;
     // Repeated wheel events can request departure, never bypass a check.
     departureRequested=true;
     restorePause||=state.paused;
@@ -833,14 +860,25 @@ function createFactory(){
       if(moving||state.drag||state.paused||inspecting||zoom||!finalBay())return null;
       // Start from the first zone on arrival, independently of the factory
       // clock. Hold the last exposure so the visitor can read every result.
+      if(inspectionHeld())return null;
       finalElapsed=Math.min(scanDuration+resultHold,finalElapsed+delta);
       finalInspection=inspectionSample(finalElapsed,true);
-      if(!departureRequested||!finalInspection.complete||finalInspection.passed!==scanZones.length||
-          finalElapsed<scanDuration+resultHold)return null;
+      // Latch one measurement per exposure, including frames that span
+      // multiple zones. The result table and shutter use the same samples.
+      while(finalReadings.length<finalInspection.captured){
+        const i=finalReadings.length;
+        finalReadings.push(checkDimension(road.vehicle.gauges.finished[i].mm,limits.finished[i]));
+      }
+      if(!finalInspection.complete)return null;
+      if(inspectionHeld()){
+        departureRequested=false;
+        labelMotion();
+        return null;
+      }
+      if(!departureRequested||finalElapsed<scanDuration+resultHold)return null;
       driveTime=0;
       portfolio.dataset.driving='';
       lineMap.hidden=false;
-      dispatch.textContent='Skip to overview';
       labelMotion();
     }else if(!state.paused)driveTime=Math.min(dispatchDuration,driveTime+Math.min(delta,.12));
     return departureAt(driveTime);
@@ -855,11 +893,9 @@ function createFactory(){
     stage.querySelector('.roof-transition')?.remove();
     if(restorePause){state.paused=true;restorePause=false;}
     driveTime=null;
-    finalElapsed=0;
-    finalInspection=inspectionSample(0,true);
+    resetInspection();
     departureRequested=finalBay()&&!entering;
     delete portfolio.dataset.driving;
-    dispatch.textContent='Play drive-out';
     labelMotion();
     previousMode=state.mode;
     if(!visible3D())return;
@@ -990,6 +1026,7 @@ function createFactory(){
   }
   function labelMotion(){
     const {paused}=state;
+    dispatch.textContent=driveTime!==null?'Skip to overview':inspectionHeld()?'Reinspect':'Play drive-out';
     dispatch.hidden=!finalBay()||disposed||(driveTime===null&&departureRequested&&!paused);
     motionButton.setAttribute('aria-pressed',String(paused));
     motionButton.setAttribute('aria-label',driveTime===null?
@@ -1000,6 +1037,7 @@ function createFactory(){
     wake();
   }
   dispatch.addEventListener('click',()=>{
+    if(inspectionHeld())resetInspection();
     if(driveTime===null)playDeparture();
     else window.dispatchEvent(new Event('factory-departed'));
   });

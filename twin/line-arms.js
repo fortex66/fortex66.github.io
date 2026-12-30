@@ -376,11 +376,11 @@ export function inspectionSample(time,final=false){
   const complete=final&&elapsed>=scanDuration;
   const capture=!complete&&t>=.71;
   // Simulated results are released after the exposure, not on approach.
-  const passed=index+Number(t>=.90);
+  const captured=index+Number(t>=.90);
   const move=smootherstep(t,0,.565);
   return {
     phase:complete?'Complete':capture?'Capture':t>=.565?'Settle':'Move',
-    zone:scanZones[index],index,capture,progress:step/scanZones.length,passed,complete,
+    zone:scanZones[index],index,capture,progress:step/scanZones.length,captured,complete,
     move,locked:move>=.85,
     exposure:smootherstep(t,.565,.90),
     intensity:smootherstep(t,.505,.77)*(1-smootherstep(t,.862,1))
