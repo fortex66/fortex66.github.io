@@ -1,5 +1,7 @@
 """Exercise drive-out controls and the same Three.js scene across views."""
 import os
+import re
+from decimal import Decimal
 from playwright.sync_api import expect, sync_playwright
 
 url = os.environ.get('PORTFOLIO_URL', 'http://localhost:4173').rstrip('/')
@@ -44,6 +46,41 @@ with sync_playwright() as p:
     phase = monitor.locator('.reading b')
     region = monitor.locator('.reading span')
     passed = monitor.locator('.inspection-results li[data-state=pass]')
+    failed = monitor.locator('.inspection-results li[data-state=fail]')
+    specs = monitor.locator('.inspection-results li .spec:visible')
+    measurement = re.compile(r'(\d+(?:\.\d+)?)\s*mm\b')
+    specification = re.compile(r'(\d+(?:\.\d+)?)\s*±\s*(\d+(?:\.\d+)?)')
+    live_value = monitor.locator('.reading output')
+    live_spec = monitor.locator('.reading .spec')
+
+    def within_tolerance(value, spec):
+        nominal, tolerance = map(Decimal, specification.search(spec).groups())
+        assert tolerance > 0
+        return abs(Decimal(measurement.search(value).group(1)) - nominal) <= tolerance
+
+    def outline():
+        # Check the rendered bounds too, so SVG scaling or CSS positioning
+        # cannot silently place a valid polygon outside the camera feed.
+        shape = monitor.locator('.viewfinder svg polygon')
+        expect(shape).to_be_visible()
+        return shape.evaluate("""polygon => {
+            const frame=polygon.closest('.viewfinder').getBoundingClientRect();
+            const box=polygon.getBoundingClientRect();
+            if(!polygon.checkVisibility({opacityProperty:true}) ||
+                box.width<2 || box.height<2 || box.left<frame.left-1 || box.right>frame.right+1 ||
+                box.top<frame.top-1 || box.bottom>frame.bottom+1)throw Error('Invalid inspection outline');
+            return polygon.getAttribute('points');
+        }""")
+
+    def check_results(completed, failures=0):
+        expect(specs).to_have_text([specification] * 4)
+        expect(passed).to_have_count(completed - failures)
+        expect(failed).to_have_count(failures)
+        values = monitor.locator('.inspection-results output:visible').filter(has_text=measurement)
+        expect(values).to_have_count(completed)
+        expect(passed.filter(has_text='PASS').locator('output:visible').filter(has_text=measurement)).to_have_count(completed - failures)
+        return values.all_text_contents()
+
     expect(monitor).to_be_visible()
     assert page.evaluate("qa.inspect(.35)") != page.evaluate("qa.inspect(1.53)")
     frozen = page.evaluate("qa.inspect(1.53)")
@@ -51,8 +88,24 @@ with sync_playwright() as p:
     assert page.evaluate("qa.inspect(2.1)") == frozen
     expect(phase).to_have_text('Capture')
     expect(region).to_have_text('Lower flange')
+    target = outline()
+    expect(live_spec).to_be_visible()
+    expect(live_spec).to_have_text(specification)
+    shell_spec = live_spec.text_content()
+    expect(live_value).not_to_have_text(measurement)
+    page.evaluate('qa.inspect(2.30)')
+    expect(phase).to_have_text('PASS')
+    expect(live_value).to_be_visible()
+    expect(live_value).to_have_text(measurement)
+    assert outline() == target
+    value = live_value.text_content()
+    expect(live_spec).to_have_text(shell_spec)
+    assert within_tolerance(value, shell_spec)
+    page.evaluate('qa.inspect(2.65)')
+    expect(live_value).to_have_text(value)
+    expect(monitor.locator('.viewfinder svg polygon')).to_be_hidden()
 
-    def check_inspection(delta, completed):
+    def check_inspection(delta, completed, failures=0):
         # Advance the final inspection independently of the looping scene clock.
         # The car, lift and shutter must stay put even during the results hold.
         assert page.evaluate("""delta => {
@@ -62,7 +115,7 @@ with sync_playwright() as p:
             return qa.t===null && p.y>.65 && p.z===0 && qa.shutter()[0].position.y<.3;
         }""", delta)
         expect(monitor).to_be_visible()
-        expect(passed).to_have_count(completed)
+        return check_results(completed, failures)
 
     # Keep the OS preference set to reduce. A visitor who presses Play
     # should see the car and camera travel together, even on a wheel reversal.
@@ -91,7 +144,8 @@ with sync_playwright() as p:
     expect(monitor).to_be_visible()
     expect(region).to_have_text('Lower flange')
     expect(phase).to_have_text('Move')
-    expect(passed).to_have_count(0)
+    check_results(0)
+    finished_specs = specs.all_text_contents()
     page.keyboard.press('PageDown')
     assert page.evaluate("""() => {
         qa.advanceDeparture(30);
@@ -105,16 +159,29 @@ with sync_playwright() as p:
     check_inspection(2.0, 0)
     expect(button).to_be_hidden()
     expect(phase).to_have_text('Capture')
+    outlines, previous = set(), []
     for n, zone in enumerate(['Lower flange', 'Lamp pocket', 'Pillar', 'Roof rail'], 1):
-        check_inspection(.3 if n==1 else 2.4, n)
+        values = check_inspection(.3 if n==1 else 2.4, n)
         expect(region).to_have_text(zone)
+        assert values[:-1] == previous
+        previous = values
+        target = outline()
+        assert target not in outlines, zone
+        outlines.add(target)
         if n==2:
             page.keyboard.press('PageDown')
-            check_inspection(0, 2)
+            assert check_inspection(0, 2) == values
             motion.click()
-            check_inspection(30, 2)
+            assert check_inspection(30, 2) == values
+            assert outline() == target
             motion.click()
-    check_inspection(1.5, 4)
+    assert check_inspection(1.5, 4) == previous
+    assert previous == page.evaluate("""() => qa.road.vehicle.gauges.finished.map(
+        ({a,b}) => (a.distanceTo(b)*1000).toFixed(1)+' mm')""")
+    assert len(set(previous)) == 4
+    expect(specs).to_have_text(finished_specs)
+    assert all(within_tolerance(value, spec) for value, spec in zip(previous, finished_specs))
+    expect(region).to_have_text('4 of 4 passed')
     expect(phase).to_have_text('Complete')
     assert page.evaluate("qa.advanceDeparture(.11).t===0")
     page.evaluate('qa.draw()')
@@ -150,7 +217,7 @@ with sync_playwright() as p:
         return qa.road.carrier.visible && qa.road.vehicle.car.position.z===0 &&
           qa.wheels().every(w=>!w.rotation.x) && !qa.advanceDeparture(30);
     }""")
-    expect(passed).to_have_count(0)
+    check_results(0)
 
     # Check normal arrival, pausing, reverse navigation, and the compact UI.
     page.emulate_media(reduced_motion='no-preference')
@@ -183,13 +250,49 @@ with sync_playwright() as p:
     check_inspection(9.7, 4)
     assert monitor.evaluate("""el => {
         const box=el.getBoundingClientRect();
-        return box.left>=0 && box.top>=0 && box.right<=innerWidth && box.bottom<=innerHeight;
+        const rows=el.querySelectorAll('.reading,.result-head,.inspection-results,.inspection-results li');
+        return box.left>=0 && box.top>=0 && box.right<=innerWidth && box.bottom<=innerHeight &&
+            [...rows].every(row=>row.scrollWidth<=row.clientWidth+1 && row.scrollHeight<=row.clientHeight+1);
     }""")
     assert page.evaluate("qa.advanceDeparture(1.41).t===0")
     expect(button).to_have_text('Skip to overview')
     button.click()
     expect(page).to_have_url(url + '/#overview')
     expect(page.locator('#bay-map [aria-current]')).to_be_focused()
+
+    # Change only the lamp measurement, leaving the nominal and tolerance fixed.
+    # A failed exposure must still allow the last two inspections, but no exit.
+    original = page.evaluate("""() => {
+        const gauge=qa.road.vehicle.gauges.finished[1], original=gauge.mm;
+        gauge.mm=210;
+        return original;
+    }""")
+    page.locator('#bay-map [data-stop="10"]').click()
+    check_inspection(0, 0)
+    expect(specs).to_have_text(finished_specs)
+    button.click()
+    check_inspection(4.4, 1)
+    check_inspection(.3, 2, failures=1)
+    expect(phase).to_have_text('FAIL')
+    expect(failed).to_contain_text('Lamp pocket')
+    expect(failed.locator('span')).to_have_text('FAIL')
+    expect(failed.locator('output')).to_have_text('210.0 mm')
+    assert not within_tolerance(failed.locator('output').text_content(), finished_specs[1])
+    # Correcting the input cannot change a captured measurement.
+    page.evaluate('mm => qa.road.vehicle.gauges.finished[1].mm=mm', original)
+    held = check_inspection(30, 4, failures=1)
+    assert held[1] == '210.0 mm'
+    expect(region).to_have_text('3 of 4 passed')
+    expect(phase).to_have_text('HOLD')
+    page.keyboard.press('PageDown')
+    assert check_inspection(30, 4, failures=1) == held
+    expect(phase).to_have_text('HOLD')
+    expect(button).to_have_text('Reinspect')
+    button.click()
+    check_inspection(0, 0)
+    assert check_inspection(9.7, 4) == previous
+    expect(phase).to_have_text('Complete')
+    assert page.evaluate("qa.advanceDeparture(1.41).t===0")
     assert not errors, errors
-    print('PASS reduced motion override for wheel travel, four inspection results before automatic and explicit drive-out, shutter, wheels, overview, replay, pause, reverse and skip')
+    print('PASS reduced motion override for wheel travel, four inspection results, tolerance interlock, automatic and explicit drive-out, shutter, wheels, overview, replay, pause, reverse and skip')
     browser.close()

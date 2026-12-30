@@ -38,7 +38,25 @@ function openProject(id){
   const p=stops.find(p=>p.id===id);if(!p)return;
   returnFocus=document.activeElement;
   document.querySelector('#dialog-index').textContent=`PROJECT / ${String(p.index+1).padStart(2,'0')}`;
-  content.innerHTML=`<p class="eyebrow">${escapeHTML(p.label)}</p><h2 id="dialog-title">${escapeHTML(p.title)}</h2><p class="dialog-summary">${escapeHTML(p.summary)}</p><div class="system-flow" aria-label="System architecture">${p.flow.map((label,i)=>`<div><small>0${i+1}</small><span>${escapeHTML(label)}</span></div>`).join('')}</div><p class="project-description">${escapeHTML(p.details)}</p><dl>${p.projectPeriod?`<div><dt>PROJECT PERIOD</dt><dd>${escapeHTML(p.projectPeriod)}${p.context?` · ${escapeHTML(p.context)}`:''}</dd></div>`:''}<div><dt>MY ROLE</dt><dd>${escapeHTML(p.role)}</dd></div><div><dt>TOOLS & TECHNOLOGIES</dt><dd>${p.stack.map(escapeHTML).join(' / ')}</dd></div>${p.status?`<div><dt>STATUS</dt><dd>${escapeHTML(p.status)}</dd></div>`:''}</dl><div class="project-links">${(p.links||[]).map(l=>`<a href="${escapeHTML(l.url)}" target="_blank" rel="noopener noreferrer">${escapeHTML(l.label)} →</a>`).join('')}</div>`;
+  const facts=[
+    ['My role',p.role],
+    ['Tools',p.stack.join(' · ')],
+    ['Period',[p.projectPeriod,p.context].filter(Boolean).join(' · ')],
+    ['Status',p.status],
+    ['3D view',p.modelNote]
+  ];
+  content.innerHTML=`
+    <p class="eyebrow">${escapeHTML(p.label)}</p>
+    <h2 id="dialog-title">${escapeHTML(p.title)}</h2>
+    <p class="dialog-summary">${escapeHTML(p.summary)}</p>
+    <p class="project-description">${escapeHTML(p.details)}</p>
+    <ol class="system-flow" aria-label="Project workflow">
+      ${p.flow.map((label,i)=>`<li><small aria-hidden="true">${number(i)}</small>${escapeHTML(label)}</li>`).join('')}
+    </ol>
+    <dl>${facts.filter(([,value])=>value).map(([name,value])=>
+      `<div><dt>${name}</dt><dd>${escapeHTML(value)}</dd></div>`).join('')}</dl>
+    ${p.links?.length?`<div class="project-links">${p.links.map(l=>
+      `<a href="${escapeHTML(l.url)}" target="_blank" rel="noopener noreferrer">${escapeHTML(l.label)} →</a>`).join('')}</div>`:''}`;
   if(mode==='road' && !stage.classList.contains('scene-unavailable')){
     const inspect=document.createElement('button');
     inspect.className='inspect-cell';
@@ -48,7 +66,7 @@ function openProject(id){
       dialog.close();
       visit(p.index);
     });
-    content.querySelector('.dialog-summary').after(inspect);
+    content.querySelector('.project-description').after(inspect);
   }
   dialog.showModal();dialog.scrollTop=0;dialog.querySelector('.dialog-close').focus();
   window.dispatchEvent(new Event('factory-overlay'));

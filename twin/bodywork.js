@@ -35,6 +35,16 @@ export function buildVehicle(kit) {
   const {geom,mesh,box,batchStatic}=kit;
   const car=new THREE.Group();
   car.name='Assembly vehicle';
+  // Both optical stations measure in the vehicle frame (metres). Each
+  // section joins opposing edges of a feature, in order along the part.
+  const datum=-.052;
+  const gauges={shell:[],finished:[]};
+  function gauge(sections,ends){
+    const point=([x,y,z])=>new THREE.Vector3(x,y+datum,z);
+    const outline=sections.map(p=>point(p[0])).concat(sections.map(p=>point(p[1])).reverse());
+    const [a,b]=ends.map(point);
+    return {outline,a,b,mm:a.distanceTo(b)*1000};
+  }
   let g=new THREE.Group();
   g.name='Body in white';
   car.add(g);
@@ -234,6 +244,14 @@ export function buildVehicle(kit) {
       [-1.294,-1.131,.843],[-1.35,-1.206,.935],[-1.33,-1.208,1.152],[-1.316,-1.194,1.354],[-1.342,-1.162,1.459]];
     pillar(a);pillar(b,paint);pillar(c);
     pillar(rearPillar);
+    if(s===1){
+      const post=a.slice(5,8).map(([lo,hi,y])=>[lo,hi].map(z=>[edge(y,z),y,z]));
+      gauges.finished[2]=gauge(post,post[1]);
+      const lip=samples(8,-.22,.36).map(z=>[
+        [roofWidth(z),top(z)-.063,z],[roofWidth(z)-.009,top(z)-.122,z]
+      ]);
+      gauges.finished[3]=gauge(lip,lip[4]);
+    }
     surface(paint,samples(16,-1.659,.396),[[0,0],[.011,.011],[.046,.008],[.059,-.009],[.059,-.042]],(z,[drop,dx])=>
       [s*(roofWidth(z)+dx),top(z)-.063-drop,z]);
     for(const [points,which] of [[a,0],[b,0],[b,1],[c,1]]){
@@ -416,6 +434,12 @@ export function buildVehicle(kit) {
     // Chassis rail below the opening. Its upper fold is also the lower
     // return of the cargo sill.
     const beamZ=x=>-2.308+.043*(x/.86)**2;
+    const sill=samples(6,.325,.782).map(x=>[[x,.074,beamZ(x)-.008],[x,.224,beamZ(x)-.004]]);
+    const bores=[.128,.364,.573,.696].map(x=>[x,.157,beamZ(x)-.004]);
+    gauges.shell[0]=gauge(sill,bores.slice(-2));
+    const rim=frame.map(p=>[along(1,p,0,0),along(1,p,1,0)]);
+    gauges.shell[2]=gauge(rim.slice(4,8),rim[5]);
+    gauges.shell[3]=gauge(rim.slice(1,5),rim[3]);
     const beam=[[.06,.008],[.074,-.008],[.093,-.01],[.113,.01],[.191,.01],
       [.207,-.002],[.224,-.004],[.246,.009],[.274,.055],[.306,.116]];
     surface(paint,samples(12,-.839,.839),beam,(x,[y,z])=>[x,y,beamZ(x)+z]);
@@ -464,6 +488,10 @@ export function buildVehicle(kit) {
       surface(paint,flank,[[.054,.011],[.076,-.003],[.297,-.003],[.346,.013],
         [.4,.029],[.611,.021],[.672,0]],([x,z],[y,dz])=>[s*x,y,z+dz]);
       const lamp=flank.map(([x,z],i)=>[x,z,.664+.018*i,.92+.008*i]);
+      if(s===1){
+        const pocket=lamp.map(([x,z,lo,hi])=>[[x,lo,z],[x,hi,z]]);
+        gauges.shell[1]=gauge(pocket,pocket[2]);
+      }
       surface(recess,lamp,[[0,0],[.124,.058],[.857,.072],[1,0]],([x,z,lo,hi],[t,d])=>
         [s*(x-d*.44),mix(lo,hi,t),z+d]);
       for(const t of [0,1]){
@@ -477,8 +505,8 @@ export function buildVehicle(kit) {
         const [x,y,z]=along(s,frame[i],.449,-.016);
         pad(recess,x,y,z,i===9?.018:.011,.017,'z',8);
       }
-      for(const x of [.128,.364,.573,.696]){
-        pad(black,s*x,.157,beamZ(x)-.004,x===.573?.035:.012,.012);
+      for(const [x,y,z] of bores){
+        pad(black,s*x,y,z,x===.573?.035:.012,.012);
         if(x<.5)plate(flange,s*x,.155,beamZ(x)+.008,.033,.113,.021);
         pad(inside,s*x,.218,beamZ(x)-.007,.009,.014,'z',8);
       }
@@ -491,7 +519,6 @@ export function buildVehicle(kit) {
   }
   // Individual assemblies are batched locally before they move. The base
   // and all fitted parts share one datum relative to the carrier deck.
-  const datum=-.052;
   batchStatic(g);
   g.position.y=datum;
   const leather=metal(0x344251),piping=metal(0x9aabbe),tire=metal(0x121922);
@@ -551,11 +578,17 @@ export function buildVehicle(kit) {
   }
   function frontLamp(s){
     const lens=samples(12,.484,1).map(u=>u*s);
-    surface(black,lens,[0,1],(u,t)=>[u*.938,.467+.121*u*u+(.26-.154*u*u)*t,nose(u)+.019]);
+    const edgeAt=(u,t)=>[u*.938,.467+.121*u*u+(.26-.154*u*u)*t,nose(u)+.019];
+    const cores=[.55,.645,.74].map(x=>[x,.567,nose(x/.938)+.049]);
+    surface(black,lens,[0,1],edgeAt);
+    if(s===1){
+      const housing=lens.map(u=>[edgeAt(u,0),edgeAt(u,1)]);
+      gauges.finished[1]=gauge(housing,[cores[0],cores[2]]);
+    }
     surface(headlamp,lens,[0,1],(u,t)=>[u*.938,.626+.029*u*u+t*.031,nose(u)+.026]);
-    for(const x of [.55,.645,.74]){
-      pad(inside,x*s,.567,nose(x/.938)+.032,.045,.028,'z',16);
-      pad(headlamp,x*s,.567,nose(x/.938)+.049,.029,.01,'z',16);
+    for(const [x,y,z] of cores){
+      pad(inside,x*s,y,z-.017,.045,.028,'z',16);
+      pad(headlamp,x*s,y,z,.029,.01,'z',16);
     }
   }
   function windscreen(){
@@ -592,7 +625,13 @@ export function buildVehicle(kit) {
       pad(black,x+s*.046,y+.004,z-.057,.006,.005,'x');
     }
     seam(black,samples(10,.183,.871).map(y=>side(front(y),y)),.007);
-    plate(black,s*.977,.144,-.009,.061,.116,2.151);
+    const rocker=plate(black,s*.977,.144,-.009,.061,.116,2.151);
+    if(s===1){
+      const {x,y,z}=rocker.position;
+      const {width,height,depth}=rocker.geometry.parameters;
+      const flange=[.56,.81,z+depth/2].map(at=>[[x+width/2,y-height/2,at],[x+width/2,y+height/2,at]]);
+      gauges.finished[0]=gauge(flange,flange[1]);
+    }
     plate(inside,s*1.009,.164,-.009,.008,.021,2.019);
     seam(black,samples(20,-1.29,.99).map(z=>side(z,belt(z))),.019);
   }
@@ -847,7 +886,7 @@ export function buildVehicle(kit) {
     for(const hub of wheels)hub.rotation.x=distanceMetres/radius;
   }
   update(0);
-  return {car,update,roll,prepareFeed,feeds};
+  return {car,update,roll,prepareFeed,feeds,gauges};
 }
 
 // Older cached scene entry points still request a fixed bare or finished car.
