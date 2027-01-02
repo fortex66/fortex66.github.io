@@ -11,6 +11,7 @@ with sync_playwright() as p:
     browser = p.chromium.launch(executable_path=os.environ.get('CHROMIUM_PATH'), args=[
         '--no-sandbox', '--enable-webgl', '--enable-unsafe-swiftshader'])
     page = browser.new_page(viewport={'width':1000, 'height':700}, reduced_motion='reduce')
+    page.add_init_script("localStorage.setItem('portfolio-lang','en')")
     page.set_default_timeout(120000)  # Software WebGL shader compilation can be slow.
     errors = []
     page.on('pageerror', lambda e: errors.append(str(e)))
@@ -31,7 +32,7 @@ with sync_playwright() as p:
             "window.equipmentQA={THREE,frameRoad,frameBench,stations,camera,vehicleContact,get road(){return road},"
             "station:id=>stations[indexOf(id)],tool:id=>road.tools[indexOf(id)],"
             "values:()=>[...document.querySelectorAll('#signals .readout b')].map(e=>e.textContent),"
-            "at(t){time=t;draw();}};"
+            "get time(){return time},at(t){time=t;draw();}};"
             "window.dispatchEvent(new CustomEvent('factory-ready'")
         route.fulfill(response=response, body=source)
 
@@ -51,10 +52,12 @@ with sync_playwright() as p:
         'vision': ['ALIGN', 'X OFFSET', 'FOCUS'],
         'g90': ['ROBOT L', 'LAMP', 'ROBOT R'],
         'local-llm': ['LABVIEW', 'ROUTE', 'LOCAL LLM'],
+        'countryman': ['GAP', 'FLUSH', 'MES'],
         'plc-ai': ['GRIPPER', 'PART SENSOR', 'PLC'],
     }
     projects = page.evaluate('factoryStops.map(stop=>stop.id)')
     assert projects == list(signal_names), projects
+    assert page.evaluate('factoryState.lang') == 'en'
 
     def visit(project):
         index = projects.index(project)
@@ -105,6 +108,12 @@ with sync_playwright() as p:
             poses.push(groups.map(g=>[g.uuid,...g.position.toArray()]));
         }
         if(!['Front wheels','Rear wheels'].every(name=>fitted().filter(g=>g.name===name).length===2))return false;
+        // A completed car moves through inspection without another fitting.
+        for(const progress of [10.5,11,10.25,10]){
+            vehicle.update(progress);
+            const pose=fitted().map(g=>[g.uuid,...g.position.toArray()]);
+            if(JSON.stringify(pose)!==JSON.stringify(poses[10]))throw Error('Car changed in inspection');
+        }
         for(let i=10;i>0;i--){
             const part=fitted().find(g=>g.userData.stage===i), end=part.position.clone();
             vehicle.update(i-.15);
@@ -136,12 +145,12 @@ with sync_playwright() as p:
     project_eye = camera_position()
     assert road_eye != project_eye
     # The university chapter reuses all three initially visible fixtures.
-    # Opening the final chapter builds just its five additional machines.
+    # Opening the final chapter builds just its six additional machines.
     assert page.evaluate('equipmentQA.stations.filter(Boolean).length') == 3
     visit('plc-ai')
     assert page.evaluate("""() => {
         const {stations}=equipmentQA;
-        return stations.filter(Boolean).length===8 &&
+        return stations.filter(Boolean).length===9 &&
             factoryStops.filter(stop=>stop.era==='sl').every(({index,x,baseY})=>{
                 const g=stations[index];
                 if(!g)return false;
@@ -174,15 +183,20 @@ with sync_playwright() as p:
             const {vehicle:{car},carrier}=equipmentQA.road;
             const stages=new Set(car.children.filter(g=>g.visible && g.userData.stage)
                 .map(g=>g.userData.stage));
+            const fitted=Math.min(index,10);
             return factoryState.active===index && car.uuid===uuid && car.parent===carrier &&
                 carrier.visible && Math.abs(carrier.position.x)<.001 &&
-                Math.abs(carrier.position.z-(8.1-11*index))<.001 && stages.size===index &&
-                [...stages].every(s=>s<=index);
+                Math.abs(carrier.position.z-(8.1-11*index))<.001 && stages.size===fitted &&
+                [...stages].every(s=>s>0 && s<=fitted);
         }""", [index,vehicle_id]), index
 
-    for index in [10,5]:
-        page.evaluate("i=>show('road',i,false)",index)
+    for index in [9,10,11,10,9,5]:
+        page.goto(url.rstrip('/')+'/#road/'+projects[index])
+        expect(page.locator('#station-card')).to_have_attribute('data-project', projects[index])
         check_car(index)
+        if projects[index]=='countryman':
+            expect(page.locator('#inspection')).to_be_hidden()
+            expect(page.locator('#dispatch')).to_be_hidden()
     page.locator('.mode-nav [data-mode=factory]').click()
     expect(page.locator('#portfolio')).to_have_attribute('data-mode', 'factory')
     check_car(5)
@@ -194,7 +208,7 @@ with sync_playwright() as p:
             smartfarm:'Irrigation carriage',journey:'Itinerary flight',battery:'Charge and discharge instruments',
             viewer:'Sample input',embedded:'Output bank',water:'Recirculation pump',
             process:'Retractable dispenser',vision:'Transfer nest',g90:'Photometer carriage',
-            'local-llm':'Inference activity','plc-ai':'I/O feedback'
+            'local-llm':'Inference activity',countryman:'Measurement carriage','plc-ai':'I/O feedback'
         };
         return tools.every(({bench,operate})=>{
             const name=probes[bench.userData.project];
@@ -321,9 +335,9 @@ with sync_playwright() as p:
         return true;
     }""")
     assert page.evaluate("""() => {
-        const {stations,road:{bays,tools,carrier,planCamera}}=equipmentQA;
-        if(bays.length!==11 || tools.filter(Boolean).length!==11 ||
-           stations.filter(Boolean).length!==11)return false;
+        const {stations,road:{bays,tools,vehicle,carrier,planCamera}}=equipmentQA;
+        if(bays.length!==12 || tools.filter(Boolean).length!==12 ||
+           stations.filter(Boolean).length!==12 || Math.abs(planCamera.position.z+53.95)>.001)return false;
         let root=carrier, fleet=[];
         while(root.parent)root=root.parent;
         root.traverse(o=>{
@@ -340,7 +354,7 @@ with sync_playwright() as p:
             // Both sides must show the same project. Test the actual meshes
             // and signs, including the last rack beside the delivery gate.
             const {THREE,frameRoad}=equipmentQA;
-            const {group,tick,bench}=tools[i], stop=factoryStops[i];
+            const {group,tick,bench,auxiliary,supply}=tools[i], stop=factoryStops[i];
             const sign=root.getObjectByName('Sign · '+stop.title);
             if(!sign || !bench.visible || bench.userData.project!==stop.id ||
                bench.position.x>=0 || bay.position.x<=0 || !onScreen(bench))return false;
@@ -348,8 +362,8 @@ with sync_playwright() as p:
             if(bounds.max.x>-2.8 || bounds.min.y<-.01 || bounds.max.y<2.3 ||
                bounds.max.y>3.65 || Math.abs(bench.position.z-bay.position.z)>4)return false;
             const camera=new THREE.PerspectiveCamera();
-            for(const [w,h] of [[1440,900],[390,844],[844,390]]){
-                frameRoad(camera,{position:i,travel:0,finish:i===10?1:0},w,h,h>w);
+            for(const [w,h] of [[1440,900],[1280,720],[390,844],[360,800],[320,568],[844,390]]){
+                frameRoad(camera,{position:i,travel:0,finish:stop.isExit?1:0},w,h,h>w);
                 const title=sign.getWorldPosition(new THREE.Vector3()).project(camera);
                 const machine=bounds.getCenter(new THREE.Vector3()).project(camera);
                 if(!(title.y>machine.y && title.y<.88 && machine.y>-.6 &&
@@ -363,6 +377,13 @@ with sync_playwright() as p:
             if(!group.visible || !onScreen(group))return false;
             const find=name=>group.getObjectByName(name);
             const heads=group.children.filter(o=>o.name==='Tool spindle');
+            if(i===11){
+                return stop.id==='plc-ai' && stop.isExit && !tick && !group.children.length &&
+                    !supply.children.length && !vehicle.feeds[i] && auxiliary.children.length===2 &&
+                    !!auxiliary.userData.view && auxiliary.children.every(robot=>robot.name==='Inspection robot');
+            }
+            if(i===10 && (stop.id!=='countryman'||stop.isExit||!vehicle.feeds[i]||
+                auxiliary.userData.view||auxiliary.children.length!==2))return false;
             if(i===0){
                 const arch=find('Inspection arch');
                 if(!arch||heads.length)return false;
@@ -406,6 +427,111 @@ with sync_playwright() as p:
     page.locator('.mode-nav [data-mode=road]').click()
     expect(page.locator('#portfolio')).to_have_attribute('data-mode', 'road')
     check_car(5)
+
+    # The two lamp rigs share a clock. Inspect the actual moving meshes,
+    # sensor projections and MES canvas as well as the text of the tags.
+    visit('countryman')
+    check_screen('Countryman MES')
+    assert page.evaluate("""() => {
+        const {THREE,camera,station,tool,at,values}=equipmentQA;
+        const rig=station('countryman'), {bench,operate}=tool('countryman');
+        const pins=document.querySelectorAll('#signals circle');
+        const monitor=rig.getObjectByName('Countryman MES').material.map.image.getContext('2d');
+        const text=[],paint=monitor.fillText;
+        monitor.fillText=function(value,...args){text.push(value);paint.call(this,value,...args)};
+        const id=rig.userData.countryman.id;
+        function sample(t,expected,gap=false,flush=false){
+            text.length=0;
+            at(t);operate(t);
+            const state=rig.userData.countryman;
+            const marked=state.mes==='Marked'||state.mes==='Recorded';
+            const recorded=state.mes==='Recorded';
+            if(!id || state.id!==id || values().join('/')!==expected ||
+                [state.gap,state.flush,state.mes].join('/')!==expected ||
+                JSON.stringify(state)!==JSON.stringify(bench.userData.countryman))
+                throw Error('Lamp readouts disagree at '+t);
+            if(!values().every(value=>text.includes(value)) ||
+                text.filter(value=>value===id).length!==(recorded?2:1) ||
+                (recorded ? state.record?.id!==id || state.record.result!=='OK' : state.record!==null))
+                throw Error('Incorrect MES display or history at '+t);
+            for(const [i,name] of ['Gap sensor','Flush sensor','MES indicator'].entries()){
+                const point=rig.getObjectByName(name).getWorldPosition(new THREE.Vector3()).project(camera);
+                const x=(1+point.x)*innerWidth/2,y=(1-point.y)*innerHeight/2;
+                if(Math.abs(point.x)>=1 || Math.abs(point.y)>=1 ||
+                    Math.hypot(pins[i].cx.baseVal.value-x,pins[i].cy.baseVal.value-y)>.1)
+                    throw Error('Signal detached from '+name+' at '+t);
+            }
+            for(const g of [rig,bench]){
+                const find=name=>g.getObjectByName(name);
+                const beam=find('Marking beam'),tag=find('Part marking');
+                if(find('Gap dimension').visible!==gap || find('Flush dimension').visible!==flush ||
+                    beam.visible!==(state.mes==='Marking') || tag.visible!==marked)
+                    throw Error('Premature or missing measurement / marking at '+t);
+                if(beam.visible){
+                    const tip=tag.worldToLocal(beam.localToWorld(new THREE.Vector3(0,.5,0)));
+                    if(Math.abs(tip.z)>.001||Math.abs(tip.x)>.5||Math.abs(tip.y)>.5)
+                        throw Error('Laser misses label at '+t);
+                }
+            }
+            const find=name=>rig.getObjectByName(name);
+            const horizontal=find('Gap span').scale,vertical=find('Flush span').scale;
+            if(flush && !(horizontal.x>horizontal.y && vertical.y>vertical.x))throw Error('Dimension axes');
+            return {
+                x:find('Measurement carriage').position.x,z:find('Measuring head').position.z,
+                clamp:find('Fixture clamps').position.z,turn:find('Adjustment screw').rotation.y,
+                y:find('Lamp nest').position.y,gap:horizontal.x,flush:vertical.y
+            };
+        }
+        try{
+            const moving=sample(1.6,'Checking/Pending/Clamped');
+            const gap=sample(2.9,'Checking/Pending/Clamped',true);
+            const start=sample(4.5,'OK/Checking/Clamped',true,true);
+            const adjust=sample(6,'OK/Adjust/Clamped',true,true);
+            const recheck=sample(7.5,'OK/Recheck/Clamped',true,true);
+            if(moving.x===gap.x||moving.z===gap.z||[start,adjust,recheck].some(p=>p.x!==gap.x||p.z!==gap.z))
+                throw Error('Head must stop before measurement');
+            if(!(start.y<adjust.y && adjust.y<recheck.y && start.flush>adjust.flush &&
+                adjust.flush>recheck.flush && start.gap===recheck.gap &&
+                Math.abs((start.flush-recheck.flush)-(recheck.y-start.y))<1e-6 &&
+                Math.abs(recheck.turn)>1 && Math.abs(adjust.turn/recheck.turn-adjust.y/recheck.y)<1e-6))
+                throw Error('Screw, jig or measured height disconnected');
+            sample(9.4,'OK/OK/Marking');
+            sample(10.1,'OK/OK/Marked');
+            sample(11.4,'OK/OK/Recorded');
+            const open=sample(12.7,'OK/OK/Recorded');
+            const reset=sample(13,'Pending/Pending/ID linked');
+            if(open.clamp===start.clamp || open.clamp!==reset.clamp || open.x!==reset.x)return false;
+            // Seek backwards across the commit, then directly into another cycle.
+            sample(6,'OK/Adjust/Clamped',true,true);
+            sample(24.4,'OK/OK/Recorded');
+            return true;
+        }finally{delete monitor.fillText;}
+    }""")
+    page.evaluate('equipmentQA.at(4.5)')
+    page.screenshot(path=str(out/'countryman-measurement.png'))
+    page.evaluate('equipmentQA.at(11.4)')
+    page.screenshot(path=str(out/'countryman-recorded.png'))
+    visit('plc-ai')
+    visit('countryman')
+    expect(page.locator('#signals .readout b')).to_have_text(['OK','OK','Recorded'])
+    page.evaluate('equipmentQA.at(6)')
+    for title, readings in [('MINI 컨트리맨',['OK','조정','고정']), ('MINI Countryman',['OK','Adjust','Clamped'])]:
+        page.locator('#tour-language').click()
+        expect(page.locator('#station-title')).to_have_text(title)
+        expect(page.locator('#signals .readout b')).to_have_text(readings)
+        assert page.evaluate("equipmentQA.time===6 && location.hash==='#project/countryman'")
+    motion=page.locator('#motion-toggle')
+    motion.click()
+    page.wait_for_function('equipmentQA.time>6')
+    motion.click()
+    expect(motion).to_have_attribute('aria-pressed','true')
+    stopped=page.evaluate('equipmentQA.time')
+    page.wait_for_timeout(250)
+    assert page.evaluate("""t=>{
+        const {time,station,values}=equipmentQA;
+        const {gap,flush,mes}=station('countryman').userData.countryman;
+        return t===time && values().join('/')===[gap,flush,mes].join('/');
+    }""",stopped)
 
     visit('local-llm')
     check_screen('Live site layout')
@@ -488,6 +614,9 @@ with sync_playwright() as p:
     page.screenshot(path=str(out/'vision-desktop.png'))
     page.set_viewport_size({'width':390,'height':844})
     page.screenshot(path=str(out/'vision-mobile.png'))
+    visit('countryman')
+    page.evaluate('equipmentQA.at(4.5)')
+    page.screenshot(path=str(out/'countryman-mobile.png'))
     visit('plc-ai')
     page.screenshot(path=str(out/'plc-mobile.png'))
     page.set_viewport_size({'width':1000,'height':700})
@@ -549,7 +678,7 @@ with sync_playwright() as p:
         equipmentQA.at(t);return equipmentQA.values()[1];
     })""") == ['Heat','Hold','Cool','Edit']
     visit('journey')
-    assert page.evaluate('equipmentQA.stations.filter(Boolean).length') == 11
+    assert page.evaluate('equipmentQA.stations.filter(Boolean).length') == len(projects)
     visit('battery')
     check_screen('battery-live-monitor')
     # Charge direction changes while both fan models track the same PWM cycle.
@@ -570,9 +699,9 @@ with sync_playwright() as p:
     }''')
     # Reduced motion keeps all of these animations frozen until explicitly enabled.
     assert page.locator('#motion-toggle').get_attribute('aria-pressed')=='true'
-    before=page.locator('canvas').screenshot()
+    before=page.locator('#identity-canvas').screenshot()
     page.wait_for_timeout(300)
-    assert before==page.locator('canvas').screenshot()
+    assert before==page.locator('#identity-canvas').screenshot()
     assert not errors, errors
     browser.close()
-    print('PASS motion and replay on 11 left benches, paired project signs, one vehicle, reversible assembly, optical gauge, hoists, door and wheel fixtures, robots, overhead continuity, lazy project fixtures, gripper signals, overhead optics, robot layout, nozzle/workpiece alignment, remote SCADA, animated telemetry, charge/discharge reversal, reduced motion')
+    print('PASS motion and replay on 12 left benches, paired project signs, one vehicle, reversible assembly, inspection-only final bay, lamp metrology and traceability, optical gauge, hoists, door and wheel fixtures, robots, overhead continuity, lazy project fixtures, gripper signals, overhead optics, robot layout, nozzle/workpiece alignment, remote SCADA, animated telemetry, charge/discharge reversal, reduced motion')

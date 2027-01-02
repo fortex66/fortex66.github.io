@@ -37,9 +37,11 @@ export function buildLineServices(building,kit,stops,carrierZ){
   // Readable from the approaching car. Longer project names have a
   // short shop-floor name here and keep their full title in the caption.
   const names={
-    g90:'G90 · GV90',vision:'Vision Active Align',process:'Variable Control',
-    water:'Water SCADA',embedded:'Embedded Control',battery:'EV Battery'
+    g90:['G90 · GV90 램프','G90 · GV90 Lamps'],vision:['Active Align','Active Align'],
+    process:['도포 가변제어','Variable Dispensing'],water:['수처리 SCADA','Water SCADA'],
+    embedded:['지거 염색기 HMI','Jigger HMI'],battery:['전기차 배터리','EV Battery']
   };
+  let language=window.factoryState?.lang;
   function board(stop,z){
     const {index:i,id,zone}=stop;
     const sign=new THREE.Group();
@@ -59,7 +61,8 @@ export function buildLineServices(building,kit,stops,carrierZ){
     box(frame,4.41,1.15,.16,trim);
     box(frame,4.38,.055,.201,steel,0,.562,0);
     kit.batchEnamel(frame,true);
-    const map=texture((c,w,h)=>{
+    function paint(c,w,h){
+      sign.name='Sign · '+stop.title;
       const accent=['#bba8ff','#ffbf71','#73deff'][zone];
       c.fillStyle='#08182a';c.fillRect(0,0,w,h);
       c.fillStyle=accent;c.fillRect(0,0,201,h);
@@ -67,7 +70,7 @@ export function buildLineServices(building,kit,stops,carrierZ){
       c.fillStyle='#06172b';c.font='bold 128px Arial';
       c.fillText(String(i+1).padStart(2,'0'),100,h*.52);
       c.fillStyle='#f4faff';
-      const name=names[id]||stop.title;
+      const name=names[id]?.[language==='ko'?0:1]||stop.title;
       c.font='bold 97px Arial';
       c.font='bold '+Math.min(97,Math.floor(97*669/c.measureText(name).width))+'px Arial';
       c.fillText(name,556,h*.49);
@@ -77,11 +80,15 @@ export function buildLineServices(building,kit,stops,carrierZ){
         c.beginPath();c.moveTo(955+x*11,120+y*33);
         c.lineTo(955+x*33,120+y*33);c.lineTo(955+x*33,120+y*11);c.stroke();
       }
-    },1024,240);
+    }
+    const map=texture(paint,1024,240);
     const label=mesh(sign,face,new THREE.MeshBasicMaterial({map,toneMapped:false}),0,0,.091);
     label.castShadow=false;
     const lamp=box(sign,3.06,.034,.024,ready,.405,-.433,.104);
-    boards.push({label,lamp});
+    boards.push({label,lamp,refresh(){
+      paint(map.image.getContext('2d'),map.image.width,map.image.height);
+      map.needsUpdate=true;
+    }});
   }
   // Safety interlocks, access gates and local reset terminals stay clear
   // of the right-hand exhibit. The tallest panels protect the robot side.
@@ -171,6 +178,10 @@ export function buildLineServices(building,kit,stops,carrierZ){
   inserts.traverse(o=>{o.castShadow=false;});
   kit.batchStatic(inserts);
   return progress=>{
+    if(language!==window.factoryState?.lang){
+      language=window.factoryState?.lang;
+      for(const board of boards)board.refresh();
+    }
     for(let i=0;i<boards.length;i++){
       const {label,lamp}=boards[i],distance=Math.abs(i-progress);
       lamp.material=distance<.37?live:ready;

@@ -838,17 +838,17 @@ export function buildVehicle(kit) {
   const installed=Object.create(null);
   const feeds=[];
   function prepareFeed(i,root,pitch){
-    if(i)feeds[i]=makeFeed(kit,root,i,pitch);
+    if(i>0&&i<fittings.length)feeds[i]=makeFeed(kit,root,i,pitch);
   }
   const raw=paint.color.clone(),pearl=new THREE.Color(0xf4f7ff);
   const ruby=new THREE.Color(0x9e0b19),litRed=new THREE.Color(0xff2c37);
   const unlit=new THREE.Color(0x45607b),litWhite=new THREE.Color(0xedfcff);
-  function update(progress,finish=0){
+  function update(progress){
     const powered=THREE.MathUtils.smoothstep(progress,9.94,9.995);
     tail.color.lerpColors(ruby,litRed,powered);
     headlamp.color.lerpColors(unlit,litWhite,powered);
     paint.color.lerpColors(raw,pearl,insertion(5,progress));
-    for(const feed of feeds)if(feed)feed.advance(progress,finish);
+    for(const feed of feeds)if(feed)feed.advance(progress);
     for(const [i,name,build,direction=1] of sections){
       const t=insertion(i,progress);
       const feed=feeds[i];
@@ -914,8 +914,8 @@ const fittings=[
   [[1.041,.206,-1.487],[1.27,.09,0]],
   [[.902,.29,-2.316],[0,.13,-.71]]
 ];
-const handoff=.28;
-const insertion=(i,p)=>THREE.MathUtils.smootherstep(p,i-handoff,i-.045);
+const handoff=.28,seated=.045;
+const insertion=(i,p)=>THREE.MathUtils.smootherstep(p,i-handoff,i-seated);
 export function vehicleContact(index,progress){
   const [grip,offset]=fittings[index];
   const remaining=1-insertion(index,progress);
@@ -969,6 +969,7 @@ function buildFrontForks(kit,root,lamps){
     slide.name='Front transfer fork';
     const beam=box(slide,1,.082,.114,steel);
     const pad=box(slide,.119,.105,.199,black);
+    pad.name='Front contact pad';
     const piston=box(slide,.087,1,.089,trim);
     const guide=rail.clone();
     guide.scale.x=slide.scale.x=side;
@@ -976,16 +977,16 @@ function buildFrontForks(kit,root,lamps){
     root.add(guide,slide);
     return {slide,beam,pad,piston};
   });
-  return (travel,remaining,finish)=>{
+  return (travel,remaining,toolRelease)=>{
     // Release along the surface normal before pulling clear laterally.
-    const release=lamps?-travel/1.24:finish;
+    const release=lamps?-travel/1.24:toolRelease;
     const retreat=THREE.MathUtils.smootherstep(release,0,.32);
     const retract=THREE.MathUtils.smootherstep(release,.22,1);
     const x=mix(lamps?.592+.84*remaining:.54,2.167,retract);
     const tip=y+.116+(lamps?.34:.13)*remaining;
     const face=lamps?2.323+.53*remaining:2.359+.71*remaining;
     for(const {slide,pad,beam,piston} of arms){
-      slide.position.z=Math.max(-1.24,travel)-face-.177-.145*retreat;
+      slide.position.z=Math.max(lamps?-1.24:0,travel)-face-.177-.145*retreat;
       pad.position.set(x,tip,.085);
       beam.position.set((x+2.57)*.5,y,0);
       beam.scale.x=2.57-x;
@@ -1005,21 +1006,24 @@ function makeFeed(kit,root,i,pitch){
   if(side)buildRacks(kit,root,i);
   const front=(i===2||i===10)&&buildFrontForks(kit,root,i===2);
   const start=pitch*handoff;
-  const feed={nest,advance(progress,finish){
+  const feed={nest,advance(progress){
     const offset=(i-progress)*pitch;
     // Side tools reach the stand, lift off its rubber pads, then meet the
     // vehicle. Roof panels wait on vacuum yokes above the passing shell.
     const blend=1-ease(offset,start,start+.18);
     const approach=start+(offset-start)*blend;
     feed.travel=offset<=start?offset:side?approach*(1-ease(offset,start,6.84)):approach;
-    feed.release=side?ease(offset,7.85,10.36):0;
+    // Both bumper tools let go just after seating. Stay parked as the
+    // complete vehicle travels to inspection and back. Regrip only on
+    // rewind towards the previous fitting, before the panels slide out.
+    feed.release=i===10?ease(progress,i-seated,i-.004):side?ease(offset,7.85,10.36):0;
     if(side)feed.lift=-.115*ease(offset,6.84,7.85);
     else if(i===7||i===10){
       // Wait for the tail to clear the rack before lowering a full-width part.
       feed.lift=(i===7?1.57:2.1)*ease(offset,1.95,i===7?4.14:3.83);
     }else feed.lift=.65*ease(offset,start,6.65);
     nest.position.set(0,.66,feed.travel);
-    if(front)front(feed.travel,1-insertion(i,progress),finish);
+    if(front)front(feed.travel,1-insertion(i,progress),feed.release);
   }};
   return feed;
 }

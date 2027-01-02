@@ -47,12 +47,14 @@ function guideway(c,w,h){
 // Stamp the bottom faces of each stationary fixture into a single mask as
 // its bay is built. Two mip levels give a tight contact and a soft penumbra,
 // following the actual base plates even for mirrored and rotated tooling.
-function floorContacts(){
+function floorContacts(start,length){
   const canvas=document.createElement('canvas');
-  canvas.width=384;canvas.height=2048;
+  canvas.width=384;canvas.height=length*16;
   const ctx=canvas.getContext('2d');
-  ctx.setTransform(16,0,0,-16,192,256);
+  ctx.setTransform(16,0,0,-16,192,start*16);
   const mask=new THREE.CanvasTexture(canvas);
+  // UV zero is the first row of the mask, at the start of the line.
+  mask.flipY=false;
   const point=new THREE.Vector3();
   function stamp(root){
     root.updateWorldMatrix(true,true);
@@ -78,9 +80,9 @@ function floorContacts(){
 // Low-resolution planar reflection of fixed architecture. Mobile units cast
 // contact shadows of their own so the mirror does not need a pass per frame.
 export function buildAisle(renderer,scene,kit,vehicles,extra=0,ground=scene){
-  const more=extra*11;
+  const more=extra*11,start=17,length=73+more;
   const {box,mesh,texture,geom,batchStatic}=kit;
-  const contacts=extra?floorContacts():null;
+  const contacts=extra?floorContacts(start,length):null;
   const mirror=new THREE.PerspectiveCamera();
   const target=new THREE.WebGLRenderTarget(512,320,{
     generateMipmaps:true, minFilter:THREE.LinearMipmapLinearFilter
@@ -117,6 +119,7 @@ export function buildAisle(renderer,scene,kit,vehicles,extra=0,ground=scene){
       uniform sampler2D reflected,grain;
       #ifdef ASSEMBLY_DECK
         uniform sampler2D deck,contacts;
+        uniform vec2 floorSpan;
       #endif
       uniform float weight;
       uniform mat4 mirrorVP;
@@ -144,7 +147,7 @@ export function buildAisle(renderer,scene,kit,vehicles,extra=0,ground=scene){
           float brush=texture2D(grain,p*vec2(.08,1.58)).r-.5;
           coat=mix(coat,plate*light*(.91+.43*brush),deckMask);
           joint*=1.-deckMask;
-          vec2 contactUV=vec2(.5+p.x/24.,(16.-p.y)/128.);
+          vec2 contactUV=vec2(.5+p.x/24.,(floorSpan.x-p.y)/floorSpan.y);
           occlusion=.83*textureLod(contacts,contactUV,1.8).a+.73*textureLod(contacts,contactUV,3.45).a;
         #endif
         coat*=1.+n*.29+n2*.31-joint*.49;
@@ -160,8 +163,9 @@ export function buildAisle(renderer,scene,kit,vehicles,extra=0,ground=scene){
     deck.wrapT=THREE.RepeatWrapping;
     epoxy.uniforms.deck={value:deck};
     epoxy.uniforms.contacts={value:contacts.mask};
+    epoxy.uniforms.floorSpan={value:new THREE.Vector2(start,length)};
   }
-  const floor=mesh(ground,geom('aisle-floor',()=>new THREE.PlaneGeometry(46,73+more)),epoxy,0,0,-19.5-more/2);
+  const floor=mesh(ground,geom('aisle-floor-'+length,()=>new THREE.PlaneGeometry(46,length)),epoxy,0,0,start-length/2);
   floor.rotation.x=-Math.PI/2;floor.castShadow=false;
   const paint=new THREE.Group();ground.add(paint);
   const flat=color=>new THREE.MeshBasicMaterial({color,toneMapped:false});

@@ -1,8 +1,34 @@
 import {Vector3, Object3D, MathUtils} from '../vendor/three.module.min.js';
 
+const ko={
+  GRIPPER:'그리퍼','PART SENSOR':'부품 센서',ROUTE:'경로','ROBOT L':'좌측 로봇',
+  'ROBOT R':'우측 로봇',LAMP:'램프',ALIGN:'정렬','X OFFSET':'X 편차',FOCUS:'초점',
+  NOZZLE:'노즐',FEEDBACK:'피드백',FLOW:'유량',INLET:'유입',PUMP:'펌프',REMOTE:'원격',
+  BOARD:'보드',FIRMWARE:'펌웨어','DYE BATH':'염색조',TEMPERATURE:'온도',SETPOINT:'설정값',
+  DISCOVER:'탐색',COMMUNITY:'커뮤니티','TRAVEL GROUP':'여행 모임',GROWER:'생산자',
+  MARKET:'마켓',BUYER:'구매자',Open:'열림',Closed:'닫힘',Clear:'미감지',Detected:'감지',
+  Run:'가동',Inspect:'점검',Walkdown:'순회',Return:'복귀',Query:'요청',Checked:'확인',
+  Ready:'대기',Lit:'점등',Load:'투입',Lock:'고정',Align:'정렬',Active:'동작',On:'켜짐',
+  Write:'전송',Online:'연결',Custom:'전용',Heat:'가열',Hold:'유지',Cool:'냉각',Edit:'변경',
+  Read:'조회',Charge:'충전',Discharge:'방전',Festivals:'축제',Chat:'대화',
+  Listed:'등록',Ordered:'주문',Packing:'포장',Produce:'농산물'
+};
+function local(value){
+  if(window.factoryState?.lang!=='ko')return value;
+  return ko[value]??String(value).replace(/^Zone /,'구역 ').replace(/^Shot /,'촬영 ');
+}
+
 // All values here illustrate a cycle. No network or plant connection is used.
 // Each tag consists of a name, an object (or local XYZ) and a sample function.
 export function instrumentation(station, id, arm, plc, kit) {
+  if(id==='countryman'){
+    const meter=station.userData.metrology;
+    return ['gap','flush','mes'].map(key=>({
+      label:key.toUpperCase(),anchor:meter[key],
+      sample:()=>meter.label(station.userData.countryman[key],window.factoryState.lang),
+      color:()=>meter.tint(station.userData.countryman[key])
+    }));
+  }
   const {thermalCycle,shiftSample,batteryCycle,waterCycle}=kit;
   const sensors = {
     'plc-ai': [
@@ -96,14 +122,16 @@ export function createReadouts() {
     root.style.opacity=opacity;
     const w=innerWidth, h=innerHeight, short=h<501, compact=w<=650&&!short;
     const margin=compact?12:w*.032;
-    for(const [i,{label,anchor,sample}] of signals.entries()){
+    for(const [i,{label,anchor,sample,color}] of signals.entries()){
       const {node,name,value}=tags[i];
-      if(name.textContent!==label){
-        name.textContent=label;
+      const title=local(label);
+      if(name.textContent!==title){
+        name.textContent=title;
         node.classList.toggle('run',label==='PLC');
       }
-      const val=typeof sample==='function'?sample(time,state):sample;
+      const val=local(typeof sample==='function'?sample(time,state):sample);
       if(value.textContent!==val)value.textContent=val;
+      value.style.color=color?.()??'';
       anchor.getWorldPosition(point).project(camera);
       const tag=tags[i];
       tag.x=(point.x+1)*w*.5;

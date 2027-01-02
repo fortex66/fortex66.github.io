@@ -1,0 +1,105 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="460" height="158" viewBox="0 0 460 158" fill="none">
+  <defs>
+    <pattern id="arm-dots" x="1" y="3" width="10" height="10" patternUnits="userSpaceOnUse">
+      <circle cx="1" cy="1" r=".72" fill="#829bb4" opacity=".33"/>
+    </pattern>
+    <linearGradient id="arm-fade">
+      <stop stop-color="white" stop-opacity="0"/><stop offset=".19" stop-color="white"/>
+      <stop offset=".82" stop-color="white"/><stop offset="1" stop-color="white" stop-opacity="0"/>
+    </linearGradient>
+    <mask id="arm-fade-mask"><path d="M0 0H460V158H0Z" fill="url(#arm-fade)"/></mask>
+    <g id="arm-roller" stroke="#74899e" stroke-width=".92">
+      <circle r="4.5"/><circle r="1.05" fill="#74899e" stroke="none"/>
+    </g>
+    <g id="arm-stand" stroke="#7a91a8" stroke-width="1.1">
+      <path d="M-3 0V15H3V0M-7 19V16L-5 15H5L7 16V19M-13 0L-3 10M3 10L13 0"/>
+      <path d="M0 2V12" opacity=".45"/>
+    </g>
+    <g id="arm-cross" stroke="#79e6d4" stroke-width=".85">
+      <path d="M-4 0H4M0 -4V4"/>
+    </g>
+    <path id="arm-tick" d="M-2.8 2.8L2.8 -2.8" stroke="#7892a8" stroke-width=".95"/>
+    <pattern id="arm-hatch" width="5" height="5" patternUnits="userSpaceOnUse">
+      <path d="M0 5L5 0" stroke="#637b91" stroke-width=".75"/>
+    </pattern>
+  </defs>
+  <g mask="url(#arm-fade-mask)">
+    <rect width="460" height="158" fill="url(#arm-dots)"/>
+    <path d="M0 136.5H460" stroke="#8098aa" stroke-width="1.05"/>
+  </g>
+  <path d="M62 137H159V141H62ZM233 137H271V141H233ZM368 137H406V141H368Z" fill="url(#arm-hatch)" opacity=".62"/>
+  <g stroke="#648099" stroke-width=".76">
+    <path d="M30 30H139M30 100H94M30 136.5H64M111 79V151M151 5V42M282 9V56M253 55H421M411 55V102M224 115V151M411 115V151" stroke-dasharray="4 3" opacity=".72"/>
+    <path d="M38 28V140M149 12H284M221 147H414M107 147H228" opacity=".72"/>
+    <use xlink:href="#arm-tick" x="38" y="30"/><use xlink:href="#arm-tick" x="38" y="100"/>
+    <use xlink:href="#arm-tick" x="38" y="136.5"/><use xlink:href="#arm-tick" x="151" y="12"/>
+    <use xlink:href="#arm-tick" x="282" y="12"/><use xlink:href="#arm-tick" x="111" y="147"/>
+    <use xlink:href="#arm-tick" x="224" y="147"/><use xlink:href="#arm-tick" x="411" y="147"/>
+  </g>
+  <g stroke-linejoin="round" stroke-linecap="round">
+    <!-- Bolted pedestal and rotary base -->
+    <g stroke="#92a9bd" stroke-width="1.2" fill="#182736" fill-opacity=".75">
+      <path d="M71 136V132H80L88 122H134L142 132H151V136ZM85 122V116H137V122Z"/>
+      <path d="M89 116V103Q89 98 94 94L103 87H120L135 108V116Z"/>
+      <path d="M76 132V129H80V132M142 132V129H146V132M80 132H142M92 122L87 132M130 122L135 132" stroke-width=".86" fill="none"/>
+      <path d="M93 119H129" stroke="#79e6d4" stroke-width="1" opacity=".7"/>
+    </g>
+    <!-- Counterbalance cylinder and bundled cable -->
+    <g stroke="#748da4" stroke-width="1.1">
+      <path d="M87 111L78 107L100 65L109 69ZM102 66L120 32L124 34L106 68M79 104L88 108M99 69L106 73"/>
+      <path d="M86 115L80 106L84 100H93L100 115Z" fill="#152332"/>
+      <circle cx="86" cy="106" r="2.6"/>
+      <path d="M116 35L121 25L140 21M114 40L120 42L137 38"/>
+      <path d="M93 96C87 78 108 65 115 55S125 9 150 13C176 17 171 10 196 21L214 31M113 54C130 28 131 8 157 17C177 21 179 14 194 24L209 30" stroke-width="1.25" opacity=".76"/>
+    </g>
+    <!-- Upper arm and drive housing -->
+    <g stroke="#9aafc2" stroke-width="1.3">
+      <path d="M97 91L135 28Q138 22 144 21L164 34L139 84L127 105Z" fill="#182635" fill-opacity=".88"/>
+      <path d="M108 82L132 42L141 45L145 51L125 87L120 89M132 78L148 48M113 79L132 48" stroke-width=".86" opacity=".72"/>
+      <path d="M158 18L182 23L188 26L237 37L248 45L256 46L252 64L236 61L230 57L172 45L165 46L147 42Z" fill="#172636" fill-opacity=".88"/>
+      <path d="M171 25L181 27L185 31L233 41L239 46L236 52L179 40L173 36ZM183 35L226 44M169 39L166 45M229 57L232 51" stroke-width=".92" opacity=".83"/>
+      <path d="M189 29L215 35" stroke="#79e6d4" stroke-width="1.05"/>
+      <path d="M238 46L250 43L261 48H272V62H260L254 66L243 64Z" fill="#162435"/>
+      <path d="M263 48V62M267 48V62M271 46H276V64H271Z" stroke-width="1.08"/>
+    </g>
+    <!-- Coaxial bearings -->
+    <g stroke="#a1b7ca" stroke-width="1.25" fill="#142331">
+      <circle cx="111" cy="100" r="17"/><circle cx="151" cy="30" r="13.2"/><circle cx="251" cy="55" r="8.6"/>
+      <g stroke="#728ba1" stroke-width=".9">
+        <circle cx="111" cy="100" r="12.8"/><circle cx="111" cy="100" r="7.5"/>
+        <circle cx="151" cy="30" r="9.4"/><circle cx="251" cy="55" r="5.1"/>
+      </g>
+    </g>
+    <g stroke="#79e6d4" stroke-width="1.25">
+      <path d="M98.2 100A12.8 12.8 0 0 1 118 89.3M141.6 30A9.4 9.4 0 0 1 155.7 21.86"/>
+      <use xlink:href="#arm-cross" x="111" y="100"/><use xlink:href="#arm-cross" x="151" y="30"/>
+      <circle cx="251" cy="55" r="1" fill="#79e6d4"/>
+    </g>
+    <!-- Wrist and parallel jaws -->
+    <g stroke="#a1b6c9" stroke-width="1.14" fill="#142331">
+      <path d="M276 48H285L290 53V61L287 65H276Z"/>
+      <path d="M277 65H287V70H277ZM268 70H296V76H268Z"/>
+      <path d="M270 76H275V80L268 85V92H264V83L270 78ZM289 76H294V78L300 83V92H296V85L289 80Z"/>
+      <path d="M274 73H290M279 68H285" stroke="#657f96"/>
+      <circle cx="282" cy="56" r="3" stroke="#7c96ac"/>
+      <path d="M268 88V93H265M296 88V93H299" stroke="#79e6d4"/>
+    </g>
+    <!-- Machined part -->
+    <path d="M271 102V88H276V85H288V88H293V102Z" stroke="#79e6d4" fill="#79e6d4" fill-opacity=".09" stroke-width="1.32"/>
+    <path d="M271 98H293M279 89H285M282 80V84" stroke="#79e6d4" opacity=".7" stroke-width=".95"/>
+    <!-- Roller bed -->
+    <g stroke="#8aa2b8" stroke-width="1.15">
+      <use xlink:href="#arm-stand" x="252" y="117"/><use xlink:href="#arm-stand" x="387" y="117"/>
+      <path d="M255 125H384M255 128H384" opacity=".65" stroke-width=".88"/>
+      <rect x="224" y="102.5" width="187" height="14" rx="6.5" fill="#132232" fill-opacity=".74"/>
+      <g transform="translate(233 109.5)">
+        <use xlink:href="#arm-roller"/><use xlink:href="#arm-roller" x="13"/><use xlink:href="#arm-roller" x="26"/>
+        <use xlink:href="#arm-roller" x="39"/><use xlink:href="#arm-roller" x="52"/><use xlink:href="#arm-roller" x="65"/>
+        <use xlink:href="#arm-roller" x="78"/><use xlink:href="#arm-roller" x="91"/><use xlink:href="#arm-roller" x="104"/>
+        <use xlink:href="#arm-roller" x="117"/><use xlink:href="#arm-roller" x="130"/><use xlink:href="#arm-roller" x="143"/>
+        <use xlink:href="#arm-roller" x="156"/><use xlink:href="#arm-roller" x="169"/>
+      </g>
+    </g>
+    <path d="M334 92H364M359.5 88.5L364 92L359.5 95.5" stroke="#79e6d4" stroke-width="1.12" opacity=".78"/>
+  </g>
+</svg>

@@ -8,6 +8,8 @@ export async function versionAssets() {
   let html = await readFile("index.html", "utf8");
   for (const [stem, extension] of [
     ["main", "css"],
+    ["home", "css"],
+    ["home", "js"],
     ["data", "js"],
     ["main", "js"],
     ["scene", "js"],

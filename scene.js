@@ -16,6 +16,7 @@ import {buildProcessUnit,buildLampModule,alignmentSample,drawAlignment,sealPath,
 import {buildStudyUnit,batteryCycle,chargeHistory,cellVoltages} from './twin/study-units.js';
 import {buildSupply} from './twin/supply.js';
 import {buildChassis} from './twin/chassis.js';
+import {buildCountryman} from './twin/countryman.js';
 import {buildVehicle,vehicleContact} from './twin/bodywork.js';
 import {buildCarrier} from './twin/carrier.js';
 import {buildFixture} from './twin/fixtures.js';
@@ -34,10 +35,20 @@ const stage=document.querySelector('#scene-viewport');
 const canvas=document.querySelector('#identity-canvas');
 const motionButton=document.querySelector('#motion-toggle');
 let renderer;
-try {
-  renderer=new THREE.WebGLRenderer({canvas,alpha:true,antialias:true,powerPreference:'high-performance'});
-  createFactory();
-} catch(error) { fail(error); }
+export function startFactory(){
+  if(renderer)return;
+  try {
+    // Pass the context to Three so disabled WebGL can go straight to text notes.
+    const options={alpha:true,antialias:true,powerPreference:'high-performance'};
+    const context=canvas.getContext('webgl2',options);
+    if(!context){
+      window.dispatchEvent(new Event('factory-unavailable'));
+      return;
+    }
+    renderer=new THREE.WebGLRenderer({canvas,context,...options});
+    createFactory();
+  } catch(error) { fail(error); }
+}
 function fail(error){console.warn('Factory view unavailable',error);window.dispatchEvent(new Event('factory-unavailable'));}
 
 function createFactory(){
@@ -96,7 +107,7 @@ function createFactory(){
   let vesselMaterial;
   Object.assign(kit,{ladder,thermalCycle,dyeScreen,dyeRecipe,dyeStep,shiftSample,batteryCycle,waterCycle,dispenseCycle,waterDiagram,waterRemote,
     vesselFinish:()=>vesselMaterial??=vesselFinish()});
-  const builders={buildAisle,buildWorks,buildExterior,buildSky,frameDeparture,buildVehicle,vehicleContact,buildCarrier,buildLineArms,buildAuxiliaryArms,buildGantry,buildFitter,buildLineServices,buildSupply,buildChassis,planting,buildControls,buildProcessUnit,buildStudyUnit};
+  const builders={buildAisle,buildWorks,buildExterior,buildSky,frameDeparture,buildVehicle,vehicleContact,buildCarrier,buildLineArms,buildAuxiliaryArms,buildGantry,buildFitter,buildLineServices,buildSupply,buildChassis,planting,buildControls,buildProcessUnit,buildStudyUnit,buildCountryman};
   function platform(stop,index){
     const group=new THREE.Group();
     group.name='station-'+stop.id;
@@ -641,6 +652,7 @@ function createFactory(){
 
   const staticProjects={embedded:buildEmbedded,viewer:buildViewer,journey:buildJourney,smartfarm:buildFarm};
   const machines={g90:lampCell,vision:visionCell,process:dispensingCell,
+    countryman:g=>animateStation(g,buildCountryman(g,kit,.18)),
     water:waterCell,battery:batteryCell,'local-llm':llmMonitoring};
 
   // Reuse each machine in its full-sized road bay and its instrumented close-up.
@@ -707,19 +719,22 @@ function createFactory(){
   const formatSpec=({nominal,tolerance})=>nominal.toFixed(1)+' ±'+tolerance.toFixed(1);
   const millimetres=result=>Number.isFinite(result.mm)?result.mm.toFixed(1)+' mm':'N/A';
   const results=inspection.querySelector('.inspection-results');
+  const tr=(ko,en)=>state.lang==='en'?en:ko;
+  const feature=i=>tr(['하단 플랜지','램프 장착부','필러','루프 레일'][i],scanZones[i]);
+  const phases={Move:'이동',Settle:'정지',Capture:'촬영',Complete:'완료'};
   const readings=scanZones.map((zone,i)=>{
     const row=document.createElement('li');
     const label=document.createElement('div');
-    label.textContent=zone;
+    label.textContent=feature(i);
     const dimension=document.createElement('output');
     const reference=document.createElement('strong');
     reference.className='spec';
     reference.textContent=formatSpec(limits.finished[i]);
-    reference.setAttribute('aria-label','Nominal and tolerance in mm '+reference.textContent);
+    reference.setAttribute('aria-label',tr('기준값과 공차(mm) ','Nominal and tolerance in mm ')+reference.textContent);
     const verdict=document.createElement('span');
     row.append(label,dimension,reference,verdict);
     results.append(row);
-    return {row,dimension,verdict};
+    return {row,dimension,verdict,label,reference};
   });
   const probe=new THREE.PerspectiveCamera(40,2,.03,7);
   const focusPoint=new THREE.Vector3(),clearColor=new THREE.Color();
@@ -754,8 +769,8 @@ function createFactory(){
       const passed=finalReadings.filter(r=>r.pass).length;
       const blocked=complete&&inspectionHeld();
       const verdict=current?(current.pass?'PASS':'FAIL'):'';
-      status.textContent=complete?(blocked?'HOLD':'Complete'):(verdict||phase);
-      region.textContent=complete?passed+' of '+scanZones.length+' passed':scanZones[display];
+      status.textContent=complete?(blocked?'HOLD':tr('완료','Complete')):(verdict||tr(phases[phase],phase));
+      region.textContent=complete?tr(scanZones.length+'곳 중 '+passed+'곳 합격',passed+' of '+scanZones.length+' passed'):feature(display);
       channel.textContent='VISION  0'+(display+1)+'/0'+scanZones.length;
       inspection.dataset.verdict=verdict;
       inspection.toggleAttribute('data-hold',blocked);
@@ -788,8 +803,13 @@ function createFactory(){
     renderer.setClearColor(clearColor,alpha);
   }
   let focus=0,zoom=0,inspecting=false,hitKey='';
+  function labelZoom(){
+    const name=stops[state.active].title;
+    inspect.setAttribute('aria-label',inspecting?tr('조립라인으로 돌아가기','Back to Road'):tr(name+' 설비 확대','Zoom in on '+name+' equipment'));
+  }
   function setInspection(on){
     inspecting=on;
+    labelZoom();
     inspect.setAttribute('aria-pressed',String(on));
     portfolio.toggleAttribute('data-inspecting',on);
   }
@@ -889,7 +909,6 @@ function createFactory(){
     setInspection(false);
     if(entering)zoom=0;
     inspect.hidden=true;
-    inspect.setAttribute('aria-label','Zoom in on '+stops[state.active].title+' equipment');
     stage.querySelector('.roof-transition')?.remove();
     if(restorePause){state.paused=true;restorePause=false;}
     driveTime=null;
@@ -898,7 +917,8 @@ function createFactory(){
     delete portfolio.dataset.driving;
     labelMotion();
     previousMode=state.mode;
-    if(!visible3D())return;
+    if(!visible3D()){suspend();return;}
+    if(entering)setResolution();
     const project=state.mode==='project';
     if(entering)caption.style.opacity=phase.style.opacity='';
     if(!project){
@@ -1009,7 +1029,10 @@ function createFactory(){
     if(!raf&&(!state.paused||moving))raf=requestAnimationFrame(frame);
   }
   function wake(){
-    if(!disposed&&!raf){last=0;raf=requestAnimationFrame(frame);}
+    if(!disposed&&!raf&&visible3D()&&!document.hidden&&!document.querySelector('dialog[open]')){
+      last=0;
+      raf=requestAnimationFrame(frame);
+    }
   }
   function setResolution(){
     const w=stage.clientWidth,h=stage.clientHeight;
@@ -1020,17 +1043,24 @@ function createFactory(){
     const ratio=quality*Math.min(density,Math.sqrt((high?3300000:2650000)/Math.max(w*h,1)));
     renderer.setDrawingBufferSize(w,h,ratio);
   }
+  function suspend(){
+    cancelAnimationFrame(raf);
+    raf=last=0;
+  }
   function resize(){
+    if(!visible3D())return;
     setResolution();
     wake();
   }
   function labelMotion(){
     const {paused}=state;
-    dispatch.textContent=driveTime!==null?'Skip to overview':inspectionHeld()?'Reinspect':'Play drive-out';
+    dispatch.textContent=driveTime!==null?tr('전체 지도로 건너뛰기','Skip to overview'):
+      inspectionHeld()?tr('재검사','Reinspect'):tr('출고 재생','Play drive-out');
     dispatch.hidden=!finalBay()||disposed||(driveTime===null&&departureRequested&&!paused);
     motionButton.setAttribute('aria-pressed',String(paused));
     motionButton.setAttribute('aria-label',driveTime===null?
-      (paused?'Play animations':'Pause animations'):(paused?'Resume drive-out':'Pause drive-out'));
+      (paused?tr('애니메이션 재생','Play animations'):tr('애니메이션 일시정지','Pause animations')):
+      (paused?tr('출고 재개','Resume drive-out'):tr('출고 일시정지','Pause drive-out')));
   }
   function refreshMotion(){
     labelMotion();
@@ -1045,7 +1075,17 @@ function createFactory(){
   window.addEventListener('factory-motion',refreshMotion);
   window.addEventListener('factory-mode',select);
   window.addEventListener('resize',resize);
-  document.addEventListener('visibilitychange',wake);
+  document.addEventListener('visibilitychange',()=>document.hidden?suspend():wake());
+  window.addEventListener('factory-overlay',suspend);
+  window.addEventListener('factory-language',()=>{
+    readings.forEach(({label,reference},i)=>{
+      label.textContent=feature(i);
+      reference.setAttribute('aria-label',tr('기준값과 공차(mm) ','Nominal and tolerance in mm ')+reference.textContent);
+    });
+    delete inspection.dataset.sample;
+    labelZoom();
+    refreshMotion();
+  });
   window.addEventListener('factory-resume',wake);
   canvas.addEventListener('webglcontextlost',e=>{
     e.preventDefault();disposed=true;setInspection(false);inspect.hidden=inspection.hidden=true;

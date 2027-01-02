@@ -2,10 +2,16 @@ import * as THREE from '../vendor/three.module.min.js';
 
 // The dispatch elevation faces -Z. Everything outside the shutter belongs
 // to one group so the same roof can lift away for the line's cutaway view.
-export function buildExterior(parent,kit){
+export function buildExterior(parent,kit,shutterZ){
   const {mesh,geom,texture,standard,trim,steel,black}=kit;
   const fixed=new THREE.Group(),decals=new THREE.Group();
   fixed.name='Final assembly exterior';parent.add(fixed,decals);
+  // Keep the dispatch apron, sill, parked cars and yard together in the
+  // facade's local coordinates. The opposite wall stays at world Z = 16.
+  const facade=-111;
+  fixed.position.z=decals.position.z=shutterZ-.25-facade;
+  const length=16-fixed.position.z-facade,mid=facade+length/2;
+  const panels=Math.round(length/10.6),span=length/panels;
   const cube=geom('yard-block',()=>new THREE.BoxGeometry());
   const panel=geom('yard-face',()=>new THREE.PlaneGeometry());
   const drum=geom('yard-post',()=>new THREE.CylinderGeometry(1,1,1,12));
@@ -132,20 +138,20 @@ export function buildExterior(parent,kit){
   sign('FINAL ASSEMBLY',108,10.718,1.621,0,7.74,-111.724);
   sign('01',144,1.816,1.577,5.44,4.353,-111.69);
   // Ribbed side elevations, upper gallery and dark service plinth.
-  face(46,10,siding,0,5,16.167,0);
+  face(46,10,siding,0,5,facade+length+.167,0);
   for(const s of sides){
-    for(let i=0;i<12;i++){
-      const z=16-127*(i+.5)/12;
-      face(127/12+.02,10,siding,s*23.094,5,z,s*Math.PI/2);
-      face(10.18,1.915,glass,s*23.184,7.368,z,s*Math.PI/2);
-      bar(.316,9.8,.238,zinc,s*23.166,4.91,z+127/24);
+    for(let i=0;i<panels;i++){
+      const z=facade+span*(i+.5);
+      face(span+.02,10,siding,s*23.094,5,z,s*Math.PI/2);
+      face(span-.4,1.915,glass,s*23.184,7.368,z,s*Math.PI/2);
+      bar(.316,9.8,.238,zinc,s*23.166,4.91,z+span/2);
       bar(.566,.152,4.31,trim,s*23.352,4.41,z);
       bar(.115,.099,3.65,ice,s*23.602,4.312,z);
       top(6.6,6.6,light,s*25.1,-.01,z);
     }
-    for(const y of [6.32,8.398,9.943])bar(.46,.174,127.632,trim,s*23.126,y,-47.5);
-    bar(.367,.857,127.235,slate,s*23.08,.433,-47.5);
-    bar(.14,.08,127.27,ice,s*23.278,9.663,-47.5);
+    for(const y of [6.32,8.398,9.943])bar(.46,.174,length+.632,trim,s*23.126,y,mid);
+    bar(.367,.857,length+.235,slate,s*23.08,.433,mid);
+    bar(.14,.08,length+.27,ice,s*23.278,9.663,mid);
   }
   const roofing=map((c,w,h)=>{
     c.fillStyle='#65788a';c.fillRect(0,0,w,h);
@@ -154,7 +160,7 @@ export function buildExterior(parent,kit){
       c.fillStyle='#96aaba';c.fillRect(i+2,0,1,h);
     }
     c.fillStyle='#112b43';c.fillRect(0,0,w,3);
-  },256,256,4,12);
+  },256,256,4,panels);
   const solar=map((c,w,h)=>{
     c.fillStyle='#162f47';c.fillRect(0,0,w,h);
     for(let x=0;x<w;x+=32)for(let y=0;y<h;y+=64){
@@ -166,16 +172,17 @@ export function buildExterior(parent,kit){
   solar.polygonOffset=true;
   solar.polygonOffsetFactor=-1;
   solar.polygonOffsetUnits=-1;
-  top(46.54,127.41,roofing,0,10.022,-47.5);
+  top(46.54,length+.41,roofing,0,10.022,mid).name='Assembly hall roof';
+  const arrays=Math.floor(length/20);
   for(const s of sides){
-    bar(.269,.57,127.66,slate,s*23.21,10.235,-47.5);
-    bar(46.64,.57,.30,slate,0,10.235,-47.5+s*63.656);
+    bar(.269,.57,length+.66,slate,s*23.21,10.235,mid);
+    bar(46.64,.57,.30,slate,0,10.235,mid+s*(length/2+.156));
     for(const x of [4.29,19.85]){
-      bar(.163,.29,121,trim,s*x,10.214,-47.5);
-      bar(.132,.12,121,zinc,s*x,10.4,-47.5);
+      bar(.163,.29,length-6,trim,s*x,10.214,mid);
+      bar(.132,.12,length-6,zinc,s*x,10.4,mid);
     }
-    for(let i=0;i<6;i++){
-      const z=4.544-i*20.846;
+    for(let i=0;i<arrays;i++){
+      const z=facade+(i+.5)*length/arrays;
       for(let j=0;j<3;j++){
         const x=s*(7.158+j*4.42);
         bar(4.15,.116,18.31,trim,x,10.107,z);
@@ -232,9 +239,9 @@ export function buildExterior(parent,kit){
       bar(22.71,.02,.142,gold,s*20.63,-.005,z);
       for(let k=0;k<8;k++)bar(1.107,.107,.183,slate,s*(10.9+k*2.8),.047,z+(z<-140?1.693:-1.693));
     }
-    for(const x of [26.61,32.72])bar(.143,.015,127,ivory,s*x,-.004,-47.5);
-    for(let j=0;j<21;j++)bar(.127,.01,3,gold,29.664*s,-.005,-107+j*6);
-    top(24,242,shade,s*20,-.012,-47.5);
+    for(const x of [26.61,32.72])bar(.143,.015,length,ivory,s*x,-.004,mid);
+    for(let j=4;j<length;j+=6)bar(.127,.01,3,gold,29.664*s,-.005,facade+j);
+    top(24,242,shade,s*20,-.012,mid);
     for(const z of [-67,-103,-133,-164]){
       const x=s*(z<-111?19.48:34.184);
       post(.252,1.1,trim,x,.542,z);
@@ -434,8 +441,8 @@ export function buildExterior(parent,kit){
       bar(width-.24,.096,4.38,grass,x,.12,z);
       for(let i=0;i<(short?3:6);i++)tree(s*(24.26+i*(short?6.34:7.46)),z);
     }
-    bar(7.412,.135,122.35,slate,s*39.74,.052,-47.5);
-    bar(7.12,.092,122.07,grass,s*39.74,.118,-47.5);
+    bar(7.412,.135,length-4.65,slate,s*39.74,.052,mid);
+    bar(7.12,.092,length-4.93,grass,s*39.74,.118,mid);
     for(let i=0;i<16;i++)tree(s*(38+random()*3.417),10-i*7.48);
     for(let i=0;i<8;i++)tree(s*(6.65+random()*1.42),-157.3-i*7.4,false);
   }

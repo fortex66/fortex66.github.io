@@ -1,96 +1,212 @@
-const projects = window.portfolioProjects || [];
-// The employment/education periods are source-backed; project dates are not inferred.
-const eras = [
-  {id:'undergraduate', title:'University Years', period:'2018.03 — 2025.02', projects:['smartfarm','journey','battery']},
-  {id:'automation', title:'Industrial Automation Company', period:'2020.10 — 2023.06 / CONTRACT 2024', projects:['viewer','embedded','water']},
-  {id:'sl', title:'SL Corporation', period:'2025.07 — PRESENT', projects:['process','vision','g90','local-llm','plc-ai']}
-];
-const stops = eras.flatMap((era,zone)=>era.projects.map(id=>({...projects.find(p=>p.id===id),zone,era:era.id,eraTitle:era.title,period:era.period}))).map((p,index)=>({...p,index}));
-const phases=['Body scan','Seats','Lamp modules','Windshield','Panoramic roof','Doors','Side glass & mirrors','Liftgate','Front wheels','Rear wheels','Assembly complete'];
-// Each optional close-up inspection uses a chapter-local workbench.
-for(const p of stops){
-  const chapter=eras[p.zone].projects,order=chapter.indexOf(p.id);
-  const size=p.id==='water' ? .725 : p.id==='plc-ai' ? .9 : 1.04;
-  const baseY=p.id==='plc-ai'||p.id==='water' ? .012 : .676;
-  Object.assign(p,{operation:phases[p.index],isExit:p.index===stops.length-1,order,x:5.75*(order-(chapter.length-1)/2),size,baseY});
-}
-window.factoryStops=stops;
-const portfolio=document.querySelector('#portfolio');
-const dialog=document.querySelector('#project-dialog');
-const content=document.querySelector('#dialog-content');
-const card=document.querySelector('#station-card');
-const stage=document.querySelector('#scene-viewport');
-const cellMap=document.querySelector('#cell-map');
-const lineMap=document.querySelector('#line-map');
-const bayMap=document.querySelector('#bay-map');
-const mapHint=document.querySelector('#map-hint');
-const buildStage=document.querySelector('#build-stage');
-const back=document.querySelector('#factory-back');
-const motion=document.querySelector('#motion-toggle');
-const projectBack=document.querySelector('#project-back');
-const projectNext=document.querySelector('#project-next');
-const explore=document.querySelector('#station-open');
+const {localize,eras}=window.portfolioData;
+const $=selector=>document.querySelector(selector);
+const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
+const touch=matchMedia('(pointer:coarse)');
+let mode='home',active=0,zone=0,ready=false,followed=false;
+let lang=new URLSearchParams(location.search).get('lang');
+if(!lang)try{lang=localStorage.getItem('portfolio-lang');}catch{}
+if(lang!=='en')lang='ko';
+const state=window.factoryState={mode,zone,active,paused:reducedMotion.matches,lang};
+const tr=(ko,en)=>state.lang==='en'?en:ko;
 const number=i=>String(i+1).padStart(2,'0');
 const escapeHTML=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const focus=el=>el?.focus({preventScroll:true});
+const text=(id,s)=>{document.getElementById(id).textContent=s;};
+const aria=(selector,label)=>$(selector).setAttribute('aria-label',label);
+const is3d=view=>['road','project','factory'].includes(view);
+const phases=[
+  ['차체 스캔','Body scan'],['시트','Seats'],['램프 모듈','Lamp modules'],['앞유리','Windshield'],
+  ['파노라마 루프','Panoramic roof'],['도어','Doors'],['측면 유리·미러','Side glass & mirrors'],
+  ['테일게이트','Liftgate'],['앞바퀴','Front wheels'],['뒷바퀴','Rear wheels'],
+  ['범퍼 장착','Bumper fitting'],['최종 검사','Final inspection']
+];
+const stops=window.factoryStops=eras.flatMap((era,zone)=>era.projects.map((id,order)=>{
+  const size=id==='water'?.725:id==='plc-ai'?.9:1.04;
+  const baseY=id==='plc-ai'||id==='water'?.012:.676;
+  return {id,zone,era:era.id,order,x:5.75*(order-(era.projects.length-1)/2),size,baseY};
+}));
+for(const [index,p] of stops.entries())Object.assign(p,{index,isExit:index===stops.length-1});
+const portfolio=$('#portfolio'), dialog=$('#project-dialog'), content=$('#dialog-content');
+const card=$('#station-card'), stage=$('#scene-viewport'), cellMap=$('#cell-map');
+const lineMap=$('#line-map'), bayMap=$('#bay-map'), mapHint=$('#map-hint');
+const buildStage=$('#build-stage'), back=$('#factory-back'), motion=$('#motion-toggle');
+const projectBack=$('#project-back'), projectNext=$('#project-next'), explore=$('#station-open');
+const cue=$('#scroll-cue'), roadCue=$('#road-cue'), sequence=$('#sequence');
+const home=window.createHome({translate:tr,escapeHTML,openProject,navigate});
+const viewport=matchMedia('(max-aspect-ratio: 1/1), (max-width: 650px) and (min-height: 501px)');
+function frame(){
+  state.portrait=viewport.matches;
+  portfolio.classList.toggle('portrait',state.portrait);
+}
+frame();
+window.addEventListener('resize',frame);
 
-let mode='road',active=0,zone=0,ready=false,returnFocus=null;
-function openProject(id){
-  const p=stops.find(p=>p.id===id);if(!p)return;
-  returnFocus=document.activeElement;
-  document.querySelector('#dialog-index').textContent=`PROJECT / ${String(p.index+1).padStart(2,'0')}`;
-  const facts=[
-    ['My role',p.role],
-    ['Tools',p.stack.join(' · ')],
-    ['Period',[p.projectPeriod,p.context].filter(Boolean).join(' · ')],
-    ['Status',p.status],
-    ['3D view',p.modelNote]
-  ];
+let returnFocus=null, homeMark=null;
+function renderDialog(p){
+  dialog.dataset.id=p.id;
+  text('dialog-index',p.label);
+  const facts=[...p.meta,[tr('사용 기술','Tools'),p.stack.join(' · ')]];
   content.innerHTML=`
-    <p class="eyebrow">${escapeHTML(p.label)}</p>
     <h2 id="dialog-title">${escapeHTML(p.title)}</h2>
     <p class="dialog-summary">${escapeHTML(p.summary)}</p>
-    <p class="project-description">${escapeHTML(p.details)}</p>
-    <ol class="system-flow" aria-label="Project workflow">
+    <h3>${tr('담당 업무','My role')}</h3>
+    <ul class="project-description contributions">${p.tasks.map(item=>`<li>${escapeHTML(item)}</li>`).join('')}</ul>
+    <dl>${facts.map(([key,value])=>`<div><dt>${escapeHTML(key)}</dt><dd>${escapeHTML(value)}</dd></div>`).join('')}</dl>
+    <ol class="system-flow" aria-label="${tr('작업 흐름','Project workflow')}">
       ${p.flow.map((label,i)=>`<li><small aria-hidden="true">${number(i)}</small>${escapeHTML(label)}</li>`).join('')}
     </ol>
-    <dl>${facts.filter(([,value])=>value).map(([name,value])=>
-      `<div><dt>${name}</dt><dd>${escapeHTML(value)}</dd></div>`).join('')}</dl>
-    ${p.links?.length?`<div class="project-links">${p.links.map(l=>
-      `<a href="${escapeHTML(l.url)}" target="_blank" rel="noopener noreferrer">${escapeHTML(l.label)} →</a>`).join('')}</div>`:''}`;
-  if(mode==='road' && !stage.classList.contains('scene-unavailable')){
-    const inspect=document.createElement('button');
-    inspect.className='inspect-cell';
-    inspect.textContent='Inspect in 3D →';
-    inspect.addEventListener('click',()=>{
-      returnFocus=null;
-      dialog.close();
-      visit(p.index);
-    });
-    content.querySelector('.project-description').after(inspect);
-  }
-  dialog.showModal();dialog.scrollTop=0;dialog.querySelector('.dialog-close').focus();
+    ${p.links.length?`<div class="project-links">${p.links.map(l=>
+      `<a href="${escapeHTML(l.url)}" target="_blank" rel="noopener noreferrer">${escapeHTML(l.label)} ↗</a>`).join('')}</div>`:''}
+    ${p.hasScene&&!stage.classList.contains('scene-unavailable')?`<a class="inspect-cell" href="#project/${p.id}">${tr('3D에서 보기','Inspect in 3D')} →</a>`:''}`;
+}
+function openProject(id){
+  const p=stops.find(s=>s.id===id);
+  if(!p)return;
+  returnFocus=document.activeElement;
+  renderDialog(p);
+  dialog.showModal();
+  dialog.scrollTop=0;
+  focus(dialog.querySelector('.dialog-close'));
   window.dispatchEvent(new Event('factory-overlay'));
 }
 dialog.querySelector('.dialog-close').addEventListener('click',()=>dialog.close());
-dialog.addEventListener('click',e=>{if(e.target===dialog){const r=dialog.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dialog.close();}});
-dialog.addEventListener('close',()=>{returnFocus?.focus({preventScroll:true});window.dispatchEvent(new Event('factory-resume'));});
-document.querySelector('#project-list').innerHTML=eras.map(era=>`<section class="career-projects" aria-label="${escapeHTML(era.title)}"><header class="era-heading"><h3>${escapeHTML(era.title)}</h3><span>${escapeHTML(era.period)}</span></header>${stops.filter(p=>p.era===era.id).map(p=>`<article class="project-row"><button class="project-name" data-project="${p.id}"><span class="list-number">${String(p.index+1).padStart(2,'0')}</span><h3>${escapeHTML(p.title)}</h3><span class="list-category">${escapeHTML(p.projectPeriod||p.category)}</span></button><button class="locate-project" data-stop="${p.index}" aria-label="Inspect ${escapeHTML(p.title)}"><span>Inspect</span> →</button></article>`).join('')}</section>`).join('');
-const text=(id,s)=>{document.getElementById(id).textContent=s;};
+dialog.addEventListener('keydown',e=>{
+  if(e.key!=='Tab'||e.altKey||e.ctrlKey||e.metaKey)return;
+  // Wrap through the current controls, including links replaced on translation.
+  const controls=dialog.querySelectorAll('button:not([disabled]),a[href]');
+  const first=controls[0],last=controls[controls.length-1];
+  if(document.activeElement===(e.shiftKey?first:last)){
+    e.preventDefault();
+    (e.shiftKey?last:first).focus();
+  }
+});
+dialog.addEventListener('click',e=>{
+  if(e.target.closest('.inspect-cell')){
+    e.preventDefault();
+    const id=dialog.dataset.id;
+    dialog.close();
+    // A language change can replace the button saved by the native dialog.
+    focus(returnFocus);
+    returnFocus=null;
+    visit(stops.findIndex(p=>p.id===id));
+  }else if(e.target===dialog){
+    const r=dialog.getBoundingClientRect();
+    if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dialog.close();
+  }
+});
+dialog.addEventListener('close',()=>{
+  if(dialog.open)return;
+  focus(returnFocus);
+  returnFocus=null;
+  if(is3d(mode))window.dispatchEvent(new Event('factory-resume'));
+});
+
 cellMap.style.setProperty('--chapters',eras.map(era=>era.projects.length+'fr').join(' '));
-const zoneButtons=[...cellMap.querySelectorAll('button[data-zone]')];
-const sequence=document.querySelector('#sequence');
-sequence.innerHTML=stops.map(p=>`<button data-stop="${p.index}" data-zone="${p.zone}" aria-label="${escapeHTML(p.title)}" title="${escapeHTML(p.title)}"></button>`).join('');
-for(const button of zoneButtons){
-  const count=eras[+button.dataset.zone].projects.length;
-  const label=button.querySelector('strong').textContent+' · '+button.querySelector('span').textContent;
-  const note=button.querySelector('small')?.textContent;
-  button.setAttribute('aria-label',[label,note,count+' projects'].filter(Boolean).join(' · '));
+lineMap.style.setProperty('--line-length',stops.length*11);
+cellMap.innerHTML=eras.map((_,i)=>`<button data-zone="${i}"><em>${number(i)}</em><strong></strong><span></span></button>`).join('');
+const zoneButtons=[...cellMap.children];
+sequence.innerHTML=stops.map(p=>`<button data-stop="${p.index}" data-zone="${p.zone}"></button>`).join('');
+bayMap.innerHTML=stops.map(p=>`<button data-stop="${p.index}" data-zone="${p.zone}"><span>${number(p.index)}</span></button>`).join('');
+
+function translatePage(){
+  const data=localize(state.lang);
+  document.documentElement.lang=state.lang;
+  window.portfolioProjects=data.projects;
+  const projects=new Map(data.projects.map(p=>[p.id,p]));
+  // Scene objects retain references to the stops while the language changes.
+  for(const p of stops){
+    const row=data.timeline[p.era];
+    Object.assign(p,projects.get(p.id),{eraTitle:row.name,period:row.date,operation:tr(...phases[p.index])});
+    const mark=sequence.children[p.index];
+    mark.title=p.title;
+    mark.setAttribute('aria-label',p.title);
+    bayMap.children[p.index].setAttribute('aria-label',tr(p.title+' 공정으로 이동','Open '+p.title+' on Road'));
+  }
+  for(const [i,era] of eras.entries()){
+    const row=data.timeline[era.id],button=zoneButtons[i];
+    era.title=row.name;
+    era.period=row.date;
+    const years=row.date.replace(/\.\d\d/g,'');
+    button.querySelector('strong').textContent=years;
+    button.querySelector('span').textContent=era.title;
+    button.setAttribute('aria-label',years+' · '+era.title+' · '+tr('프로젝트 '+era.projects.length+'개',era.projects.length+' projects'));
+  }
+  home.render(data);
+  for(const b of document.querySelectorAll('.lang [data-lang]'))b.setAttribute('aria-pressed',String(b.dataset.lang===state.lang));
+  for(const b of [$('#tour-language'),$('#dialog-language')]){
+    b.dataset.lang=tr('en','ko');
+    b.textContent=b.dataset.lang.toUpperCase();
+    b.setAttribute('aria-label',tr('English','한국어'));
+  }
+  const role=$('.role [lang='+state.lang+']').textContent;
+  document.title='Eonsang Son — '+role;
+  $('#portfolio h1').textContent=document.title;
+  $('.wordmark span').textContent=role;
+  $('.skip-link').textContent=tr('프로젝트 목록 바로가기','Skip to project list');
+  text('return-home',tr('← 포트폴리오','← Portfolio'));
+  aria('#return-home',tr('포트폴리오로 돌아가기','Return to portfolio'));
+  aria('.wordmark',tr('Eonsang Son, 조립라인 처음으로','Eonsang Son, return to the start of Road'));
+  aria('.mode-nav',tr('공장 메뉴','Portfolio views'));
+  const modes=tr(['조립라인','전체 지도','목록','소개'],['ROAD','OVERVIEW','LIST','ABOUT']);
+  document.querySelectorAll('.mode-nav button').forEach((b,i)=>b.textContent=modes[i]);
+  aria('#cell-map',tr('경력 구간 선택','Explore a career period'));
+  aria('#bay-map',tr('공정 선택','Choose a station on Road'));
+  aria('#sequence',tr('프로젝트 이동','Jump to project'));
+  aria('#inspection',tr('차량 외관 검사 시뮬레이션','Simulated exterior inspection'));
+  aria('.inspection-results',tr('검사 결과, 단위 밀리미터','Inspection results in millimetres'));
+  const labels=tr(['측정값','기준 ± 공차','부위','측정값','기준 ± 공차','결과'],
+    ['Measured','Nominal ± Tol.','Feature','Measured','Nominal ± Tol.','Result']);
+  document.querySelectorAll('.live-dimensions small,.result-head small').forEach((el,i)=>el.textContent=labels[i]);
+  $('.dialog-close').textContent=tr('닫기 ×','Close ×');
+  aria('.dialog-close',tr('프로젝트 상세 닫기','Close project details'));
+  $('#equipment-zoom span').textContent=back.textContent=tr('← 조립라인으로','← Back to Road');
+  text('simulation',tr('모의 신호','Simulation'));
+  $('#list-title').innerHTML=tr('전체 프로젝트','Project list')+`<span> / ${stops.length}</span>`;
+  $('.panel-heading p').textContent=tr('공장 투어 순서','ASSEMBLY LINE ORDER');
+  $('#project-list').innerHTML=eras.map(era=>`<section class="career-projects" aria-label="${era.title}">
+    <header class="era-heading"><h3>${era.title}</h3><span>${era.period}</span></header>
+    ${stops.filter(p=>p.era===era.id).map(p=>`<article class="project-row">
+      <button class="project-name" data-project="${p.id}" aria-haspopup="dialog"><span class="list-number">${number(p.index)}</span>
+      <h3>${escapeHTML(p.title)}</h3><span class="list-category">${p.projectPeriod}</span></button>
+      <button class="locate-project" data-stop="${p.index}" aria-label="${tr('설비 보기','Inspect')} ${escapeHTML(p.title)}"><span>${tr('설비 보기','Inspect')}</span> →</button>
+    </article>`).join('')}</section>`).join('');
+  $('.about-intro .eyebrow').textContent=tr('소개','ABOUT');
+  $('.about-role').textContent=role;
+  $('.about-description').textContent=$('.summary [lang='+state.lang+']').textContent;
+  $('.about-details').innerHTML=Object.values(data.timeline).map(r=>`<div class="career-row"><span>${r.date}</span>
+    <div><h3>${r.name}</h3><p>${r.role}</p></div></div>`).join('')+
+    `<div class="about-contact"><a href="https://github.com/fortex66" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
+    <a href="https://fortex66.tistory.com/" target="_blank" rel="noopener noreferrer">${tr('기술 블로그','Journal')} ↗</a></div>`;
+  if(dialog.open){
+    const id=dialog.dataset.id;
+    if(returnFocus?.dataset.open)returnFocus=$('[data-open="'+id+'"]');
+    if(returnFocus?.dataset.detail)returnFocus=$('[data-detail="'+id+'"]');
+    if(returnFocus?.dataset.project&&returnFocus!==explore)returnFocus=$('.project-name[data-project="'+id+'"]');
+    renderDialog(stops.find(p=>p.id===id));
+  }
 }
-// Each accessible target covers one bay in the overhead projection.
-bayMap.innerHTML=stops.map(p=>`<button data-stop="${p.index}" data-zone="${p.zone}" aria-label="Open ${escapeHTML(p.title)} on Road"><span>${number(p.index)}</span></button>`).join('');
+document.addEventListener('click',event=>{
+  const button=event.target.closest('button[data-lang]');
+  if(!button||button.dataset.lang===state.lang)return;
+  const anchor=mode==='home'&&[...document.querySelectorAll('#home section,#career,#home footer')]
+    .filter(el=>el.offsetHeight&&el.getBoundingClientRect().top<=120).at(-1);
+  const offset=anchor&&anchor.getBoundingClientRect().top;
+  state.lang=button.dataset.lang;
+  try{localStorage.setItem('portfolio-lang',state.lang);}catch{}
+  if(location.search.includes('lang=')){
+    const url=new URL(location.href);
+    url.searchParams.set('lang',state.lang);
+    history.replaceState(history.state,'',url);
+  }
+  translatePage();
+  if(anchor)window.scrollBy(0,anchor.getBoundingClientRect().top-offset);
+  if(mode!=='home')renderTour();
+  window.dispatchEvent(new Event('factory-language'));
+});
+
 function previewBay(i){
   mapHint.dataset.zone=stops[i].zone;
-  text('map-phase',number(i)+'  /  '+phases[i]);
+  text('map-phase',number(i)+'  /  '+stops[i].operation);
   text('map-instruction',stops[i].title);
 }
 function openBay(index){
@@ -107,49 +223,18 @@ for(const b of bayMap.children){
 }
 bayMap.addEventListener('pointerleave',()=>previewBay(active));
 mapHint.addEventListener('click',()=>openBay(active));
-const cue=document.querySelector('#scroll-cue');
-const roadCue=document.querySelector('#road-cue');
-// Use the OS preference as the initial value. Input and rendering must
-// follow the same setting after the visitor explicitly chooses Play.
-const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
-const state=window.factoryState={mode,zone,active,paused:reducedMotion.matches};
-let followed=false;
-const touch=matchMedia('(pointer:coarse)');
-const viewport=window.matchMedia('(max-aspect-ratio: 1/1), (max-width: 650px) and (min-height: 501px)');
-function frame(){
-  const portrait=viewport.matches;
-  state.portrait=portrait;
-  portfolio.classList.toggle('portrait',portrait);
-}
-frame();
-window.addEventListener('resize',frame);
 
-function route(){
-  if(mode==='road')return active?'road/'+stops[active].id:'road';
-  if(mode==='factory')return 'overview';
-  if(mode==='project')return 'project/'+stops[active].id;
-  return mode;
-}
-function show(next,index=active,push=true,delivered=false){
-  if(next!==mode)resetGesture();
-  if(next==='road'||next==='project'||next==='factory'){
-    active=index;
-    zone=stops[active].zone;
-  }
-  mode=next;
-  Object.assign(state,{mode,zone,active,delivered});
+function renderTour(){
   const factory=mode==='factory',detail=mode==='project',road=mode==='road';
   const content=mode==='about'||mode==='list';
-  portfolio.dataset.mode=mode;
-  portfolio.dataset.zone=zone;
   for(const b of document.querySelectorAll('.mode-nav button')){
     if(b.dataset.mode===(detail?'road':mode))b.setAttribute('aria-current','page');
     else b.removeAttribute('aria-current');
   }
-  lineMap.hidden=!factory;
+  lineMap.hidden=!factory&&!portfolio.hasAttribute('data-driving');
   mapHint.hidden=!factory;
   buildStage.hidden=!road;
-  if(road)buildStage.textContent=phases[active];
+  if(road)buildStage.textContent=stops[active].operation;
   if(factory){
     previewBay(active);
     for(const b of bayMap.children){
@@ -162,61 +247,118 @@ function show(next,index=active,push=true,delivered=false){
   card.hidden=!(road||detail);
   if(road && active)followed=true;
   roadCue.hidden=!(factory||road&&!followed);
-  roadCue.textContent=factory?'Select a station':touch.matches?'Swipe to assemble ↑':'Scroll to assemble ↓';
-  explore.textContent=road?'Explore project':'Project notes';
-  document.querySelector('#identity-canvas').setAttribute('aria-label',factory?
-    'Overhead view of the same assembly line. Choose a station to open it on Road.':
-    road?'Scroll, swipe or use the arrow keys to assemble the vehicle.':'Project model with simulated signals.');
-  document.querySelector('#detail-actions').hidden=!(road||detail);
-  document.querySelector('#list-panel').hidden=mode!=='list';
-  document.querySelector('#about-panel').hidden=mode!=='about';
+  roadCue.textContent=factory?tr('공정 선택','Select a station'):touch.matches?tr('밀어서 조립 ↑','Swipe to assemble ↑'):tr('스크롤하여 조립 ↓','Scroll to assemble ↓');
+  explore.textContent=road?tr('프로젝트 보기','Explore project'):tr('프로젝트 상세','Project notes');
+  aria('#identity-canvas',factory?tr('조립라인 전체 지도입니다. 공정을 선택하세요.','Overhead view of the same assembly line. Choose a station to open it on Road.'):
+    road?tr('스크롤, 스와이프 또는 방향키로 차량 조립 과정을 이동하세요.','Scroll, swipe or use the arrow keys to assemble the vehicle.'):tr('모의 신호가 표시된 설비 모형','Project model with simulated signals.'));
+  $('#detail-actions').hidden=!(road||detail);
+  $('#list-panel').hidden=mode!=='list';
+  $('#about-panel').hidden=mode!=='about';
   document.body.classList.toggle('content-mode',content);
-  if(!detail)document.querySelector('#signals').hidden=true;
+  if(!detail)$('#signals').hidden=true;
   if(road||detail){
     const p=stops[active];
     card.dataset.project=p.id;
-    const year=p.id==='water'?'2024 Contract':p.projectPeriod || zoneButtons[zone].querySelector('strong').textContent;
-    const organization=zoneButtons[zone].querySelector('span').textContent;
-    text('station-category',organization+'  /  '+year);
+    text('station-category',p.eraTitle+'  /  '+p.projectPeriod);
     text('station-title',p.title);
     text('station-summary',p.caption);
     const count=road?stops.length:eras[zone].projects.length;
     text('position',number(road?active:p.order)+' / '+String(count).padStart(2,'0'));
     const first=p.order===0,last=p.order===count-1;
-    projectBack.textContent=first?'← Overview':'← Previous';
-    projectNext.textContent=last?'Overview →':'Next project →';
+    projectBack.textContent=first?tr('← 전체 지도','← Overview'):tr('← 이전','← Previous');
+    projectNext.textContent=last?tr('전체 지도 →','Overview →'):tr('다음 프로젝트 →','Next project →');
     cue.textContent=touch.matches
-      ? (last?'Swipe down to go back':'Swipe to explore')
-      : (last?'Scroll up to go back':'Scroll to explore');
+      ? (last?tr('아래로 밀어 이전 설비 보기','Swipe down to go back'):tr('밀어서 이동','Swipe to explore'))
+      : (last?tr('위로 스크롤하여 이전 설비 보기','Scroll up to go back'):tr('스크롤하여 이동','Scroll to explore'));
     for(const mark of sequence.children){
       mark.hidden=!road&&+mark.dataset.zone!==zone;
       if(+mark.dataset.stop===active)mark.setAttribute('aria-current','step');
       else mark.removeAttribute('aria-current');
     }
   }
-  text('status',road||factory?stops[active].title+' · '+phases[active]:detail?stops[active].title:mode);
-  if(push&&location.hash!=='#'+route())location.hash=route();
-  window.dispatchEvent(new CustomEvent('factory-mode',{detail:state}));
+  text('status',road||factory?stops[active].title+' · '+stops[active].operation:detail?stops[active].title:mode==='list'?$('#list-title').textContent:$('.about-intro .eyebrow').textContent);
 }
+
+const homePaths=['','home','top','career','selected','interests','reach','history'];
+history.scrollRestoration='manual';
+function route(){
+  if(mode==='road')return active?'road/'+stops[active].id:'road';
+  if(mode==='factory')return 'overview';
+  if(mode==='project')return 'project/'+stops[active].id;
+  return mode;
+}
+function rememberHome(){
+  homeMark=home.bookmark();
+  history.replaceState({homeMark},'');
+}
+function show(next,index=active,push=true,delivered=false){
+  const leavingHome=mode==='home';
+  if(leavingHome&&push)rememberHome();
+  if(next!==mode)resetGesture();
+  if(is3d(next)){active=index;zone=stops[active].zone;}
+  mode=next;
+  Object.assign(state,{mode,zone,active,delivered});
+  portfolio.dataset.mode=mode;
+  portfolio.dataset.zone=zone;
+  $('#home').hidden=true;
+  $('#tour').hidden=false;
+  document.documentElement.classList.add('tour-mode');
+  if(leavingHome)window.scrollTo(0,0);
+  renderTour();
+  if(push){
+    if(location.hash!=='#'+route())history.pushState({homeMark,active},'','#'+route());
+    else if(mode==='factory')history.replaceState({homeMark,active},'');
+  }
+  window.dispatchEvent(new CustomEvent('factory-mode',{detail:state}));
+  if(is3d(mode))loadScene();
+}
+function showHome(name,mark){
+  if(mode!=='home'){
+    resetGesture();
+    mode=state.mode='home';
+    portfolio.dataset.mode=mode;
+    window.dispatchEvent(new CustomEvent('factory-mode',{detail:state}));
+  }
+  document.documentElement.classList.remove('tour-mode');
+  document.body.classList.remove('content-mode');
+  $('#tour').hidden=true;
+  $('#home').hidden=false;
+  if(mark)home.restore(mark);
+  else home.reveal(name);
+}
+function navigate(name){
+  if(!homePaths.includes(name))return show(name==='overview'?'factory':'road',0);
+  rememberHome();
+  history.pushState(null,'','#'+name);
+  showHome(name);
+  const section=document.getElementById(name);
+  if(section&&name!=='top'){section.tabIndex=-1;focus(section);}
+}
+$('#return-home').addEventListener('click',()=>{
+  const hash=homeMark?.hash||'home';
+  history.pushState({homeMark},'','#'+hash);
+  showHome(hash,homeMark);
+  if(!homeMark||homeMark.focus<0)focus($('.brand'));
+});
 function followHash(){
-  const [page,id]=location.hash.slice(1).split('/');
-  // Keep the old cell links useful. Each now opens the first project of that period.
+  if(dialog.open){returnFocus=null;dialog.close();}
+  const hash=location.hash.slice(1);
+  const [page,id]=hash.split('/');
+  homeMark=history.state?.homeMark||null;
+  if(homePaths.includes(hash))return showHome(hash,homeMark);
   const projectId=page==='cell'?eras.find(era=>era.id===id)?.projects[0]:id;
   const project=stops.findIndex(p=>p.id===projectId);
-  if((page==='cell'||page==='road')&&project>=0){
-    if(page==='cell'&&stage.classList.contains('scene-unavailable'))showNotesOnly(project);
-    else show('road',project,false);
+  if(hash==='road')return show('road',0,false);
+  if(['cell','road','project'].includes(page)&&project>=0&&hash===page+'/'+id){
+    if(page!=='road'&&stage.classList.contains('scene-unavailable'))return showNotesOnly(project);
+    return show(page==='project'?'project':'road',project,false);
   }
-  else if(page==='project'&&project>=0){
-    if(stage.classList.contains('scene-unavailable'))showNotesOnly(project);
-    else show('project',project,false);
-  }
-  else if(['projects','list'].includes(page))show('list',0,false);
-  else if(['about','identity','experience','contact'].includes(page))show('about',0,false);
-  else if(['overview','factory'].includes(page))show('factory',project>=0?project:active,false);
-  else show('road',0,false);
+  if(['projects','list'].includes(hash))return show('list',0,false);
+  if(['about','identity','experience','contact'].includes(hash))return show('about',0,false);
+  if(['overview','factory'].includes(hash))return show('factory',history.state?.active??active,false);
+  history.replaceState(null,'','#home');
+  showHome('home');
 }
-const focus=el=>el?.focus({preventScroll:true});
 function chooseCell(i){
   const first=stops.findIndex(p=>p.zone===i);
   openBay(first);
@@ -224,7 +366,7 @@ function chooseCell(i){
 function showNotesOnly(i){
   // Keep the entire chapter available on browsers without a 3D context.
   show('list',0,false);
-  history.replaceState(null,'','#list');
+  history.replaceState({homeMark},'','#list');
   const source=document.querySelector('.project-name[data-project="'+stops[i].id+'"]');
   source.focus();
   openProject(stops[i].id);
@@ -292,6 +434,7 @@ window.addEventListener('wheel',e=>{
   browse(Math.sign(wheelSum));
 },{passive:false});
 window.addEventListener('touchstart',e=>{
+  if(mode==="home")return;
   if(swipeStart)releaseSwipe();
   if(!canBrowse()||e.touches.length!==1)return;
   // A tap opens a station, a drag across its footprint moves the car.
@@ -359,11 +502,12 @@ document.querySelector('.skip-link').addEventListener('click',e=>{
   e.preventDefault();show('list');focus(document.querySelector('#project-list'));
 });
 window.addEventListener('keydown',e=>{
-  if(dialog.open||e.ctrlKey||e.altKey||e.metaKey)return;
+  if(mode==='home'||dialog.open||e.ctrlKey||e.altKey||e.metaKey)return;
   if(e.key==='Escape'){
     if(portfolio.hasAttribute('data-inspecting'))document.querySelector('#equipment-zoom').click();
     else if(mode==='project')back.click();
-    else if(mode!=='factory')leaveFactoryDetail();
+    else if(mode==='road')leaveFactoryDetail();
+    else if(mode==='list'||mode==='about')$('#return-home').click();
   }
   if((mode==='road'||mode==='factory')&&['Home','End'].includes(e.key)){
     e.preventDefault();show(mode,e.key==='Home'?0:stops.length-1);
@@ -388,40 +532,29 @@ window.addEventListener('factory-unavailable',()=>{
   stage.classList.remove('webgl-ready');stage.classList.add('scene-unavailable');
   if(mode==='project'||(mode==='road'&&location.hash.startsWith('#cell/')))showNotesOnly(active);
 });
-window.addEventListener('hashchange',()=>{
-  if(location.hash==='#'+route())return;
-  if(dialog.open)dialog.close();
-  followHash();
-});
-followHash();
-// Start with the ROAD render, so the index, notes and navigation are usable
-// even on a slow connection. Direct visits to LIST or ABOUT don't load Three.
+// pushState updates the URL synchronously. Back/forward and external hash
+// changes each enter through popstate, without a second scene selection.
+window.addEventListener('popstate',followHash);
+let loading=false;
 async function loadScene(){
-  if(!['factory','project','road'].includes(mode))return;
-  window.removeEventListener('factory-mode',loadScene);
-  const poster=document.querySelector('#first-frame');
-  await Promise.race([poster.decode().catch(()=>{}),new Promise(done=>setTimeout(done,300))]);
-  if(typeof PerformanceObserver!=='undefined' && PerformanceObserver.supportedEntryTypes?.includes('paint')){
-    await new Promise(resolve=>{
-      const done=()=>{observer.disconnect();clearTimeout(timeout);resolve();};
-      const observer=new PerformanceObserver(done);
-      const timeout=setTimeout(done,450);
-      observer.observe({type:'paint',buffered:true});
-    });
-  }
-  for(const file of ['three.module.min.js','three.core.min.js']){
-    const preload=document.createElement('link');
-    preload.rel='modulepreload';
-    preload.href='./vendor/'+file;
-    document.head.append(preload);
-  }
-  stage.classList.add('entering');
+  if(ready||loading||stage.classList.contains('scene-unavailable'))return;
+  loading=true;
   try {
-    await import(stage.dataset.src);
+    const poster=$('#first-frame');
+    if(!poster.hasAttribute('src')){
+      const source=stage.querySelector('source');
+      source.srcset=source.dataset.file;
+      poster.src=poster.dataset.file;
+    }
+    await Promise.race([poster.decode().catch(()=>{}),new Promise(done=>setTimeout(done,300))]);
+    if(!is3d(mode))return;
+    stage.classList.add('entering');
+    const scene=await import(stage.dataset.src);
+    if(is3d(mode))scene.startFactory();
   } catch(error){
     console.warn('Failed to load the factory',error);
     window.dispatchEvent(new Event('factory-unavailable'));
-  }
+  } finally {loading=false;}
 }
-window.addEventListener('factory-mode',loadScene);
-loadScene();
+translatePage();
+followHash();

@@ -3,7 +3,7 @@
 export function buildChassis(id,b){
   const {box,cyl,satin,graphite,black,stainless}=b;
   const wet=id==='water'||id==='smartfarm';
-  const tool=id==='g90'||id==='vision'||id==='process';
+  const tool=id==='g90'||id==='vision'||id==='process'||id==='countryman';
   const chassis=wet?'Pump skid':tool?'Tooling frame':'Instrument cabinet';
   for(const x of [-2.16,2.16])for(const z of [-.87,.87]){
     cyl(.136,.037,black,x,-.741,z);
@@ -128,7 +128,7 @@ function tooling(b,id){
   cyl(.112,.183,steel,.632,-.341,.844).rotation.x=Math.PI/2;
   cyl(.089,.024,b.enamel,.632,-.341,.945).rotation.x=Math.PI/2;
   box(.019,.098,.014,trim,.632,-.341,.964).rotation.z=-.68;
-  if(id==='g90')return; // The photometer has an opaque light baffle.
+  if(id==='g90'||id==='countryman')return; // These machines have integral guards.
   const top=id==='vision'?2.473:2.283;
   const z=-.962;
   b.guard(4.542,top-.204,0,top*.5+.068,z);

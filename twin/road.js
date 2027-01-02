@@ -5,6 +5,7 @@ const pitch=11;
 const bayZ=i=>5-i*pitch;
 const bayX=8.82;
 const carrierZ=i=>bayZ(i)+3.1;
+const planCenterZ=count=>bayZ((count-1)/2)+1.55;
 const assemblyX=-9.14;
 
 // Carrier and camera sample the same damped coordinate. Integrating the
@@ -40,8 +41,8 @@ export function followRoad(start,last){
       // so a jump over several stops never bobs once for every missed bay.
       const speed=smoothstep(Math.abs(velocity),.05,1.5);
       travel=lerp(travel,speed,1-Math.exp(-dt*8));
-      // After the last fitting, withdraw both wrists and ease into a
-      // three-quarter view. Reverse input cancels the close-up smoothly.
+      // Only the inspection booth uses the three-quarter view. The bumper
+      // tools release at the preceding bay, independently of the camera.
       const reveal=smoothstep(position,last-.075,last-.018);
       finish=lerp(finish,reveal,1-Math.exp(-dt*6.8));
       if(Math.abs(finish-reveal)<.001)finish=reveal;
@@ -213,7 +214,7 @@ export function framePlan(camera,rect,w,h,portrait,count){
   const x=rect.left+rect.width/2,y=rect.top+rect.height/2;
   camera.left=-x/scale;camera.right=(w-x)/scale;
   camera.top=y/scale;camera.bottom=(y-h)/scale;
-  const z=bayZ((count-1)/2)+1.55;
+  const z=planCenterZ(count);
   camera.position.set(42,132,z);
   camera.up.set(0,portrait?0:1,portrait?1:0);
   camera.lookAt(0,0,z);
@@ -223,7 +224,7 @@ export function framePlan(camera,rect,w,h,portrait,count){
 function planFloor(kit,count){
   const {box,batchStatic,graphite,trim,steel,light}=kit;
   const floor=new THREE.Group();
-  const length=count*pitch,mid=bayZ((count-1)/2)+1.55;
+  const length=count*pitch,mid=planCenterZ(count);
   const yellow=new THREE.MeshBasicMaterial({color:0xffb838});
   const lane=new THREE.MeshBasicMaterial({color:0x45617c});
   const pad=new THREE.MeshBasicMaterial({color:0x24364a});
@@ -263,7 +264,7 @@ export function buildRoad(renderer,kit,builders,stops){
   const outdoorFog=new THREE.FogExp2(horizon,.0031);
   function prepareYard(){
     if(yard.children.length)return;
-    builders.buildExterior(yard,kit);
+    builders.buildExterior(yard,kit,door.z);
     builders.buildSky(yard);
   }
   const indicate=builders.buildLineServices(building,kit,stops,carrierZ);
@@ -284,9 +285,13 @@ export function buildRoad(renderer,kit,builders,stops){
     const group=new THREE.Group(),auxiliary=new THREE.Group(),supply=new THREE.Group();
     group.position.z=auxiliary.position.z=supply.position.z=carrierZ(i);
     line.add(group,auxiliary,supply);
-    vehicle.prepareFeed(i,supply,pitch);
-    tools[i]={group,supply,...prepareBench(stops[i],bayZ(i)),tick:machines[i](group,kit,i),auxiliary,
-      inspect:builders.buildAuxiliaryArms(auxiliary,kit,i)};
+    // Inspection has its own pair of wrist cameras but no further fitting,
+    // contact point or feeder. Its two project benches are still interactive.
+    const final=i===count-1;
+    if(!final)vehicle.prepareFeed(i,supply,pitch);
+    tools[i]={group,supply,...prepareBench(stops[i],bayZ(i)),auxiliary,
+      tick:final?null:machines[i](group,kit,i),
+      inspect:builders.buildAuxiliaryArms(auxiliary,kit,i,final)};
     stamp(group);stamp(auxiliary);stamp(tools[i].bench);
   }
   function place(i,station){
@@ -295,13 +300,16 @@ export function buildRoad(renderer,kit,builders,stops){
     socket.add(station);
     // The PLC and SCADA skids have integral floor stands. The other
     // models share the same feet below their fixture origin.
-    const plc=stops[i].id==='plc-ai',water=stops[i].id==='water';
-    const size=plc?1.08:water?1.07:1.14;
+    const {id}=stops[i],plc=id==='plc-ai',water=id==='water',lamp=id==='countryman';
+    const size=plc||lamp?1.08:water?1.07:1.14;
     station.scale.setScalar(size);
     station.position.set(plc ? -.25 : 0, plc||water ? .01 : .65*size, plc ? .34 : .63);
-    station.rotation.y=plc ? .34 : .12;
+    station.rotation.y=plc ? .34 : lamp ? .42 : .12;
   }
   const planCamera=new THREE.OrthographicCamera(-1,1,1,-1,.5,260);
+  // The orbit aims at the hall before the map is measured for its final
+  // dissolve. This also covers a first visit directly to the exit booth.
+  planCamera.position.z=planCenterZ(count);
   let floor,lastMirror=-1;
   function draw(camera,w,h,portrait,dolly,time,optics,quality,moving,{overview:plan,shot,mapRect,delivered,focus,zoom,finalInspection}){
     const progress=dolly.position;
@@ -328,7 +336,7 @@ export function buildRoad(renderer,kit,builders,stops){
       const {group,auxiliary,supply,bench}=tools[i];
       group.visible=auxiliary.visible=supply.visible=bench.visible=visible;
     }
-    vehicle.update(progress,dolly.finish);
+    vehicle.update(progress);
     carrier.userData.dispatch(shot?.lower||0,shot?.distance||0);
     vehicle.roll(shot?.distance||0);
     hall.userData.gaugeZ=undefined;
@@ -339,10 +347,11 @@ export function buildRoad(renderer,kit,builders,stops){
       if(!plan&&line.visible&&Math.abs(progress-i)<1.4)tools[i].operate(time);
       const offset=carrier.position.z-group.position.z;
       inspect(offset,time,shot?.lower||0,i===count-1?finalInspection:null);
+      if(!tick)continue;
       const [x,y,z]=vehicleContact(i,progress);
       const feed=vehicle.feeds[i];
       const gaugeZ=tick(feed?.travel??offset,time,[x,vehicle.car.position.y+y+(feed?.lift||0),-z],
-        i===count-1?dolly.finish:feed?.release||0,i);
+        feed?.release||0,i);
       if(i===0)hall.userData.gaugeZ=gaugeZ;
     }
     if(plan){

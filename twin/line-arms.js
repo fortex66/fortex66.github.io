@@ -390,7 +390,7 @@ export function inspectionSample(time,final=false){
 // Fixed pedestals flank the leading and trailing edges of the body. The
 // two longitudinal stations leave the full stroke of each transfer slide
 // clear. On the glass line they instead reach laterally below the hoist.
-export function buildAuxiliaryArms(parent,kit,index){
+export function buildAuxiliaryArms(parent,kit,index,final=false){
   const crew=[];
   const standby=new THREE.Color(0x268eb0),exposure=new THREE.Color(0xc3fcff);
   let illumination;
@@ -403,7 +403,7 @@ export function buildAuxiliaryArms(parent,kit,index){
     const arm=mounts(mount,kit,side,head,service);
     mount.add(templates.get(kit).foot.clone());
     const phase=index*1.61+side*1.13+z*.61;
-    const scan=head==='probe'?(index===10?finalScan:z<0?noseScan:tailScan):null;
+    const scan=head==='probe'?(final?finalScan:z<0?noseScan:tailScan):null;
     if(scan){
       const lights=arm.wrist.getObjectByName('Stereo illuminators').children[0];
       lights.material=illumination??=lights.material.clone();
@@ -414,7 +414,9 @@ export function buildAuxiliaryArms(parent,kit,index){
     add(-1,x,z,size,height,head);
     add(1,x,z,size,height+.136,head);
   }
-  if(index===0){
+  if(final){
+    pair(2.31,-1.86,.595,1.23);
+  }else if(index===0){
     pair(3.02,4.18,.834,1.56);
     pair(2.92,-4.24,.78,1.46);
   }else if(index===3||index===4){
@@ -423,23 +425,23 @@ export function buildAuxiliaryArms(parent,kit,index){
   }else if(index===7){
     pair(3.06,-3.88,.756,1.38);
     add(-1,3.12,2.88,.864,1.75,'clamp');
-  }else if(index<10){
-    pair(2.94,-4.41,.748,index>7?1.05:1.55,index===1||index===6?'clamp':'probe');
   }else if(index===10){
-    // Tuck the last pair between the outside assembly rails and the booth.
-    pair(2.31,-1.86,.595,1.23);
+    // Reach over the front corners from beyond the fork rails so the
+    // moving carriage can pass without hitting either pedestal.
+    pair(2.72,-5.05,.685,1.32,'clamp');
+  }else{
+    pair(2.94,-4.41,.748,index>7?1.05:1.55,index===1||index===6?'clamp':'probe');
   }
   const n=new THREE.Vector3();
   // The small viewfinder uses the same sightline as the left inspection
   // wrist. Its transform stays in station coordinates until render time.
   const view={eye:new THREE.Vector3(),target:new THREE.Vector3()};
-  if(index===0||index===10)parent.userData.view=view;
+  if(index===0||final)parent.userData.view=view;
   return function tick(offset,time,lowering=0,inspection=null){
     const active=smootherstep(offset,-2.4,-.03)*(1-smootherstep(offset,.03,2.6));
     // Fold below the sightline as the camera passes the previous bay.
     const stow=smootherstep(-offset,2.45,6.75);
     const sample=illumination&&(inspection??inspectionSample(time));
-    const final=index===10;
     const lock=active*(1-smootherstep(lowering,0,.85));
     if(illumination)illumination.color.lerpColors(standby,exposure,lock*sample.intensity);
     for(const {arm,side,x,z,size,height,phase,scan} of crew){

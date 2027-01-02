@@ -4,7 +4,7 @@ import re
 from decimal import Decimal
 from playwright.sync_api import expect, sync_playwright
 
-url = os.environ.get('PORTFOLIO_URL', 'http://localhost:4173').rstrip('/')
+url = os.environ.get('PORTFOLIO_URL', 'http://localhost:4173').rstrip('/') + '/?lang=en'
 with sync_playwright() as p:
     browser = p.chromium.launch(executable_path=os.environ.get('CHROMIUM_PATH'), args=[
         '--no-sandbox', '--enable-webgl', '--enable-unsafe-swiftshader'])
@@ -28,6 +28,7 @@ with sync_playwright() as p:
               return [car.z,camera.position.z];
             },
             get t(){return driveTime;},
+            get readings(){return finalReadings.length;},
             at(t){driveTime=t;draw();},
             shutter(){return road.carrier.parent.getObjectByName('Dispatch shutter').children;},
             wheels(){return road.vehicle.car.getObjectsByProperty('name','Rolling wheel');}
@@ -36,7 +37,7 @@ with sync_playwright() as p:
         route.fulfill(response=response, body=source)
 
     page.route('**/scene-*.js', instrument)
-    page.goto(url + '/#road')
+    page.goto(url + '#road')
     page.wait_for_selector('.webgl-ready')
     button = page.locator('#dispatch')
     motion = page.locator('#motion-toggle')
@@ -138,8 +139,45 @@ with sync_playwright() as p:
         expect(motion).to_have_attribute('aria-pressed', 'true')
         assert wheel_frame(100, 1) == second
 
+    # Inspect the actors on both sides of the new handoff. The same two
+    # panels must stay on the car between bumper fitting and final scan.
+    def check_handoff(index):
+        return page.evaluate("""index=>{
+            qa.draw();
+            const {tools,vehicle,carrier}=qa.road, bumper=tools[10], booth=tools[11];
+            const feed=vehicle.feeds[10], seat=index>=10?vehicle.car:feed.nest;
+            const parts=seat.children.filter(o=>o.userData.stage===10);
+            if(factoryState.active!==index || parts.length!==2 || vehicle.feeds[11] ||
+               booth.tick || booth.group.children.length || !booth.auxiliary.userData.view ||
+               bumper.auxiliary.userData.view || qa.readings!==0 ||
+               qa.t!==null || qa.shutter()[0].position.y>.3 ||
+               Math.abs(carrier.position.z-(8.1-11*index))>.001)throw Error('Invalid handoff '+index);
+            if(index>=10){
+              const wrists=bumper.group.getObjectsByProperty('name','Tool spindle');
+              const pads=bumper.supply.getObjectsByProperty('name','Front contact pad');
+              if(feed.release!==1 || wrists.length!==2 || pads.length!==2 ||
+                wrists.concat(pads).some(o=>Math.abs(o.getWorldPosition(carrier.position.clone()).x)<2))
+                throw Error('Bumper tools did not retract');
+            }else if(feed.release!==0)throw Error('Grippers did not return');
+            return parts.map(o=>o.uuid).sort();
+        }""", index)
+
     page.keyboard.press('End')
-    page.evaluate('qa.draw()')
+    panels = check_handoff(11)
+    for index in [10, 9, 10, 11, 10, 9]:
+        page.keyboard.press('ArrowLeft' if index < page.evaluate('factoryState.active') else 'ArrowRight')
+        assert check_handoff(index) == panels
+        if index == 10:
+            expect(monitor).to_be_hidden()
+            expect(button).to_be_hidden()
+    # The lamp demo must never release a vehicle, even with motion on.
+    page.keyboard.press('ArrowRight')
+    assert check_handoff(10) == panels
+    motion.click()
+    assert page.evaluate('!qa.advanceDeparture(30) && !qa.readings && qa.t===null')
+    motion.click()
+    page.keyboard.press('End')
+    assert check_handoff(11) == panels
     expect(button).to_have_text('Play drive-out')
     expect(monitor).to_be_visible()
     expect(region).to_have_text('Lower flange')
@@ -150,6 +188,7 @@ with sync_playwright() as p:
     assert page.evaluate("""() => {
         qa.advanceDeparture(30);
         return qa.t===null && qa.shutter().length===11 &&
+          Math.abs(qa.shutter()[0].parent.position.z+121.75)<.001 &&
           qa.shutter()[0].position.y<.3 && qa.wheels().length===4;
     }""")
 
@@ -196,22 +235,29 @@ with sync_playwright() as p:
         qa.at(4);
         const car=qa.road.vehicle.car;
         return car.position.y<.18 && car.position.z<-10 &&
+          Math.abs(qa.road.planCamera.position.z+53.95)<.001 &&
           qa.shutter().every(p=>p.position.y>5.4) &&
           qa.wheels().every(w=>Math.abs(w.rotation.x*.384 + car.position.z)<1e-7);
     }""")
     assert page.evaluate("""() => {
         qa.at(13);
-        return qa.shutter()[0].position.y<.3 && qa.road.vehicle.car.position.z===-28.1;
+        const {carrier,vehicle}=qa.road;
+        const roof=carrier.parent.getObjectByName('Assembly hall roof');
+        const center=roof.getWorldPosition(carrier.position.clone()).z;
+        return qa.shutter()[0].position.y<.3 && vehicle.car.position.z===-28.1 &&
+          Math.abs(qa.roadPose()[0]+141)<.001 && Math.abs(center+53)<.001 &&
+          center-roof.scale.y/2<-122 && center+roof.scale.y/2>16;
     }""")
     page.evaluate("qa.at(15.4)")
-    expect(page).to_have_url(url + '/#overview')
+    expect(page).to_have_url(url + '#overview')
     expect(motion).to_have_attribute('aria-pressed', 'true')
-    expect(page.locator('#bay-map [aria-current]')).to_have_attribute('data-stop', '10')
+    expect(page.locator('#bay-map [aria-current]')).to_have_attribute('data-stop', '11')
     assert page.evaluate("""() => {
         const {carrier,tools}=qa.road;
-        return !carrier.visible && tools.reduce((sum,t)=>sum+t.auxiliary.children.length,0)===27;
+        return !carrier.visible && tools.length===12 &&
+          tools.reduce((sum,t)=>sum+t.auxiliary.children.length,0)===29;
     }""")
-    page.locator('#bay-map [data-stop="10"]').click()
+    page.locator('#bay-map [data-stop="11"]').click()
     assert page.evaluate("""() => {
         qa.draw();
         return qa.road.carrier.visible && qa.road.vehicle.car.position.z===0 &&
@@ -257,7 +303,7 @@ with sync_playwright() as p:
     assert page.evaluate("qa.advanceDeparture(1.41).t===0")
     expect(button).to_have_text('Skip to overview')
     button.click()
-    expect(page).to_have_url(url + '/#overview')
+    expect(page).to_have_url(url + '#overview')
     expect(page.locator('#bay-map [aria-current]')).to_be_focused()
 
     # Change only the lamp measurement, leaving the nominal and tolerance fixed.
@@ -267,7 +313,7 @@ with sync_playwright() as p:
         gauge.mm=210;
         return original;
     }""")
-    page.locator('#bay-map [data-stop="10"]').click()
+    page.locator('#bay-map [data-stop="11"]').click()
     check_inspection(0, 0)
     expect(specs).to_have_text(finished_specs)
     button.click()

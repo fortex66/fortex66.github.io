@@ -27,7 +27,7 @@ function casing(w,h,d){
 
 // The left bench shows the hardware behind the project across the aisle.
 // Each unit is built with its opposite bay and can be culled independently.
-export function buildSupply(parent,kit,{planting,buildControls,buildProcessUnit,buildStudyUnit,buildChassis}){
+export function buildSupply(parent,kit,{planting,buildControls,buildProcessUnit,buildStudyUnit,buildChassis,buildCountryman}){
   const {standard,mesh,geom,texture}=kit;
   const lit=color=>new THREE.MeshBasicMaterial({color,toneMapped:false});
   const palette={
@@ -175,16 +175,19 @@ export function buildSupply(parent,kit,{planting,buildControls,buildProcessUnit,
     paint.name=buildChassis(stop.id,b);
     if(stop.id==='water')Object.assign(b,{vesselSteel:kit.vesselFinish(),waterDiagram:kit.waterDiagram,waterRemote:kit.waterRemote});
     if(stop.id==='smartfarm')b.plant=planting(signals,kit);
-    if(['battery','journey','smartfarm'].includes(stop.id))buildStudyUnit(stop.id,b);
+    if(stop.id==='countryman')animate(buildCountryman(bench,kit));
+    else if(['battery','journey','smartfarm'].includes(stop.id))buildStudyUnit(stop.id,b);
     else if(['g90','vision','process','water'].includes(stop.id))buildProcessUnit(stop.id,b);
     else buildControls(stop.id,b);
     kit.batchEnamel(paint,true);
     signals.traverse(o=>{o.castShadow=false;});
     kit.batchStatic(signals);
-    let lastTime;
+    let lastTime,lastLanguage;
     function operate(time){
-      if(lastTime===time)return;
+      const lang=window.factoryState?.lang;
+      if(lastTime===time&&lastLanguage===lang)return;
       lastTime=time;
+      lastLanguage=lang;
       for(const move of motions)move(time);
     }
     operate(0);

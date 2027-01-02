@@ -49,7 +49,7 @@ export function frameDeparture(camera,shot,w,h,portrait,z,plan){
     const elevation=lerp(tilt,portrait?1.08:.82,rise);
     const range=lerp(Math.hypot(radius,eyeY-(1.2+2.7*pull)),portrait?149:143,rise);
     camera.rotation.set(-elevation,yaw,0,'YXZ');
-    target.set(0,lerp(1.2+2.7*pull,3,rise),lerp(carZ,-48.45,rise));
+    target.set(0,lerp(1.2+2.7*pull,3,rise),lerp(carZ,plan.position.z,rise));
     camera.fov=lerp(camera.fov,radToDeg(2*Math.atan(Math.max(portrait?.62:.355,(portrait?.273:.61)*h/w))),rise);
     if(match>0){
       // Match the map's real on-screen rectangle, including the portrait

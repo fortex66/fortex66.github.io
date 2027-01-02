@@ -347,6 +347,8 @@ function buildDoor(root,kit,z,slate,zinc,safety){
       part.rotation.x=a;
     }
   }
+  // The exterior elevation and apron use this same shutter datum.
+  door.z=z;
   door(0);
   return door;
 }

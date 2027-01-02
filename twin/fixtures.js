@@ -58,6 +58,9 @@ export function buildFixture(parent,kit,id){
   }
 
   switch(id){
+    case 'countryman':
+      cabinet(0,4.78,-1.07,1.07,4);
+      break;
     case 'g90':
       // Robot pedestals straddle an independent lamp inspection bed.
       for(const side of [-1,1]){
