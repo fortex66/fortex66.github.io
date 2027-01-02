@@ -59,7 +59,7 @@ def check_layout(page, header, panel):
 def keyboard_and_history(page):
     # An OS light preference must not override the site's default or a saved choice.
     page.goto(root)
-    expect(page.locator('html')).to_have_attribute('lang', 'ko')
+    expect(page.locator('html')).to_have_attribute('lang', 'en')
     toggle = check_theme(page, HOME, 'dark', saved=False)
     color = page.locator('#name').evaluate('el=>getComputedStyle(el).color')
     toggle.focus()
@@ -84,12 +84,12 @@ def keyboard_and_history(page):
     assert page.locator('.history-row').evaluate_all('rows=>rows.map(r=>r.dataset.open)') == order
     source = page.locator('[data-open=countryman]')
     source.click()
-    expect(page.locator('#dialog-title')).to_have_text('MINI 컨트리맨')
+    expect(page.locator('#dialog-title')).to_have_text('MINI Countryman')
     check_theme(page, DIALOG, 'dark').press('Space')
     check_theme(page, DIALOG, 'light')
-    expect(page.locator('#dialog-title')).to_have_text('MINI 컨트리맨')
-    page.locator('#dialog-language').click()
     expect(page.locator('#dialog-title')).to_have_text('MINI Countryman')
+    page.locator('#dialog-language').click()
+    expect(page.locator('#dialog-title')).to_have_text('MINI 컨트리맨')
     check_theme(page, DIALOG, 'light')
     page.keyboard.press('Escape')
     expect(source).to_be_focused()
@@ -97,6 +97,7 @@ def keyboard_and_history(page):
     no_scene(page)
     page.reload()
     check_theme(page, HOME, 'dark')
+    expect(page.locator('html')).to_have_attribute('lang', 'ko')
     no_scene(page)
     print('PASS default, keyboard, saved themes, history order, scroll and bilingual notes')
 
@@ -134,7 +135,7 @@ def mobile_project(browser):
     no_scene(page)
     page.locator('#project-dialog .inspect-cell').tap()
     page.wait_for_selector('.webgl-ready')
-    for action, title in [(None, 'MINI 컨트리맨'), ('#tour-language', 'MINI Countryman')]:
+    for action, title in [(None, 'MINI Countryman'), ('#tour-language', 'MINI 컨트리맨')]:
         if action:
             page.locator(action).tap()
         expect(page.locator(TOUR + ' .theme-toggle')).to_be_hidden()
@@ -166,6 +167,7 @@ def mobile_project(browser):
     assert page.locator('#portfolio').evaluate('el=>getComputedStyle(el).colorScheme') == 'light'
     page.locator('#return-home').tap()
     check_theme(page, HOME, 'light')
+    expect(page.locator('html')).to_have_attribute('lang', 'ko')
     expect(page.locator('meta[name=theme-color]')).to_have_attribute('content', '#ffffff')
     assert page.evaluate("contexts===1 && factoryState.paused")
     page.close()

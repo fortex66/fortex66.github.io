@@ -1,6 +1,8 @@
 # Eonsang Son — Manufacturing Software Engineer
 
-The [portfolio](https://fortex66.github.io/) opens in Korean with an English option. It introduces my work in manufacturing software, education, four selected projects and three questions about manufacturing AI. The [full project history](https://fortex66.github.io/#history) has twelve entries. The tour follows one car through the same projects in assembly order. The home page, project notes, LIST and ABOUT work without downloading Three.js or the factory poster.
+The [portfolio](https://fortex66.github.io/) opens in English on the first visit. Selecting KO or EN saves the language for future visits when local storage is available. A link with `?lang=ko` or `?lang=en` overrides the saved preference for that visit.
+
+The site introduces my work in manufacturing software, education, four selected projects and three questions about manufacturing AI. The [full project history](https://fortex66.github.io/#history) has twelve entries. The tour follows one car through the same projects in assembly order. The home page, project notes, LIST and ABOUT work without downloading Three.js or the factory poster.
 
 Use the sun or moon beside the language switch to change the theme on the home page, project notes, LIST and ABOUT. The first visit opens in dark mode. The browser remembers the choice when local storage is available. The 3D factory always uses its original dark lighting. Leaving the factory restores the reading theme.
 

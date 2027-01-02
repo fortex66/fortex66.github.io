@@ -1,28 +1,35 @@
 <!doctype html>
-<html lang="ko" data-theme="dark">
+<html lang="en" data-theme="dark">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#0b1119" />
     <script>
-      // Apply the saved reading palette before the first paint.
-      try {
-        if (localStorage.getItem('portfolio-theme') === 'light') document.documentElement.dataset.theme = 'light';
-      } catch {}
+      // Resolve the reading preferences before the first paint. A link can
+      // request a language without replacing the visitor’s saved choice.
+      {
+        const root = document.documentElement;
+        let lang = new URLSearchParams(location.search).get('lang');
+        try {
+          if (lang !== 'en' && lang !== 'ko') lang = localStorage.getItem('portfolio-lang');
+          if (localStorage.getItem('portfolio-theme') === 'light') root.dataset.theme = 'light';
+        } catch {}
+        if (lang === 'ko') root.lang = 'ko';
+      }
     </script>
     <meta name="author" content="Eonsang Son" />
-    <meta name="description" content="제조 소프트웨어 엔지니어 손언상의 경력과 프로젝트, PLC 프로그램 검증과 제조 AI에 대한 연구 관심사를 소개합니다." />
+    <meta name="description" content="Explore Eonsang Son’s work in manufacturing software and research interests in PLC program verification and AI for manufacturing." />
     <meta property="og:title" content="Eonsang Son — Manufacturing Software Engineer" />
-    <meta property="og:description" content="손언상의 제조 소프트웨어 프로젝트와 경력, 연구 관심사, 3D 공장 투어" />
+    <meta property="og:description" content="Explore Eonsang Son’s manufacturing software projects, research interests and interactive 3D factory tour." />
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://fortex66.github.io/" />
-    <title>Eonsang Son — 제조 소프트웨어 엔지니어</title>
+    <title>Eonsang Son — Manufacturing Software Engineer</title>
     <link rel="icon" href="./assets/mark.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="./main-49f39c76afe3.css" />
     <link rel="stylesheet" href="./home-db61c05998e5.css" />
-    <script defer src="./data-a2385ed48f3f.js"></script>
+    <script defer src="./data-9a5fd04ce931.js"></script>
     <script defer src="./home-78716dadcace.js"></script>
-    <script defer src="./main-4f60d13853c3.js"></script>
+    <script defer src="./main-686f3fcb2e63.js"></script>
   </head>
   <body id="top">
     <div id="home">
@@ -55,8 +62,8 @@
 <div class="tools">
 <nav class="navlinks" id="nav" aria-label="Navigation"><a href="#career"><span lang="en">Experience</span><span lang="ko">경력</span></a><a href="#selected"><span lang="en">Projects</span><span lang="ko">프로젝트</span></a><a href="#interests"><span lang="en">Interests</span><span lang="ko">연구 관심사</span></a><a href="#reach"><span lang="en">Links</span><span lang="ko">외부 링크</span></a>
 <a href="#road"><svg class="ic" aria-hidden="true"><use href="#cube"/></svg><span lang="en">3D Factory</span><span lang="ko">3D 공장</span><svg class="ic" aria-hidden="true"><use href="#external"/></svg></a></nav>
-<div class="lang" role="group" aria-label="Language"><button aria-label="English" data-lang="en" aria-pressed="false">EN</button><i></i><button aria-label="한국어" data-lang="ko" aria-pressed="true">KO</button></div>
-<button type="button" class="theme-toggle" aria-label="라이트 모드" aria-pressed="false"></button>
+<div class="lang" role="group" aria-label="Language"><button aria-label="English" data-lang="en" aria-pressed="true">EN</button><i></i><button aria-label="한국어" data-lang="ko" aria-pressed="false">KO</button></div>
+<button type="button" class="theme-toggle" aria-label="Light mode" aria-pressed="false"></button>
 <button class="menu" aria-controls="nav" aria-expanded="false" aria-label="Menu"><svg class="ic" aria-hidden="true"><use href="#menuIcon"/></svg></button>
 </div></div></header>
 <main class="wrap">
@@ -86,7 +93,7 @@
   <section id="history" aria-labelledby="history-title" hidden>
     <div class="work-head">
       <h3 id="history-title" class="history-title"><span lang="ko">프로젝트 이력</span><span lang="en">Project History</span><span class="count"></span></h3>
-      <div class="sorter" role="group" aria-label="정렬 순서">
+      <div class="sorter" role="group" aria-label="Sort order">
         <button type="button" data-sort="new" aria-pressed="true"><span lang="ko">최신순</span><span lang="en">Newest first</span></button>
         <button type="button" data-sort="old" aria-pressed="false"><span lang="ko">과거순</span><span lang="en">Oldest first</span></button>
       </div>
@@ -132,9 +139,9 @@
     <header class="site-header">
       <button class="wordmark" data-mode="road" aria-label="Eonsang Son, return to the start of Road">EONSANG SON<span>Manufacturing Software Engineer</span></button>
       <div class="tour-tools">
-        <button id="return-home">← 포트폴리오</button>
-        <button id="tour-language" data-lang="en" aria-label="English">EN</button>
-        <button type="button" class="theme-toggle" aria-label="라이트 모드" aria-pressed="false"></button>
+        <button id="return-home">← Portfolio</button>
+        <button id="tour-language" data-lang="ko" aria-label="한국어">KO</button>
+        <button type="button" class="theme-toggle" aria-label="Light mode" aria-pressed="false"></button>
       </div>
       <nav aria-label="Portfolio views" class="mode-nav">
         <button data-mode="road" aria-current="page">ROAD</button>
@@ -221,9 +228,9 @@
     </footer>
     </div>
     <dialog id="project-dialog" aria-labelledby="dialog-title">
-      <div class="dialog-top"><span id="dialog-index">PROJECT / 01</span><button id="dialog-language" data-lang="en" aria-label="English">EN</button><button type="button" class="theme-toggle" aria-label="라이트 모드" aria-pressed="false"></button><button class="dialog-close" aria-label="Close project details">Close ×</button></div>
+      <div class="dialog-top"><span id="dialog-index">PROJECT / 01</span><button id="dialog-language" data-lang="ko" aria-label="한국어">KO</button><button type="button" class="theme-toggle" aria-label="Light mode" aria-pressed="false"></button><button class="dialog-close" aria-label="Close project details">Close ×</button></div>
       <div id="dialog-content"></div>
     </dialog>
-    <noscript><p class="noscript-notice">프로젝트와 3D 공장 투어에는 JavaScript가 필요합니다. <a href="https://github.com/fortex66">GitHub →</a></p></noscript>
+    <noscript><p class="noscript-notice">The projects and 3D factory tour require JavaScript. <a href="https://github.com/fortex66">GitHub →</a></p></noscript>
   </body>
 </html>

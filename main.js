@@ -3,10 +3,7 @@ const $=selector=>document.querySelector(selector);
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
 const touch=matchMedia('(pointer:coarse)');
 let mode='home',active=0,zone=0,ready=false,followed=false;
-let lang=new URLSearchParams(location.search).get('lang');
-if(!lang)try{lang=localStorage.getItem('portfolio-lang');}catch{}
-if(lang!=='en')lang='ko';
-const state=window.factoryState={mode,zone,active,paused:reducedMotion.matches,lang};
+const state=window.factoryState={mode,zone,active,paused:reducedMotion.matches,lang:document.documentElement.lang};
 const tr=(ko,en)=>state.lang==='en'?en:ko;
 const themeButtons=document.querySelectorAll('.theme-toggle');
 function updateBrowserColor(){

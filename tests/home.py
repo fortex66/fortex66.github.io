@@ -37,9 +37,33 @@ def no_scene(page):
     assert page.evaluate("contexts") == 0
 
 
+def check_language(page, lang):
+    expect(page.locator('html')).to_have_attribute('lang', lang)
+    expect(page.locator('#home .lang [aria-pressed=true]')).to_have_attribute('data-lang', lang)
+    expect(page.locator('#home .role [lang]:visible')).to_have_attribute('lang', lang)
+
+
+def language_preference(page):
+    # An explicit URL overrides this visit without replacing the user's choice.
+    page.goto(root)
+    check_language(page, 'en')
+    for choice, override in [('ko', 'en'), ('en', 'ko')]:
+        page.locator(f'#home .lang [data-lang={choice}]').click()
+        check_language(page, choice)
+        assert page.evaluate("localStorage.getItem('portfolio-lang')") == choice
+        page.reload()
+        check_language(page, choice)
+        page.goto(root + '?lang=' + override)
+        check_language(page, override)
+        page.goto(root)
+        check_language(page, choice)
+    no_scene(page)
+    print('PASS English default, saved Korean and English choices, and direct language links')
+
+
 def home_sizes(page):
     page.goto(root)
-    expect(page.locator('html')).to_have_attribute('lang','ko')
+    check_language(page, 'en')
     assert page.evaluate("factoryState.mode==='home' && document.getElementById('tour').hidden")
     no_scene(page)
     for lang in ['ko','en']:
@@ -125,10 +149,12 @@ def round_trip(browser,w,h):
     page=browser.new_page(viewport={'width':w,'height':h},is_mobile=mobile,has_touch=mobile,reduced_motion='reduce')
     track(page)
     page.goto(root)
+    check_language(page, 'en')
     page.evaluate('document.fonts.ready')
     def choose(selector):
         target=page.locator(selector)
         target.tap() if mobile else target.click()
+    choose('.lang [data-lang=ko]')
     choose('#history-toggle')
     choose('[data-sort=old]')
     choose('.lang [data-lang=en]')
@@ -210,8 +236,9 @@ def delayed_entry(browser):
 if __name__=='__main__':
     with sync_playwright() as pw:
         browser=pw.chromium.launch(executable_path=os.environ.get('CHROMIUM_PATH'),args=['--no-sandbox','--enable-webgl','--enable-unsafe-swiftshader'])
-        page=browser.new_page(reduced_motion='reduce')
+        page=browser.new_page(reduced_motion='reduce', locale='ko-KR')
         track(page)
+        language_preference(page)
         home_sizes(page)
         text_routes(page)
         page.close()

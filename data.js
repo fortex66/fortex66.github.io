@@ -256,5 +256,4 @@
     return {projects, timeline, questions:questions.map(q=>q.map(pick))};
   }
   window.portfolioData = {localize, eras, historyIds, featuredIds};
-  window.portfolioProjects = localize('ko').projects;
 })();
