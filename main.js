@@ -8,6 +8,39 @@ if(!lang)try{lang=localStorage.getItem('portfolio-lang');}catch{}
 if(lang!=='en')lang='ko';
 const state=window.factoryState={mode,zone,active,paused:reducedMotion.matches,lang};
 const tr=(ko,en)=>state.lang==='en'?en:ko;
+const themeButtons=document.querySelectorAll('.theme-toggle');
+function updateBrowserColor(){
+  const light=!is3d(mode)&&document.documentElement.dataset.theme==='light';
+  $('meta[name="theme-color"]').content=light?'#ffffff':'#0b1119';
+}
+function updateThemeLabels(){
+  const light=document.documentElement.dataset.theme==='light';
+  updateBrowserColor();
+  for(const button of themeButtons){
+    button.setAttribute('aria-pressed',String(light));
+    button.setAttribute('aria-label',tr('라이트 모드','Light mode'));
+    button.title=light?tr('다크 모드로 전환','Switch to dark mode'):tr('라이트 모드로 전환','Switch to light mode');
+  }
+}
+function setTheme(theme){
+  document.documentElement.dataset.theme=theme;
+  updateThemeLabels();
+}
+for(const button of themeButtons){
+  button.innerHTML=`<svg viewBox="0 0 24 24" aria-hidden="true">
+    <g class="sun"><circle cx="12" cy="12" r="4.3"/><path d="M12 1.6v2.3M12 20.1v2.3M1.6 12h2.3M20.1 12h2.3M4.65 4.65l1.62 1.62M17.73 17.73l1.62 1.62M4.65 19.35l1.62-1.62M17.73 6.27l1.62-1.62"/></g>
+    <path class="moon" d="M20.8 14.45A9.15 9.15 0 0 1 9.55 3.2 9.05 9.05 0 1 0 20.8 14.45Z"/>
+  </svg>`;
+  button.addEventListener('click',()=>{
+    const theme=document.documentElement.dataset.theme==='light'?'dark':'light';
+    setTheme(theme);
+    try{localStorage.setItem('portfolio-theme',theme);}catch{}
+  });
+}
+window.addEventListener('storage',e=>{
+  if(e.key==='portfolio-theme')setTheme(e.newValue==='light'?'light':'dark');
+});
+
 const number=i=>String(i+1).padStart(2,'0');
 const escapeHTML=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const focus=el=>el?.focus({preventScroll:true});
@@ -111,6 +144,7 @@ bayMap.innerHTML=stops.map(p=>`<button data-stop="${p.index}" data-zone="${p.zon
 function translatePage(){
   const data=localize(state.lang);
   document.documentElement.lang=state.lang;
+  updateThemeLabels();
   window.portfolioProjects=data.projects;
   const projects=new Map(data.projects.map(p=>[p.id,p]));
   // Scene objects retain references to the stops while the language changes.
@@ -297,6 +331,7 @@ function show(next,index=active,push=true,delivered=false){
   if(next!==mode)resetGesture();
   if(is3d(next)){active=index;zone=stops[active].zone;}
   mode=next;
+  updateBrowserColor();
   Object.assign(state,{mode,zone,active,delivered});
   portfolio.dataset.mode=mode;
   portfolio.dataset.zone=zone;
@@ -316,6 +351,7 @@ function showHome(name,mark){
   if(mode!=='home'){
     resetGesture();
     mode=state.mode='home';
+    updateBrowserColor();
     portfolio.dataset.mode=mode;
     window.dispatchEvent(new CustomEvent('factory-mode',{detail:state}));
   }

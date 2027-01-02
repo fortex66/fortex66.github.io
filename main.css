@@ -1,4 +1,8 @@
 :root {
+  color-scheme:dark;
+  --teal:#79e6d4;
+  --on-action:#09252a;
+  --action-hover:#a1f2e4;
   --bg:#0b1119;
   --edge:clamp(24px,3.2vw,90px);
   --top:clamp(24px,3.65vh,72px);
@@ -8,6 +12,21 @@
   --line:#ffffff1c;
   --mono:ui-monospace,SFMono-Regular,Consolas,monospace;
   --sans:Arial,Helvetica,sans-serif
+}
+/* Keep the factory canvas and its controls dark, including on direct links.
+   Notes retain the selected reading theme even when opened over the factory. */
+:root[data-theme="light"]:not(.tour-mode),
+[data-theme=light] .content-mode,
+[data-theme=light] #project-dialog {
+  color-scheme:light;
+  --bg:#fff;
+  --text:#132638;
+  --teal:#006e68;
+  --on-action:#fff;
+  --action-hover:#005550;
+  --muted:#4b6277;
+  --ice:#00676e;
+  --line:#d3dfe6;
 }
 * {
   box-sizing:border-box
@@ -1134,23 +1153,24 @@ dialog::backdrop {
 }
 .tour-tools button:hover,#dialog-language:hover {color:var(--ice)}
 #tour-language,#dialog-language {font:600 14px var(--mono);color:var(--ice);padding:7px}
-#dialog-language {margin-left:auto;margin-right:12px}
+#dialog-language {margin-left:auto}
+.dialog-top .theme-toggle {margin-right:8px}
 .dialog-top {gap:.4rem}
-#project-dialog {color-scheme:dark;background:#101a25;color:#f1f5f9;font-family:Inter,"Noto Sans CJK KR",sans-serif;overscroll-behavior:contain}
+#project-dialog {background:#101a25;color:#f1f5f9;font-family:Inter,"Noto Sans CJK KR",sans-serif;overscroll-behavior:contain}
 #project-dialog .dialog-top {background:#101a25f7;border-bottom:1px solid var(--line);padding-block:12px}
-#dialog-content h3 {font-size:16px;margin-top:1.45em;color:#79e6d4;font-weight:560}
+#dialog-content h3 {font-size:16px;margin-top:1.45em;color:var(--teal);font-weight:560}
 #dialog-title {font-size:clamp(25px,3vw,37px);font-weight:600;line-height:1.25}
 .dialog-summary {font-size:17px;line-height:1.55;color:#d5e3ef}
 #project-dialog:lang(ko), #tour:lang(ko) {word-break:keep-all;overflow-wrap:anywhere}
 .contributions {padding-left:1.2em;margin-bottom:18px;color:#d6e3ed}
 .contributions li+li {margin-top:5px}
-.contributions li::marker {color:#79e6d4}
+.contributions li::marker {color:var(--teal)}
 #project-dialog .inspect-cell {
-  display:inline-block;color:#09252a;background:#79e6d4;font-size:15px;font-weight:600;
+  display:inline-block;color:var(--on-action);background:var(--teal);font-size:15px;font-weight:600;
   padding:12px 18px;border-radius:6px;margin-top:14px;border:0;
 }
-#project-dialog .inspect-cell:hover {background:#a1f2e4}
-#project-dialog :focus-visible {outline:2px solid #79e6d4;outline-offset:3px}
+#project-dialog .inspect-cell:hover {background:var(--action-hover)}
+#project-dialog :focus-visible {outline:2px solid var(--teal);outline-offset:3px}
 @media (max-width:900px) {
   .tour-tools {gap:5px;margin-left:16px}
   .mode-nav {gap:14px}
@@ -1189,3 +1209,63 @@ dialog::backdrop {
   .mode-nav button {font-size:11px}
   .tour-tools {margin-left:9px}
 }
+
+body:not(.content-mode) .tour-tools .theme-toggle {display:none}
+.theme-toggle {
+  display:grid; place-items:center; flex:none; width:38px; height:38px;
+  border:1px solid color-mix(in srgb,currentColor 24%,transparent); border-radius:50%;
+}
+.theme-toggle svg {width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.theme-toggle:hover {background:color-mix(in srgb,currentColor 7%,transparent);color:var(--teal)}
+.theme-toggle[aria-pressed=false] .moon,.theme-toggle[aria-pressed=true] .sun {display:none}
+.site-header .theme-toggle,.dialog-top .theme-toggle {width:34px;height:34px}
+.content-mode .tour-tools {margin-top:-6px}
+@media(max-width:1050px) {
+  .content-mode .tour-tools {gap:4px;margin-left:14px}
+  .content-mode .mode-nav {gap:14px}
+}
+@media(max-width:780px) {
+  .content-mode .site-header .wordmark span {display:none}
+  .content-mode .site-header .wordmark {letter-spacing:.09em}
+}
+@media(max-width:650px) {
+  .content-mode .tour-tools {margin:0}
+  .content-mode .mode-nav {gap:0}
+  .dialog-top .theme-toggle {margin-right:3px}
+}
+@media(max-width:380px) {
+  .content-mode .site-header .wordmark {font-size:14px;letter-spacing:.06em}
+  .content-mode .tour-tools {gap:1px}
+  .content-mode #return-home {font-size:12px}
+  .content-mode #tour-language {padding:6px}
+}
+@media(max-height:500px) and (orientation:landscape) {
+  .content-mode .tour-tools {margin:-8px 0 0 8px}
+  .content-mode .mode-nav {gap:10px}
+}
+@media(max-width:600px) and (max-height:500px) and (orientation:landscape) {
+  .content-mode .mode-nav {gap:7px}
+  .content-mode .site-header .wordmark {font-size:12px!important}
+  .content-mode .tour-tools {gap:2px}
+  .content-mode #tour-language {padding-inline:4px}
+}
+
+/* Light reading surfaces share the document's ink and teal accents. */
+[data-theme=light] :focus-visible {outline-color:var(--teal)}
+[data-theme=light] #project-dialog {background:var(--bg);color:var(--text)}
+[data-theme=light] #project-dialog::backdrop {background:#203d504d}
+[data-theme=light] #project-dialog .dialog-top {background:#fffffff5}
+[data-theme=light] #project-dialog :is(#dialog-index,dt) {color:var(--muted)}
+[data-theme=light] #project-dialog :is(.dialog-summary,.contributions,dd) {color:#33485b}
+[data-theme=light] .system-flow {border-color:var(--line);background:var(--line)}
+[data-theme=light] .system-flow li {background:#f2f7f8}
+[data-theme=light] .project-links a {color:var(--teal);border-color:currentColor}
+[data-theme=light] #portfolio:is([data-mode=list],[data-mode=about]) {background:var(--bg)}
+[data-theme=light] #portfolio:is([data-mode=list],[data-mode=about])::after {display:none}
+[data-theme=light] .content-panel :is(.list-number,.list-category,.era-heading span,.about-description,.career-row p,.career-row>span),
+[data-theme=light] .panel-heading :is(span,p) {color:var(--muted)}
+[data-theme=light] .content-panel :is(.about-role,.era-heading h3) {color:#314c60}
+[data-theme=light] .content-panel :is(.project-name:hover h3,.locate-project,.about-contact a:hover) {color:var(--teal)}
+[data-theme=light] .content-mode .site-header {filter:none}
+[data-theme=light] .content-mode :is(.mode-nav button,.tour-tools) {color:var(--text)}
+[data-theme=light] .content-mode .mode-nav button:is(:hover,[aria-current]) {color:var(--teal)}

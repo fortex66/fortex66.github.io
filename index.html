@@ -1,9 +1,15 @@
 <!doctype html>
-<html lang="ko">
+<html lang="ko" data-theme="dark">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#0b1119" />
+    <script>
+      // Apply the saved reading palette before the first paint.
+      try {
+        if (localStorage.getItem('portfolio-theme') === 'light') document.documentElement.dataset.theme = 'light';
+      } catch {}
+    </script>
     <meta name="author" content="Eonsang Son" />
     <meta name="description" content="제조 소프트웨어 엔지니어 손언상의 경력과 프로젝트, PLC 프로그램 검증과 제조 AI에 대한 연구 관심사를 소개합니다." />
     <meta property="og:title" content="Eonsang Son — Manufacturing Software Engineer" />
@@ -12,11 +18,11 @@
     <meta property="og:url" content="https://fortex66.github.io/" />
     <title>Eonsang Son — 제조 소프트웨어 엔지니어</title>
     <link rel="icon" href="./assets/mark.svg" type="image/svg+xml" />
-    <link rel="stylesheet" href="./main-ffe49d7aaa91.css" />
-    <link rel="stylesheet" href="./home-3d81dd44bb4d.css" />
+    <link rel="stylesheet" href="./main-49f39c76afe3.css" />
+    <link rel="stylesheet" href="./home-db61c05998e5.css" />
     <script defer src="./data-a2385ed48f3f.js"></script>
     <script defer src="./home-78716dadcace.js"></script>
-    <script defer src="./main-9e82c177915b.js"></script>
+    <script defer src="./main-4f60d13853c3.js"></script>
   </head>
   <body id="top">
     <div id="home">
@@ -50,6 +56,7 @@
 <nav class="navlinks" id="nav" aria-label="Navigation"><a href="#career"><span lang="en">Experience</span><span lang="ko">경력</span></a><a href="#selected"><span lang="en">Projects</span><span lang="ko">프로젝트</span></a><a href="#interests"><span lang="en">Interests</span><span lang="ko">연구 관심사</span></a><a href="#reach"><span lang="en">Links</span><span lang="ko">외부 링크</span></a>
 <a href="#road"><svg class="ic" aria-hidden="true"><use href="#cube"/></svg><span lang="en">3D Factory</span><span lang="ko">3D 공장</span><svg class="ic" aria-hidden="true"><use href="#external"/></svg></a></nav>
 <div class="lang" role="group" aria-label="Language"><button aria-label="English" data-lang="en" aria-pressed="false">EN</button><i></i><button aria-label="한국어" data-lang="ko" aria-pressed="true">KO</button></div>
+<button type="button" class="theme-toggle" aria-label="라이트 모드" aria-pressed="false"></button>
 <button class="menu" aria-controls="nav" aria-expanded="false" aria-label="Menu"><svg class="ic" aria-hidden="true"><use href="#menuIcon"/></svg></button>
 </div></div></header>
 <main class="wrap">
@@ -127,6 +134,7 @@
       <div class="tour-tools">
         <button id="return-home">← 포트폴리오</button>
         <button id="tour-language" data-lang="en" aria-label="English">EN</button>
+        <button type="button" class="theme-toggle" aria-label="라이트 모드" aria-pressed="false"></button>
       </div>
       <nav aria-label="Portfolio views" class="mode-nav">
         <button data-mode="road" aria-current="page">ROAD</button>
@@ -213,7 +221,7 @@
     </footer>
     </div>
     <dialog id="project-dialog" aria-labelledby="dialog-title">
-      <div class="dialog-top"><span id="dialog-index">PROJECT / 01</span><button id="dialog-language" data-lang="en" aria-label="English">EN</button><button class="dialog-close" aria-label="Close project details">Close ×</button></div>
+      <div class="dialog-top"><span id="dialog-index">PROJECT / 01</span><button id="dialog-language" data-lang="en" aria-label="English">EN</button><button type="button" class="theme-toggle" aria-label="라이트 모드" aria-pressed="false"></button><button class="dialog-close" aria-label="Close project details">Close ×</button></div>
       <div id="dialog-content"></div>
     </dialog>
     <noscript><p class="noscript-notice">프로젝트와 3D 공장 투어에는 JavaScript가 필요합니다. <a href="https://github.com/fortex66">GitHub →</a></p></noscript>

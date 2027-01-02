@@ -2,6 +2,8 @@
 
 The [portfolio](https://fortex66.github.io/) opens in Korean with an English option. It introduces my work in manufacturing software, education, four selected projects and three questions about manufacturing AI. The [full project history](https://fortex66.github.io/#history) has twelve entries. The tour follows one car through the same projects in assembly order. The home page, project notes, LIST and ABOUT work without downloading Three.js or the factory poster.
 
+Use the sun or moon beside the language switch to change the theme on the home page, project notes, LIST and ABOUT. The first visit opens in dark mode. The browser remembers the choice when local storage is available. The 3D factory always uses its original dark lighting. Leaving the factory restores the reading theme.
+
 ## Updating the portfolio
 
 Edit [data.js](data.js) before building. Language pairs use Korean first, then English.
@@ -78,6 +80,7 @@ With Python Playwright and Chromium installed, run the browser checks against th
 export CHROMIUM_PATH=/usr/bin/chromium
 export PORTFOLIO_URL=http://localhost:4173/dist/
 python3 tests/home.py
+python3 tests/theme.py
 python3 tests/showcase.py
 python3 tests/equipment.py
 python3 tests/dispatch.py
