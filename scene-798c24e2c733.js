@@ -16,7 +16,7 @@ import {buildProcessUnit,buildLampModule,alignmentSample,drawAlignment,sealPath,
 import {buildStudyUnit,batteryCycle,chargeHistory,cellVoltages} from './twin/study-units.js?v=98738b392763';
 import {buildSupply} from './twin/supply.js?v=4dfecf45df33';
 import {buildChassis} from './twin/chassis.js?v=0d2a57c51c25';
-import {buildCountryman} from './twin/countryman.js?v=74b844b268a9';
+import {buildCountryman} from './twin/countryman.js?v=a14225e7037e';
 import {buildVehicle,vehicleContact} from './twin/bodywork.js?v=8740a0e84d43';
 import {buildCarrier} from './twin/carrier.js?v=bb24f6143a10';
 import {buildFixture} from './twin/fixtures.js?v=c78329107442';

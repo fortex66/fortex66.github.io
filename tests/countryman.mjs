@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import {countrymanSample as at,countrymanPeriod as period} from '../twin/countryman.js';
+import {Box3,Group,Mesh,MeshBasicMaterial} from '../vendor/three.module.min.js';
+import {buildCountryman,countrymanSample as at,countrymanPeriod as period} from '../twin/countryman.js';
 
 assert.ok(period>=10&&period<=14);
 const sequence=[
@@ -72,4 +73,41 @@ for(const fps of [24,60,120]){
   assert.equal(markEdges,1);
   assert.equal(recordEdges,1);
 }
-console.log('PASS Countryman clamp, perpendicular checks, lift and recheck, marking, MES trace and replay');
+// Measure the actual moving meshes before batching. No GPU or DOM is
+// needed here. The browser suite checks the display and rendered tags.
+const station=new Group(),material=new MeshBasicMaterial();
+const context={fillRect(){},fillText(){}};
+globalThis.window={factoryState:{lang:"ko"}};
+const run=buildCountryman(station,{
+  standard:()=>material,
+  geom:(_,create)=>create(),
+  mesh(parent,geometry,paint,x=0,y=0,z=0){
+    const part=new Mesh(geometry,paint||material);
+    part.position.set(x,y,z);
+    parent.add(part);
+    return part;
+  },
+  texture:()=>({image:{getContext:()=>context}}),
+  rounded(){},tube(){},batchEnamel(){},batchStatic(){}
+});
+const part=name=>station.getObjectByName(name);
+const bounds=object=>new Box3().setFromObject(object,true);
+const frame=part('Lamp inspection station').getObjectByName('Structure');
+const fixed=frame.children.map(bounds);
+const saddle=part('Measurement carriage').getObjectByName('Structure');
+const marker=part('Marking head'),probe=part('Measuring head');
+const nest=part('Lamp nest'),lamp=part('Lamp housing');
+const jaws=part('Fixture clamps'),screw=part('Adjustment screw');
+for(let i=0;i<=period*120;i++){
+  run(i/120);
+  station.updateMatrixWorld(true);
+  const head=bounds(probe),laser=bounds(marker),housing=bounds(lamp),fixture=bounds(nest);
+  assert.ok(fixed.some(box=>box.intersectsBox(laser)), 'Marking head detached from its support');
+  assert.ok(bounds(saddle).intersectsBox(head), 'Measuring head detached from its guide');
+  assert.ok(head.min.y>Math.max(1.32,fixture.max.y), 'Sensor touches the datum or lamp');
+  assert.ok(laser.min.y>housing.max.y, 'Marking head touches the lamp');
+  assert.ok(bounds(screw).max.y>=fixture.min.y, 'Lifting screw detached');
+  assert.ok(bounds(jaws).max.z<=housing.min.z+1e-6, 'Clamps intersect the lamp');
+  assert.ok(Math.abs(housing.min.y-nest.position.y-.628)<1e-6, 'Lamp moved off its pads');
+}
+console.log('PASS Countryman head support and clearance, clamp, perpendicular checks, lift and recheck, marking, MES trace and replay');

@@ -322,6 +322,9 @@ export function buildCountryman(station,kit,datum=0){
   for(let i=-2;i<=2;i++)box(frame,.048,.067,.017,orange,tagX+i*.094,2.114,.838).rotation.z=-.44;
   kit.tube(frame,[[tagX-.168,2.23,.091],[tagX-.262,2.495,-.105],
     [tagX-.495,2.44,-.377],[-2.18,2.309,-.541]],.034,rubber);
+  // A fixed sleeve retains the spindle even at maximum marking travel.
+  shaft(frame,.109,.152,graphite,tagX,2.025,tagZ);
+  shaft(frame,.117,.021,aluminum,tagX,1.962,tagZ);
   const marker=group(machine,'Marking head');
   const emitter=rigid(marker);
   shaft(emitter,.078,.355,chrome,tagX,1.98,tagZ);
